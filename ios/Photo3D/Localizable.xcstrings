@@ -1240,6 +1240,16 @@
           }
         }
       }
+    },
+    "Sfondo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

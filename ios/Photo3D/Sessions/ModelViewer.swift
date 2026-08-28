@@ -13,13 +13,14 @@ struct ModelViewer: View {
     @Environment(\.dismiss) private var dismiss
     @State private var scene: SCNScene?
     @State private var error: String?
+    @State private var background = Color.white
 
     var body: some View {
         NavigationStack {
             Group {
                 if let scene {
                     SceneView(scene: scene, options: [.allowsCameraControl, .autoenablesDefaultLighting])
-                        .background(Color.black)
+                        .background(background)
                 } else if let error {
                     ContentUnavailableView("Modello non leggibile", systemImage: "cube.transparent", description: Text(error))
                 } else {
@@ -29,7 +30,16 @@ struct ModelViewer: View {
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle("Modello 3D")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fine") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    ColorPicker("Sfondo", selection: $background, supportsOpacity: false)
+                        .labelsHidden()
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Fine") { dismiss() } }
+            }
+            .onChange(of: background) { _, color in
+                scene?.background.contents = UIColor(color)
+            }
             .task { await load() }
         }
     }
@@ -47,7 +57,7 @@ struct ModelViewer: View {
         }.value
         switch result {
         case .success(let s):
-            s.background.contents = UIColor.black
+            s.background.contents = UIColor(background)
             scene = s
         case .failure(let e):
             error = e.localizedDescription
