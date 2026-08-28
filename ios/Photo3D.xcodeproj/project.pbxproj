@@ -22,6 +22,7 @@
 		ADB8785FA792F8143B0ECE89 /* ThumbnailLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AA8A5228C9BF36EDDD07799 /* ThumbnailLoader.swift */; };
 		D7A48110893D4C6BB16FAE43 /* CameraPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9C02B35F9A2BA8CB1589161 /* CameraPreview.swift */; };
 		E7B126F60FF29A4794A667FD /* CameraService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4CAA7BC6A155985807B2710 /* CameraService.swift */; };
+		ED1783B761397CF5CB3D0269 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DC71C0BB6248510C5C255E34 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -41,6 +42,7 @@
 		A4CAA7BC6A155985807B2710 /* CameraService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraService.swift; sourceTree = "<group>"; };
 		B9C02B35F9A2BA8CB1589161 /* CameraPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreview.swift; sourceTree = "<group>"; };
 		D724D7F187E2A9829E316F91 /* NewSessionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewSessionSheet.swift; sourceTree = "<group>"; };
+		DC71C0BB6248510C5C255E34 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F2A389516A4CE0DD096E6094 /* Photo3D.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Photo3D.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -112,6 +114,7 @@
 			isa = PBXGroup;
 			children = (
 				5A1BCF641C78CFA717A71074 /* AppDelegate.swift */,
+				DC71C0BB6248510C5C255E34 /* Assets.xcassets */,
 				3F09789653704BC5818F9A6F /* Info.plist */,
 				2251149F62763F6CCAB91334 /* Photo3DApp.swift */,
 				DE1BD611739273C934CDC897 /* Capture */,
@@ -151,6 +154,7 @@
 			buildConfigurationList = B93D8F89712A5DDEABB2AB31 /* Build configuration list for PBXNativeTarget "Photo3D" */;
 			buildPhases = (
 				305A984BB3B54C9607E31D56 /* Sources */,
+				47F26DE1F487947878B35C37 /* Resources */,
 				8546B468F31273F38CE44428 /* Frameworks */,
 			);
 			buildRules = (
@@ -175,6 +179,7 @@
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					F12788B7EF00F372CC20AD22 = {
+						DevelopmentTeam = 668967U5LQ;
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -200,6 +205,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		47F26DE1F487947878B35C37 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ED1783B761397CF5CB3D0269 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		305A984BB3B54C9607E31D56 /* Sources */ = {
@@ -263,6 +279,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 668967U5LQ;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -324,6 +341,7 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 668967U5LQ;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
