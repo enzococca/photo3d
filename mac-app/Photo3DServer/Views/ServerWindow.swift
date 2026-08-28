@@ -1,6 +1,18 @@
 import SwiftUI
 
 struct ServerWindow: View {
+    var body: some View {
+        ScrollView {
+            ServerWindowContent()
+        }
+        .frame(minWidth: 520, minHeight: 560)
+        .navigationTitle("Photo3D Server")
+    }
+}
+
+/// Contenuto della finestra, separato dalla ScrollView: serve anche a renderizzarla
+/// off-screen (ImageRenderer non disegna dentro le ScrollView).
+struct ServerWindowContent: View {
     @Environment(PythonEnvironment.self) private var environment
     @Environment(ServerController.self) private var server
     @Environment(ServerSettings.self) private var settings
@@ -8,20 +20,16 @@ struct ServerWindow: View {
 
     var body: some View {
         @Bindable var settings = settings
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                header
-                Divider()
-                folderSection
-                Divider()
-                masksSection
-                Divider()
-                logSection
-            }
-            .padding(22)
+        VStack(alignment: .leading, spacing: 18) {
+            header
+            Divider()
+            folderSection
+            Divider()
+            masksSection
+            Divider()
+            logSection
         }
-        .frame(minWidth: 520, minHeight: 560)
-        .navigationTitle("Photo3D Server")
+        .padding(22)
     }
 
     // MARK: - Stato e bottone
