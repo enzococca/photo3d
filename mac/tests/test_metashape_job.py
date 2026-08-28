@@ -111,7 +111,7 @@ def test_run_pipeline_order_and_preset(session_dir):
     kwargs = dict(log)
     assert kwargs["buildPointCloud"]["point_confidence"] is True
     assert kwargs["exportPointCloud"]["format"] == "PointCloudFormatPLY"
-    assert kwargs["matchPhotos"]["filter_mask"] is False  # nessuna cartella masks in questo test
+    assert kwargs["matchPhotos"]["filter_mask"] is False
     assert kwargs["matchPhotos"]["downscale"] == 4
     assert kwargs["buildDepthMaps"]["downscale"] == 8
     assert kwargs["buildModel"]["face_count"] == "LowFaceCount"
@@ -162,6 +162,35 @@ def test_script_compiles_with_metashape_python39():
     subprocess.run([str(METASHAPE_PY), "-m", "py_compile", job.__file__], check=True)
 
 
+def test_masks_never_filter_matching(session_dir):
+    """Le maschere ritagliano la ricostruzione, non il matching: filtrarlo azzera l'allineamento."""
+    (session_dir / "masks").mkdir()
+    (session_dir / "masks" / "IMG_0001.png").write_bytes(b"\x89PNG")
+    log = []
+    job.run(str(session_dir), "medium", fake_metashape(log), out=io.StringIO())
+    assert dict(log)["matchPhotos"]["filter_mask"] is False
+    assert "generateMasks" in [n for n, _ in log]
+
+
+def test_fails_when_too_few_cameras_align(session_dir):
+    log = []
+    ms = fake_metashape(log)
+
+    class FewChunk(FakeChunk):
+        def addPhotos(self, filenames, **kw):
+            # 3 camere su 20: sopra il minimo assoluto ma sotto la frazione richiesta
+            self.cameras = [SimpleNamespace(transform=(object() if i < 3 else None)) for i in range(20)]
+            self._rec("addPhotos", {"filenames": filenames, **kw})
+
+    class Doc(FakeDocument):
+        def addChunk(self):
+            return FewChunk(self.log)
+
+    ms.Document = lambda: Doc(log)
+    with pytest.raises(RuntimeError, match="ne servono almeno"):
+        job.run(str(session_dir), "medium", ms, out=io.StringIO())
+
+
 def test_masks_applied_when_present(session_dir):
     (session_dir / "masks").mkdir()
     (session_dir / "masks" / "IMG_0001.png").write_bytes(b"\x89PNG")
@@ -169,4 +198,3 @@ def test_masks_applied_when_present(session_dir):
     job.run(str(session_dir), "medium", fake_metashape(log), out=io.StringIO())
     names = [n for n, _ in log]
     assert "generateMasks" in names
-    assert dict(log)["matchPhotos"]["filter_mask"] is True

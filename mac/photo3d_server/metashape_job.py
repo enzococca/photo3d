@@ -22,6 +22,7 @@ PRESETS: Dict[str, Dict[str, Any]] = {
     "high": {"match_downscale": 1, "depth_downscale": 2, "face_count": "HighFaceCount", "texture_size": 8192},
 }
 MIN_ALIGNED_CAMERAS = 3
+MIN_ALIGNED_FRACTION = 0.25
 
 
 class Progress:
@@ -109,12 +110,15 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
             mask_operation=ms.MaskOperationReplacement,
         )
 
+    # Le maschere servono a ricostruire il solo oggetto, NON a cercare i punti comuni: su oggetti
+    # scuri e lisci, filtrando anche il matching restano pochissime feature e l'allineamento
+    # fallisce (misurato: 3 camere su 96 con filtro, 162 su 192 senza). Lo sfondo è fermo insieme
+    # all'oggetto, quindi usarlo per allineare è corretto; viene poi escluso dalle depth maps.
     chunk.matchPhotos(
         downscale=cfg["match_downscale"],
         generic_preselection=True,
         reference_preselection=False,
-        filter_mask=has_masks,
-        mask_tiepoints=True,
+        filter_mask=False,
         progress=P("matchPhotos"),
     )
     chunk.alignCameras(progress=P("alignCameras"))
@@ -123,9 +127,11 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
     total = len(chunk.cameras)
     aligned = sum(1 for c in chunk.cameras if c.transform is not None)
     out.write("INFO camere allineate %d/%d\n" % (aligned, total))
-    if aligned < MIN_ALIGNED_CAMERAS:
+    needed = max(MIN_ALIGNED_CAMERAS, int(total * MIN_ALIGNED_FRACTION))
+    if aligned < needed:
         raise RuntimeError(
-            "Solo %d foto su %d allineate: servono più scatti con maggiore sovrapposizione" % (aligned, total)
+            "Solo %d foto su %d allineate (ne servono almeno %d): scatti troppo distanti tra loro, "
+            "poca sovrapposizione o soggetto senza dettagli riconoscibili." % (aligned, total, needed)
         )
 
     chunk.buildDepthMaps(
