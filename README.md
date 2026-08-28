@@ -51,6 +51,28 @@ L'upload continua in background anche a schermo bloccato; se chiudi l'app dallo 
 
 Test: `cd mac && uv run pytest -q`.
 
+## Motore alternativo: WebODM/ODM (gratuito)
+
+Ogni sessione può essere elaborata da **Metashape** (default) o da **OpenDroneMap** — utile
+per la topografia col drone o su Mac senza licenza Metashape. Si sceglie alla creazione
+della sessione ("Motore di elaborazione").
+
+Serve un NodeODM in ascolto (Docker, una volta sola):
+
+```bash
+docker run -d -p 3000:3000 --name nodeodm --restart unless-stopped opendronemap/nodeodm
+```
+
+Il server lo cerca su `http://127.0.0.1:3000` (cambia con `PHOTO3D_ODM_NODE`). Cosa passa a ODM:
+le foto, le maschere SAM2 (convenzione `_mask.png`) e, se c'è, `gcp_list.txt`.
+
+- **Topografia / GCP**: nella sessione (motore ODM) il bottone "Punti di controllo (GCP)…"
+  accetta il formato ODM: prima riga il sistema di riferimento (`EPSG:32633`), poi
+  `X Y Z pixelX pixelY nomefoto` per punto. Con GPS nelle foto (drone) la georeferenziazione
+  è comunque automatica.
+- **Limiti**: la scala col tocco/stecca/target e la fusione di due sessioni restano solo
+  Metashape; su Mac ODM gira in Docker solo CPU (più lento).
+
 ## App iOS
 
 ```bash
