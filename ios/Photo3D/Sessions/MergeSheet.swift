@@ -11,7 +11,7 @@ struct MergeSheet: View {
     @Environment(SessionStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var otherID: UUID?
-    @State private var method = "masked"
+    @State private var method = "chunks"
     @State private var name = ""
     @State private var working = false
     @State private var errorMessage: String?
@@ -45,12 +45,12 @@ struct MergeSheet: View {
                 }
                 Section("Metodo") {
                     Picker("Metodo", selection: $method) {
-                        Text("Maschere (consigliato)").tag("masked")
-                        Text("Allinea i chunk").tag("chunks")
+                        Text("Allinea le posizioni (consigliato)").tag("chunks")
+                        Text("Solo maschere (oggetto ricco di dettagli)").tag("masked")
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
-                    Text("Con le maschere le foto delle due posizioni si allineano sull'oggetto, ignorando lo sfondo che cambia.")
+                    Text("Le pose vengono dallo sfondo di ogni posizione, l'aggancio dai soli punti dell'oggetto. Con \"Solo maschere\" tutto si allinea in un colpo sull'oggetto: va bene se la superficie ha molti dettagli.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Nome") {

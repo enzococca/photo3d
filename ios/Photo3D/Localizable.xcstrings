@@ -1,142 +1,52 @@
 {
   "sourceLanguage": "it",
   "strings": {
-    "Sessioni": {
+    "%@ + retro": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sessions"
+            "value": "%@ + back"
           }
         }
       }
     },
-    "Nuova sessione": {
+    "%lld foto": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "New session"
+            "value": "%lld photos"
           }
         }
       }
     },
-    "Impostazioni": {
+    "%lld foto senza maschera: usate intere.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings"
+            "value": "%lld photos without a mask: used whole."
           }
         }
       }
     },
-    "Tocca + per iniziare a fotografare un oggetto.": {
+    "1× bloccato": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap + to start photographing an object."
+            "value": "1× locked"
           }
         }
       }
     },
-    "Nessuna sessione": {
+    "Accesso alla fotocamera negato: abilitalo in Impostazioni › Privacy › Fotocamera.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No sessions"
-          }
-        }
-      }
-    },
-    "Sessione eliminata": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session deleted"
-          }
-        }
-      }
-    },
-    "Foto": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Photos"
-          }
-        }
-      }
-    },
-    "Qualità": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Quality"
-          }
-        }
-      }
-    },
-    "Stato": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Status"
-          }
-        }
-      }
-    },
-    "Creata": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Created"
-          }
-        }
-      }
-    },
-    "Oggetto (maschere)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Object (masks)"
-          }
-        }
-      }
-    },
-    "Dove salvare sul Mac": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Where to save on the Mac"
-          }
-        }
-      }
-    },
-    "Invio al Mac": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send to Mac"
-          }
-        }
-      }
-    },
-    "Elaborazione Metashape": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Metashape processing"
+            "value": "Camera access denied: enable it in Settings › Privacy › Camera."
           }
         }
       }
@@ -151,172 +61,42 @@
         }
       }
     },
-    "Oggetto indicato": {
+    "Aggiungi dalla libreria": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Object selected"
+            "value": "Add from library"
           }
         }
       }
     },
-    "Non indicato: userò il centro dell'inquadratura.": {
+    "Allinea le posizioni (consigliato)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not set: the frame center will be used."
+            "value": "Align positions (recommended)"
           }
         }
       }
     },
-    "Tocca l'oggetto su una foto": {
+    "Allineamento camere": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap the object on a photo"
+            "value": "Aligning cameras"
           }
         }
       }
     },
-    "Cartella": {
+    "Alta (lenta)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Folder"
-          }
-        }
-      }
-    },
-    "Sottocartella": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subfolder"
-          }
-        }
-      }
-    },
-    "Sottocartella (opzionale)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Subfolder (optional)"
-          }
-        }
-      }
-    },
-    "Cambia destinazione": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change destination"
-          }
-        }
-      }
-    },
-    "Predefinita del server": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server default"
-          }
-        }
-      }
-    },
-    "Server": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server"
-          }
-        }
-      }
-    },
-    "Server non raggiungibile.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Server unreachable."
-          }
-        }
-      }
-    },
-    "Nessun Mac trovato sulla rete": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No Mac found on the network"
-          }
-        }
-      }
-    },
-    "Avvia `photo3d-server` sul Mac (stessa rete Wi‑Fi) oppure imposta l'indirizzo in Impostazioni.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start `photo3d-server` on the Mac (same Wi‑Fi) or set the address in Settings."
-          }
-        }
-      }
-    },
-    "Foto sul Mac": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Photos on the Mac"
-          }
-        }
-      }
-    },
-    "Invia al Mac": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send to Mac"
-          }
-        }
-      }
-    },
-    "Invia di nuovo": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Send again"
-          }
-        }
-      }
-    },
-    "Preparazione…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preparing…"
-          }
-        }
-      }
-    },
-    "Chiusura sessione…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finishing session…"
+            "value": "High (slow)"
           }
         }
       }
@@ -331,22 +111,32 @@
         }
       }
     },
-    "Fine": {
+    "Anteprima (veloce)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Done"
+            "value": "Preview (fast)"
           }
         }
       }
     },
-    "Fatto": {
+    "Applica la scala (rielabora)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Done"
+            "value": "Apply the scale (re-process)"
+          }
+        }
+      }
+    },
+    "Automatico (Bonjour)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatic (Bonjour)"
           }
         }
       }
@@ -361,42 +151,52 @@
         }
       }
     },
-    "Elimina": {
+    "Avvia `photo3d-server` sul Mac (stessa rete Wi‑Fi) oppure imposta l'indirizzo in Impostazioni.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete"
+            "value": "Start `photo3d-server` on the Mac (same Wi‑Fi) or set the address in Settings."
           }
         }
       }
     },
-    "Invia prima le foto al Mac.": {
+    "Avvio": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Send the photos to the Mac first."
+            "value": "Start"
           }
         }
       }
     },
-    "In attesa che il Mac finisca le sessioni precedenti.": {
+    "Barra da %lld mm su %@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waiting for the Mac to finish previous sessions."
+            "value": "%lld mm bar on %@"
           }
         }
       }
     },
-    "Modello": {
+    "Barra di scala": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Model"
+            "value": "Scale bar"
+          }
+        }
+      }
+    },
+    "Cambia destinazione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change destination"
           }
         }
       }
@@ -411,22 +211,62 @@
         }
       }
     },
-    "Facce": {
+    "Caricamento foto": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faces"
+            "value": "Loading photos"
           }
         }
       }
     },
-    "Maschere (copertura media)": {
+    "Carico il modello…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Masks (average coverage)"
+            "value": "Loading model…"
+          }
+        }
+      }
+    },
+    "Cartella": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folder"
+          }
+        }
+      }
+    },
+    "Chiusura sessione…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finishing session…"
+          }
+        }
+      }
+    },
+    "Completata": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed"
+          }
+        }
+      }
+    },
+    "Completato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completed"
           }
         }
       }
@@ -441,72 +281,132 @@
         }
       }
     },
-    "Preparazione modello…": {
+    "Connessione a %@…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preparing model…"
+            "value": "Connecting to %@…"
           }
         }
       }
     },
-    "Rilancia elaborazione": {
+    "Consigli: gira attorno all'oggetto con scatti ogni 10–15°, sovrapponendo le foto almeno del 60%. Evita zoom e luce che cambia.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Re-run processing"
+            "value": "Tips: orbit the object shooting every 10–15°, overlapping photos by at least 60%. Avoid zoom and changing light."
           }
         }
       }
     },
-    "Errore sconosciuto": {
+    "Costruzione mesh": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unknown error"
+            "value": "Building mesh"
           }
         }
       }
     },
-    "Il Mac non ha ancora ricevuto tutte le foto: usa «Invia di nuovo».": {
+    "Creata": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The Mac hasn't received all photos yet: use “Send again”."
+            "value": "Created"
           }
         }
       }
     },
-    "Recupero stato…": {
+    "Creata sul Mac": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fetching status…"
+            "value": "Created on Mac"
           }
         }
       }
     },
-    "Scatta altre foto": {
+    "Da inviare": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Take more photos"
+            "value": "To send"
           }
         }
       }
     },
-    "Aggiungi dalla libreria": {
+    "Dalla libreria": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add from library"
+            "value": "From library"
+          }
+        }
+      }
+    },
+    "Destinazioni sul Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destinations on the Mac"
+          }
+        }
+      }
+    },
+    "Distanza reale": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Real distance"
+          }
+        }
+      }
+    },
+    "Dove salvare": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where to save"
+          }
+        }
+      }
+    },
+    "Dove salvare sul Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Where to save on the Mac"
+          }
+        }
+      }
+    },
+    "Elaborazione Metashape": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Metashape processing"
+          }
+        }
+      }
+    },
+    "Elimina": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete"
           }
         }
       }
@@ -531,226 +431,6 @@
         }
       }
     },
-    "Nome": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Name"
-          }
-        }
-      }
-    },
-    "Nome della sessione": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Session name"
-          }
-        }
-      }
-    },
-    "Qualità elaborazione": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Processing quality"
-          }
-        }
-      }
-    },
-    "Isola l'oggetto": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Isolate the object"
-          }
-        }
-      }
-    },
-    "Togli lo sfondo (maschere SAM2)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remove background (SAM2 masks)"
-          }
-        }
-      }
-    },
-    "La ricostruzione tiene solo l'oggetto. Dopo la prima foto potrai toccare l'oggetto nel dettaglio.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The reconstruction keeps only the object. After the first photo you can tap the object in the details."
-          }
-        }
-      }
-    },
-    "Consigli: gira attorno all'oggetto con scatti ogni 10–15°, sovrapponendo le foto almeno del 60%. Evita zoom e luce che cambia.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tips: orbit the object shooting every 10–15°, overlapping photos by at least 60%. Avoid zoom and changing light."
-          }
-        }
-      }
-    },
-    "Scatta foto": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Take photos"
-          }
-        }
-      }
-    },
-    "Dalla libreria": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "From library"
-          }
-        }
-      }
-    },
-    "Server sul Mac": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mac server"
-          }
-        }
-      }
-    },
-    "Ricerca": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Discovery"
-          }
-        }
-      }
-    },
-    "Indirizzo IP o nome (es. 172.16.13.84)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "IP address or name (e.g. 172.16.13.84)"
-          }
-        }
-      }
-    },
-    "Porta": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Port"
-          }
-        }
-      }
-    },
-    "Qualità predefinita": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Default quality"
-          }
-        }
-      }
-    },
-    "Preset": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Preset"
-          }
-        }
-      }
-    },
-    "Server trovati in rete": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Servers found on the network"
-          }
-        }
-      }
-    },
-    "Nessuno": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "None"
-          }
-        }
-      }
-    },
-    "Ricerca in corso…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Searching…"
-          }
-        }
-      }
-    },
-    "Sul Mac: `cd mac && uv run photo3d-server`. Le foto vengono salvate nella cartella mostrata nella schermata principale.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "On the Mac: `cd mac && uv run photo3d-server`. Photos are saved in the folder shown on the main screen."
-          }
-        }
-      }
-    },
-    "Lingua": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Language"
-          }
-        }
-      }
-    },
-    "Sistema": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "System"
-          }
-        }
-      }
-    },
-    "Italiano": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Italian"
-          }
-        }
-      }
-    },
     "English": {
       "localizations": {
         "en": {
@@ -761,202 +441,132 @@
         }
       }
     },
-    "Oggetto": {
+    "Errore": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Object"
+            "value": "Error"
           }
         }
       }
     },
-    "Tocca l'oggetto da ricostruire. Lo sfondo verrà rimosso.": {
+    "Errore sconosciuto": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap the object to reconstruct. The background will be removed."
+            "value": "Unknown error"
           }
         }
       }
     },
-    "Dove salvare": {
+    "Esportazione": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Where to save"
+            "value": "Export"
           }
         }
       }
     },
-    "Destinazioni sul Mac": {
+    "Esporto nuvola": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Destinations on the Mac"
+            "value": "Exporting cloud"
           }
         }
       }
     },
-    "Oppure percorso libero": {
+    "Facce": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Or a custom path"
+            "value": "Faces"
           }
         }
       }
     },
-    "es. Scavo A": {
+    "Fatto": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "e.g. Trench A"
+            "value": "Done"
           }
         }
       }
     },
-    "sola lettura": {
+    "Fine": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "read-only"
+            "value": "Done"
           }
         }
       }
     },
-    "1× bloccato": {
+    "Foto": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "1× locked"
+            "value": "Photos"
           }
         }
       }
     },
-    "Scatta": {
+    "Foto (contorno = oggetto tenuto)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shutter"
+            "value": "Photos (outline = object kept)"
           }
         }
       }
     },
-    "Accesso alla fotocamera negato: abilitalo in Impostazioni › Privacy › Fotocamera.": {
+    "Foto sul Mac": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Camera access denied: enable it in Settings › Privacy › Camera."
+            "value": "Photos on the Mac"
           }
         }
       }
     },
-    "Salva in": {
+    "Il Mac non ha ancora ricevuto tutte le foto: usa «Invia di nuovo».": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saves to"
+            "value": "The Mac hasn't received all photos yet: use “Send again”."
           }
         }
       }
     },
-    "Anteprima (veloce)": {
+    "Impostazioni": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preview (fast)"
+            "value": "Settings"
           }
         }
       }
     },
-    "Media": {
+    "In attesa che il Mac finisca le sessioni precedenti.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Medium"
-          }
-        }
-      }
-    },
-    "Alta (lenta)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "High (slow)"
-          }
-        }
-      }
-    },
-    "In scatto": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Capturing"
-          }
-        }
-      }
-    },
-    "Da inviare": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "To send"
-          }
-        }
-      }
-    },
-    "Invio in corso": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sending"
-          }
-        }
-      }
-    },
-    "Inviata al Mac": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sent to Mac"
-          }
-        }
-      }
-    },
-    "Creata sul Mac": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Created on Mac"
-          }
-        }
-      }
-    },
-    "In ricezione": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Receiving"
+            "value": "Waiting for the Mac to finish previous sessions."
           }
         }
       }
@@ -981,252 +591,32 @@
         }
       }
     },
-    "Completata": {
+    "In ricezione": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Completed"
+            "value": "Receiving"
           }
         }
       }
     },
-    "Errore": {
+    "In scatto": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Error"
+            "value": "Capturing"
           }
         }
       }
     },
-    "Automatico (Bonjour)": {
+    "Indirizzo IP o nome (es. 172.16.13.84)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatic (Bonjour)"
-          }
-        }
-      }
-    },
-    "Manuale": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Manual"
-          }
-        }
-      }
-    },
-    "Avvio": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Start"
-          }
-        }
-      }
-    },
-    "Maschere (SAM2)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Masks (SAM2)"
-          }
-        }
-      }
-    },
-    "Nuvola di punti": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Point cloud"
-          }
-        }
-      }
-    },
-    "Esporto nuvola": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exporting cloud"
-          }
-        }
-      }
-    },
-    "Caricamento foto": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading photos"
-          }
-        }
-      }
-    },
-    "Ricerca punti comuni": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Matching points"
-          }
-        }
-      }
-    },
-    "Allineamento camere": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aligning cameras"
-          }
-        }
-      }
-    },
-    "Mappe di profondità": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Depth maps"
-          }
-        }
-      }
-    },
-    "Costruzione mesh": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Building mesh"
-          }
-        }
-      }
-    },
-    "Mappatura UV": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "UV mapping"
-          }
-        }
-      }
-    },
-    "Texture": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Texture"
-          }
-        }
-      }
-    },
-    "Esportazione": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Export"
-          }
-        }
-      }
-    },
-    "Completato": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Completed"
-          }
-        }
-      }
-    },
-    "Foto (contorno = oggetto tenuto)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Photos (outline = object kept)"
-          }
-        }
-      }
-    },
-    "Vedi modello 3D": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "View 3D model"
-          }
-        }
-      }
-    },
-    "Modello 3D": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "3D model"
-          }
-        }
-      }
-    },
-    "Carico il modello…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Loading model…"
-          }
-        }
-      }
-    },
-    "Modello non leggibile": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Model can't be read"
-          }
-        }
-      }
-    },
-    "Scarico il modello… (%@)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Downloading model… (%@)"
-          }
-        }
-      }
-    },
-    "%lld foto senza maschera: usate intere.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld photos without a mask: used whole."
-          }
-        }
-      }
-    },
-    "Scansiona il QR dal Mac": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scan the QR from the Mac"
+            "value": "IP address or name (e.g. 172.16.13.84)"
           }
         }
       }
@@ -1241,22 +631,122 @@
         }
       }
     },
-    "Sfondo": {
+    "Invia al Mac": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background"
+            "value": "Send to Mac"
           }
         }
       }
     },
-    "%lld foto": {
+    "Invia di nuovo": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld photos"
+            "value": "Send again"
+          }
+        }
+      }
+    },
+    "Invia prima le foto al Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send the photos to the Mac first."
+          }
+        }
+      }
+    },
+    "Inviata al Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent to Mac"
+          }
+        }
+      }
+    },
+    "Invio al Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to Mac"
+          }
+        }
+      }
+    },
+    "Invio in corso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending"
+          }
+        }
+      }
+    },
+    "Isola l'oggetto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Isolate the object"
+          }
+        }
+      }
+    },
+    "Italiano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Italian"
+          }
+        }
+      }
+    },
+    "La ricostruzione tiene solo l'oggetto. Dopo la prima foto potrai toccare l'oggetto nel dettaglio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The reconstruction keeps only the object. After the first photo you can tap the object in the details."
+          }
+        }
+      }
+    },
+    "Le pose vengono dallo sfondo di ogni posizione, l'aggancio dai soli punti dell'oggetto. Con \"Solo maschere\" tutto si allinea in un colpo sull'oggetto: va bene se la superficie ha molti dettagli.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Poses come from each position's background; the join uses only points on the object. With \"Masks only\" everything aligns on the object in one pass: fine when the surface is rich in detail."
+          }
+        }
+      }
+    },
+    "Lingua": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Language"
+          }
+        }
+      }
+    },
+    "Lunghezza stecca (mm)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scale bar length (mm)"
           }
         }
       }
@@ -1271,12 +761,392 @@
         }
       }
     },
-    "Connessione a %@…": {
+    "Manuale": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Connecting to %@…"
+            "value": "Manual"
+          }
+        }
+      }
+    },
+    "Mappatura UV": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UV mapping"
+          }
+        }
+      }
+    },
+    "Mappe di profondità": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depth maps"
+          }
+        }
+      }
+    },
+    "Maschere (SAM2)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masks (SAM2)"
+          }
+        }
+      }
+    },
+    "Maschere (copertura media)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masks (average coverage)"
+          }
+        }
+      }
+    },
+    "Media": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium"
+          }
+        }
+      }
+    },
+    "Metodo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Method"
+          }
+        }
+      }
+    },
+    "Modello": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model"
+          }
+        }
+      }
+    },
+    "Modello 3D": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D model"
+          }
+        }
+      }
+    },
+    "Modello in scala (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model to scale (%@)"
+          }
+        }
+      }
+    },
+    "Modello non leggibile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model can't be read"
+          }
+        }
+      }
+    },
+    "Nessun Mac trovato sulla rete": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Mac found on the network"
+          }
+        }
+      }
+    },
+    "Nessuna sessione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sessions"
+          }
+        }
+      }
+    },
+    "Nessuno": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "None"
+          }
+        }
+      }
+    },
+    "Nome": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
+    "Nome della sessione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session name"
+          }
+        }
+      }
+    },
+    "Nome della sessione unita": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged session name"
+          }
+        }
+      }
+    },
+    "Non indicato: userò il centro dell'inquadratura.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not set: the frame center will be used."
+          }
+        }
+      }
+    },
+    "Nuova sessione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New session"
+          }
+        }
+      }
+    },
+    "Nuvola di punti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point cloud"
+          }
+        }
+      }
+    },
+    "Oggetto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Object"
+          }
+        }
+      }
+    },
+    "Oggetto (maschere)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Object (masks)"
+          }
+        }
+      }
+    },
+    "Oggetto indicato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Object selected"
+          }
+        }
+      }
+    },
+    "Oppure percorso libero": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Or a custom path"
+          }
+        }
+      }
+    },
+    "Porta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port"
+          }
+        }
+      }
+    },
+    "Predefinita del server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server default"
+          }
+        }
+      }
+    },
+    "Preparazione modello…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing model…"
+          }
+        }
+      }
+    },
+    "Preparazione…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing…"
+          }
+        }
+      }
+    },
+    "Preset": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preset"
+          }
+        }
+      }
+    },
+    "Qualità": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quality"
+          }
+        }
+      }
+    },
+    "Qualità elaborazione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processing quality"
+          }
+        }
+      }
+    },
+    "Qualità predefinita": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Default quality"
+          }
+        }
+      }
+    },
+    "Recupero stato…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fetching status…"
+          }
+        }
+      }
+    },
+    "Ricerca": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discovery"
+          }
+        }
+      }
+    },
+    "Ricerca in corso…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching…"
+          }
+        }
+      }
+    },
+    "Ricerca punti comuni": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching points"
+          }
+        }
+      }
+    },
+    "Rilancia elaborazione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-run processing"
+          }
+        }
+      }
+    },
+    "Rimuovi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove"
+          }
+        }
+      }
+    },
+    "Salva in": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves to"
           }
         }
       }
@@ -1311,6 +1181,56 @@
         }
       }
     },
+    "Scansiona il QR dal Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan the QR from the Mac"
+          }
+        }
+      }
+    },
+    "Scarico il modello… (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading model… (%@)"
+          }
+        }
+      }
+    },
+    "Scatta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shutter"
+          }
+        }
+      }
+    },
+    "Scatta altre foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take more photos"
+          }
+        }
+      }
+    },
+    "Scatta foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take photos"
+          }
+        }
+      }
+    },
     "Senza riferimenti il modello non è in scala reale.": {
       "localizations": {
         "en": {
@@ -1321,102 +1241,142 @@
         }
       }
     },
-    "Tocca la barra di scala su una foto": {
+    "Serve un'altra sessione già inviata al Mac.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap the scale bar on a photo"
+            "value": "You need another session already sent to the Mac."
           }
         }
       }
     },
-    "Applica la scala (rielabora)": {
+    "Server": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apply the scale (re-process)"
+            "value": "Server"
           }
         }
       }
     },
-    "Barra di scala": {
+    "Server non raggiungibile.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scale bar"
+            "value": "Server unreachable."
           }
         }
       }
     },
-    "Tocca le due estremità della barra di scala nella foto.": {
+    "Server sul Mac": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap both ends of the scale bar in the photo."
+            "value": "Mac server"
           }
         }
       }
     },
-    "Distanza reale": {
+    "Server trovati in rete": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Real distance"
+            "value": "Servers found on the network"
           }
         }
       }
     },
-    "Rimuovi": {
+    "Sessione eliminata": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove"
+            "value": "Session deleted"
           }
         }
       }
     },
-    "Barra da %lld mm su %@": {
+    "Sessioni": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld mm bar on %@"
+            "value": "Sessions"
           }
         }
       }
     },
-    "Modello in scala (%@)": {
+    "Sfondo": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Model to scale (%@)"
+            "value": "Background"
           }
         }
       }
     },
-    "barra toccata": {
+    "Sistema": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "tapped bar"
+            "value": "System"
           }
         }
       }
     },
-    "target": {
+    "Solo maschere (oggetto ricco di dettagli)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "targets"
+            "value": "Masks only (richly detailed object)"
+          }
+        }
+      }
+    },
+    "Sottocartella": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subfolder"
+          }
+        }
+      }
+    },
+    "Sottocartella (opzionale)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subfolder (optional)"
+          }
+        }
+      }
+    },
+    "Stato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Status"
+          }
+        }
+      }
+    },
+    "Sul Mac: `cd mac && uv run photo3d-server`. Le foto vengono salvate nella cartella mostrata nella schermata principale.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On the Mac: `cd mac && uv run photo3d-server`. Photos are saved in the folder shown on the main screen."
           }
         }
       }
@@ -1431,12 +1391,72 @@
         }
       }
     },
-    "es. 250": {
+    "Texture": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "e.g. 250"
+            "value": "Texture"
+          }
+        }
+      }
+    },
+    "Tocca + per iniziare a fotografare un oggetto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap + to start photographing an object."
+          }
+        }
+      }
+    },
+    "Tocca l'oggetto da ricostruire. Lo sfondo verrà rimosso.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the object to reconstruct. The background will be removed."
+          }
+        }
+      }
+    },
+    "Tocca l'oggetto su una foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the object on a photo"
+          }
+        }
+      }
+    },
+    "Tocca la barra di scala su una foto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the scale bar on a photo"
+          }
+        }
+      }
+    },
+    "Tocca le due estremità della barra di scala nella foto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap both ends of the scale bar in the photo."
+          }
+        }
+      }
+    },
+    "Togli lo sfondo (maschere SAM2)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove background (SAM2 masks)"
           }
         }
       }
@@ -1451,22 +1471,22 @@
         }
       }
     },
-    "Lunghezza stecca (mm)": {
+    "Unisci": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scale bar length (mm)"
+            "value": "Merge"
           }
         }
       }
     },
-    "stecca automatica": {
+    "Unisci con": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "auto-detected bar"
+            "value": "Merge with"
           }
         }
       }
@@ -1491,92 +1511,72 @@
         }
       }
     },
-    "Unisci con": {
+    "Vedi modello 3D": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merge with"
+            "value": "View 3D model"
           }
         }
       }
     },
-    "Serve un'altra sessione già inviata al Mac.": {
+    "barra toccata": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You need another session already sent to the Mac."
+            "value": "tapped bar"
           }
         }
       }
     },
-    "Metodo": {
+    "es. 250": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Method"
+            "value": "e.g. 250"
           }
         }
       }
     },
-    "Maschere (consigliato)": {
+    "es. Scavo A": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Masks (recommended)"
+            "value": "e.g. Trench A"
           }
         }
       }
     },
-    "Allinea i chunk": {
+    "sola lettura": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Align chunks"
+            "value": "read-only"
           }
         }
       }
     },
-    "Con le maschere le foto delle due posizioni si allineano sull'oggetto, ignorando lo sfondo che cambia.": {
+    "stecca automatica": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With masks, photos from both positions align on the object, ignoring the changing background."
+            "value": "auto-detected bar"
           }
         }
       }
     },
-    "Nome della sessione unita": {
+    "target": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Merged session name"
-          }
-        }
-      }
-    },
-    "Unisci": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Merge"
-          }
-        }
-      }
-    },
-    "%@ + retro": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ + back"
+            "value": "targets"
           }
         }
       }
