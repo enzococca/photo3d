@@ -36,10 +36,12 @@ public struct ServerStatus: Codable, Sendable, Equatable {
     public var maskFailed: [String]?
     public var scale: ScaleInfo?
     public var merge: MergeInfo?
+    public var engine: String?
+    public var gcpLines: Int?
 
     enum CodingKeys: String, CodingKey {
         case id, name, status, stage, progress, photoCount, photos, error, outputs, stats,
-             directory, pointCloud, masksCovered, maskCoverage, maskFailed, scale, merge
+             directory, pointCloud, masksCovered, maskCoverage, maskFailed, scale, merge, engine, gcpLines
     }
 
     /// Un numero che accetta anche ciò che numero non è (bool, testo) senza far fallire il resto:
@@ -74,6 +76,8 @@ public struct ServerStatus: Codable, Sendable, Equatable {
         maskFailed = try c.decodeIfPresent([String].self, forKey: .maskFailed)
         scale = try c.decodeIfPresent(ScaleInfo.self, forKey: .scale)
         merge = try c.decodeIfPresent(MergeInfo.self, forKey: .merge)
+        engine = try c.decodeIfPresent(String.self, forKey: .engine)
+        gcpLines = try c.decodeIfPresent(Int.self, forKey: .gcpLines)
     }
 
     public init(

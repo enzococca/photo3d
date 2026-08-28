@@ -112,10 +112,22 @@ public struct ServerClient: Sendable {
             destination: session.destination,
             subfolder: session.subfolder, scaleBar: session.scaleBar,
             targetDistanceMM: session.targetDistanceMM,
-            autoRuler: session.autoRuler, rulerLengthMM: session.rulerLengthMM
+            autoRuler: session.autoRuler, rulerLengthMM: session.rulerLengthMM,
+            engine: session.engine
         )
         r.httpBody = try CaptureSession.makeEncoder().encode(body)
         return r
+    }
+
+    public func gcpRequest(sessionID: UUID, text: String) -> URLRequest {
+        var r = request("PUT", "/api/sessions/\(sessionID.uuidString)/gcp")
+        r.setValue("text/plain", forHTTPHeaderField: "Content-Type")
+        r.httpBody = Data(text.utf8)
+        return r
+    }
+
+    public func gcpGetRequest(sessionID: UUID) -> URLRequest {
+        request("GET", "/api/sessions/\(sessionID.uuidString)/gcp")
     }
 
     public func uploadPhotoRequest(sessionID: UUID, filename: String) -> URLRequest {
@@ -245,6 +257,7 @@ struct CreateSessionBody: Encodable {
     let targetDistanceMM: Double?
     let autoRuler: Bool
     let rulerLengthMM: Double?
+    let engine: String
 }
 
 struct FinishBody: Encodable {

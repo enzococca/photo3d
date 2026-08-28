@@ -25,6 +25,7 @@
 		6C37371FE2AD8BB8F8EB051E /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C457A0642143EA90F3B4A3A /* SettingsView.swift */; };
 		707E46A7B7E3909B9FFB43ED /* CaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6072EA9948F731859C4BB5F3 /* CaptureView.swift */; };
 		90A7F63BF1B41E4DCD5968DF /* NewSessionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D724D7F187E2A9829E316F91 /* NewSessionSheet.swift */; };
+		91D68F7ABDDDC255DB7BE73E /* GCPSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB33B08162CFF4859D19A9D4 /* GCPSheet.swift */; };
 		9CD4C417AB66DB3BD786E4CE /* ObjectPointPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55605CF5C23895B6CFB053C /* ObjectPointPicker.swift */; };
 		9DD2FC6FDF99D6855AB9F588 /* SessionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B22D4E70406233EDCF22866 /* SessionListView.swift */; };
 		A3AEC56F5824D33E2BA329E8 /* ServerDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47D21696BBA33C5472B76CC /* ServerDiscovery.swift */; };
@@ -58,6 +59,7 @@
 		A47D21696BBA33C5472B76CC /* ServerDiscovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerDiscovery.swift; sourceTree = "<group>"; };
 		A4CAA7BC6A155985807B2710 /* CameraService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraService.swift; sourceTree = "<group>"; };
 		A55605CF5C23895B6CFB053C /* ObjectPointPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ObjectPointPicker.swift; sourceTree = "<group>"; };
+		AB33B08162CFF4859D19A9D4 /* GCPSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GCPSheet.swift; sourceTree = "<group>"; };
 		B9C02B35F9A2BA8CB1589161 /* CameraPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPreview.swift; sourceTree = "<group>"; };
 		B9E4FCD03EA50D2BDC5BF2FC /* ScaleBarPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScaleBarPicker.swift; sourceTree = "<group>"; };
 		CCE836222F72271F60D8830C /* HEICConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HEICConverter.swift; sourceTree = "<group>"; };
@@ -166,6 +168,7 @@
 			isa = PBXGroup;
 			children = (
 				81D20CF2FA69FA755CA301B5 /* DestinationPicker.swift */,
+				AB33B08162CFF4859D19A9D4 /* GCPSheet.swift */,
 				2C21EEB7A31E731AD2A77794 /* MaskedThumbnail.swift */,
 				EB40F9C2186F1008A3953F07 /* MergeSheet.swift */,
 				0FEF03C488A1B69203BE9B51 /* ModelViewer.swift */,
@@ -264,6 +267,7 @@
 				E7B126F60FF29A4794A667FD /* CameraService.swift in Sources */,
 				707E46A7B7E3909B9FFB43ED /* CaptureView.swift in Sources */,
 				598F1E44D41E484BE867EBD8 /* DestinationPicker.swift in Sources */,
+				91D68F7ABDDDC255DB7BE73E /* GCPSheet.swift in Sources */,
 				4FEA4897899CB4C9FA3A955D /* HEICConverter.swift in Sources */,
 				C10124AD34A43DB26D59B94E /* MaskedThumbnail.swift in Sources */,
 				397D72563021E993953B2492 /* MergeSheet.swift in Sources */,

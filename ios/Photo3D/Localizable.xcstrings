@@ -31,6 +31,16 @@
         }
       }
     },
+    "%lld punti di controllo sul Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ground control points on the Mac"
+          }
+        }
+      }
+    },
     "1× bloccato": {
       "localizations": {
         "en": {
@@ -541,6 +551,16 @@
         }
       }
     },
+    "GCP (topografia)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GCP (surveying)"
+          }
+        }
+      }
+    },
     "Il Mac non ha ancora ricevuto tutte le foto: usa «Invia di nuovo».": {
       "localizations": {
         "en": {
@@ -607,6 +627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Capturing"
+          }
+        }
+      }
+    },
+    "Incolla i punti di controllo (formato gcp_list.txt di ODM) per un rilievo in coordinate reali.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the control points (ODM gcp_list.txt format) to georeference the survey."
           }
         }
       }
@@ -871,6 +901,16 @@
         }
       }
     },
+    "Motore di elaborazione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processing engine"
+          }
+        }
+      }
+    },
     "Nessun Mac trovato sulla rete": {
       "localizations": {
         "en": {
@@ -1051,6 +1091,36 @@
         }
       }
     },
+    "Prima riga: il sistema di riferimento (es. EPSG:32633). Poi una riga per punto: X Y Z pixelX pixelY nomefoto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First line: the coordinate system (e.g. EPSG:32633). Then one line per point: X Y Z pixelX pixelY photoname."
+          }
+        }
+      }
+    },
+    "Punti di controllo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ground control points"
+          }
+        }
+      }
+    },
+    "Punti di controllo (GCP)…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ground control points (GCP)…"
+          }
+        }
+      }
+    },
     "Qualità": {
       "localizations": {
         "en": {
@@ -1137,6 +1207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove"
+          }
+        }
+      }
+    },
+    "Salva": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
           }
         }
       }
@@ -1247,6 +1327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Without references the model has no real-world scale."
+          }
+        }
+      }
+    },
+    "Serve NodeODM sul Mac (Docker). Scala col tocco non disponibile: usa GPS o GCP.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requires NodeODM on the Mac (Docker). Tap-to-scale is unavailable: use GPS or GCPs."
           }
         }
       }
@@ -1517,6 +1607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "View 3D model"
+          }
+        }
+      }
+    },
+    "WebODM (gratuito)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "WebODM (free)"
           }
         }
       }

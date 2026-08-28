@@ -21,6 +21,7 @@ struct SessionDetailView: View {
     @State private var showObjectPicker = false
     @State private var showDestination = false
     @State private var showScaleBar = false
+    @State private var showGCP = false
     @State private var showMerge = false
     @State private var sharer = ModelSharer()
     @State private var downloader = ModelDownloader()
@@ -98,7 +99,11 @@ struct SessionDetailView: View {
                 Section("Oggetto (maschere)") { objectSection(session) }
             }
             Section("Dove salvare sul Mac") { destinationSection(session) }
-            Section("Scala metrica") { scaleSection(session) }
+            if session.engine == "odm" {
+                Section("GCP (topografia)") { gcpSection(session) }
+            } else {
+                Section("Scala metrica") { scaleSection(session) }
+            }
             Section("Invio al Mac") { uploadSection(session) }
             Section("Elaborazione Metashape") { processingSection(session) }
             Section {
@@ -146,6 +151,9 @@ struct SessionDetailView: View {
                         }
                     }))
             }
+        }
+        .sheet(isPresented: $showGCP) {
+            GCPSheet(sessionID: sessionID, client: client)
         }
         .sheet(isPresented: $showMerge) {
             MergeSheet(session: session, endpoint: endpoint) { status in
@@ -237,6 +245,19 @@ struct SessionDetailView: View {
         }
         Button("Cambia destinazione") { showDestination = true }
             .disabled(session.localStatus == .uploaded || isUploading)
+    }
+
+    @ViewBuilder
+    private func gcpSection(_ session: CaptureSession) -> some View {
+        if let n = serverStatus?.gcpLines, n > 0 {
+            Label("\(n) punti di controllo sul Mac", systemImage: "mappin.and.ellipse")
+                .foregroundStyle(.green)
+        } else {
+            Text("Incolla i punti di controllo (formato gcp_list.txt di ODM) per un rilievo in coordinate reali.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        Button("Punti di controllo (GCP)…") { showGCP = true }
+            .disabled(client == nil || session.localStatus != .uploaded)
     }
 
     @ViewBuilder

@@ -84,6 +84,8 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
     public var targetDistanceMM: Double?
     public var autoRuler: Bool
     public var rulerLengthMM: Double?
+    /// "metashape" (licenza, scala col tocco) oppure "odm" (gratuito, GCP per la topografia).
+    public var engine: String
 
     public init(
         id: UUID = UUID(),
@@ -100,7 +102,8 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         scaleBar: ScaleBar? = nil,
         targetDistanceMM: Double? = nil,
         autoRuler: Bool = false,
-        rulerLengthMM: Double? = nil
+        rulerLengthMM: Double? = nil,
+        engine: String = "metashape"
     ) {
         self.id = id
         self.name = name
@@ -117,11 +120,12 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         self.targetDistanceMM = targetDistanceMM
         self.autoRuler = autoRuler
         self.rulerLengthMM = rulerLengthMM
+        self.engine = engine
     }
 
     // Decodifica tollerante: le sessioni salvate prima di v2 non hanno i campi nuovi.
     enum CodingKeys: String, CodingKey {
-        case id, name, createdAt, preset, photos, localStatus, useMasks, objectPoint, objectPhoto, destination, subfolder, scaleBar, targetDistanceMM, autoRuler, rulerLengthMM
+        case id, name, createdAt, preset, photos, localStatus, useMasks, objectPoint, objectPhoto, destination, subfolder, scaleBar, targetDistanceMM, autoRuler, rulerLengthMM, engine
     }
 
     public init(from decoder: Decoder) throws {
@@ -141,6 +145,7 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         targetDistanceMM = try c.decodeIfPresent(Double.self, forKey: .targetDistanceMM)
         autoRuler = try c.decodeIfPresent(Bool.self, forKey: .autoRuler) ?? false
         rulerLengthMM = try c.decodeIfPresent(Double.self, forKey: .rulerLengthMM)
+        engine = try c.decodeIfPresent(String.self, forKey: .engine) ?? "metashape"
     }
 
     public var photoCount: Int { photos.count }

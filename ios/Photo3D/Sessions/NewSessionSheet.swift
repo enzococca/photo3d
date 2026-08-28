@@ -12,6 +12,7 @@ struct NewSessionSheet: View {
     @State private var name = "Oggetto " + Date().formatted(date: .abbreviated, time: .shortened)
     @State private var preset: ProcessingPreset = .medium
     @State private var useMasks = true
+    @State private var engine = "metashape"
     @State private var errorMessage: String?
 
     var body: some View {
@@ -26,6 +27,18 @@ struct NewSessionSheet: View {
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
+                }
+                Section("Motore di elaborazione") {
+                    Picker("Motore", selection: $engine) {
+                        Text(verbatim: "Metashape").tag("metashape")
+                        Text("WebODM (gratuito)").tag("odm")
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                    if engine == "odm" {
+                        Text("Serve NodeODM sul Mac (Docker). Scala col tocco non disponibile: usa GPS o GCP.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
                 Section("Isola l'oggetto") {
                     Toggle("Togli lo sfondo (maschere SAM2)", isOn: $useMasks)
@@ -60,6 +73,7 @@ struct NewSessionSheet: View {
         do {
             var session = try store.create(name: name.trimmingCharacters(in: .whitespaces), preset: preset)
             session.useMasks = useMasks
+            session.engine = engine
             store.update(session)
             dismiss()
             onCreated(session, start)
