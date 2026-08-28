@@ -1,6 +1,6 @@
 import ipaddress
 
-from photo3d_server.bonjour import local_ip, local_ipv4_addresses, service_hostname, service_info
+from photo3d_server.bonjour import BonjourAdvertiser, local_ip, local_ipv4_addresses, service_hostname, service_info
 from photo3d_server.__main__ import build_parser
 
 
@@ -59,3 +59,29 @@ def test_local_ipv4_addresses_falls_back_to_primary():
 def test_service_info_advertises_every_address():
     info = service_info("MacBook", 8765, ["172.16.13.84", "172.20.10.2"], {"root": "/x"})
     assert set(info.parsed_addresses()) == {"172.16.13.84", "172.20.10.2"}
+
+
+def test_advertiser_puts_addresses_in_txt(monkeypatch):
+    monkeypatch.setattr("photo3d_server.bonjour.local_ipv4_addresses", lambda primary=None: ["172.16.13.84", "172.20.10.2"])
+    monkeypatch.setattr("photo3d_server.bonjour.local_ip", lambda: "172.16.13.84")
+
+    class FakeZeroconf:
+        def __init__(self):
+            self.registered = None
+
+        def register_service(self, info):
+            self.registered = info
+
+        def unregister_service(self, info):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("photo3d_server.bonjour.Zeroconf", FakeZeroconf)
+    adv = BonjourAdvertiser("Mac", 8765, {"root": "/x", "version": "0.1.0"}).start()
+    info = adv._zc.registered
+    assert info.properties[b"addrs"] == b"172.16.13.84,172.20.10.2"
+    assert info.properties[b"root"] == b"/x"
+    assert info.properties[b"port"] == b"8765"
+    adv.stop()

@@ -75,7 +75,9 @@ class BonjourAdvertiser:
 
     def start(self) -> "BonjourAdvertiser":
         ips = [self.ip] if self.ip else local_ipv4_addresses(primary=local_ip())
-        self._info = service_info(self.name, self.port, ips, self.properties)
+        # Gli IP anche nel TXT: l'app li prova direttamente, senza dipendere dalla risoluzione del nome host.
+        properties = {**self.properties, "addrs": ",".join(ips), "port": str(self.port)}
+        self._info = service_info(self.name, self.port, ips, properties)
         self._zc = Zeroconf()
         self._zc.register_service(self._info)
         return self

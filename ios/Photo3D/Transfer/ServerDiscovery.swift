@@ -36,14 +36,24 @@ final class ServerDiscovery {
 
     private func resolve(_ results: Set<NWBrowser.Result>) {
         resolveTask?.cancel()
-        let services: [(String, NWEndpoint)] = results.compactMap { result in
-            if case let .service(name, _, _, _) = result.endpoint { return (name, result.endpoint) }
-            return nil
+        let services: [(name: String, candidates: [NWEndpoint])] = results.compactMap { result in
+            guard case let .service(name, _, _, _) = result.endpoint else { return nil }
+            var txtAddresses: [String] = []
+            if case let .bonjour(txt) = result.metadata {
+                txtAddresses = BonjourTXT.addresses(from: txt["addrs"])
+            }
+            guard let port = Self.port(fromTXT: result.metadata) else {
+                return (name, [result.endpoint])
+            }
+            // Prima gli IP dichiarati nel TXT (connessione diretta, senza risolvere il nome host),
+            // poi l'endpoint Bonjour classico come ripiego.
+            let direct = txtAddresses.map { NWEndpoint.hostPort(host: NWEndpoint.Host($0), port: port) }
+            return (name, direct + [result.endpoint])
         }
         resolveTask = Task {
             var found: [ServerEndpoint] = []
-            for (name, endpoint) in services {
-                if let resolved = await EndpointResolver.resolve(endpoint, name: name) {
+            for service in services {
+                if let resolved = await EndpointResolver.resolveFirst(service.candidates, name: service.name) {
                     found.append(resolved)
                 }
             }
@@ -51,10 +61,36 @@ final class ServerDiscovery {
             servers = found.sorted { $0.displayName < $1.displayName }
         }
     }
+
+    /// La porta non è nel TXT: la ricaviamo dal record SRV solo risolvendo. Il server pubblica quindi anche `port`.
+    private static func port(fromTXT metadata: NWBrowser.Result.Metadata) -> NWEndpoint.Port? {
+        if case let .bonjour(txt) = metadata, let text = txt["port"], let value = UInt16(text) {
+            return NWEndpoint.Port(rawValue: value)
+        }
+        return nil
+    }
 }
 
 enum EndpointResolver {
-    /// Apre una connessione TCP al servizio Bonjour per scoprire l'indirizzo remoto, poi la chiude.
+    /// Prova tutti i candidati in parallelo: vince il primo che risponde (il link più veloce, es. USB).
+    static func resolveFirst(_ candidates: [NWEndpoint], name: String) async -> ServerEndpoint? {
+        await withTaskGroup(of: ServerEndpoint?.self) { group in
+            for candidate in candidates {
+                group.addTask { await resolve(candidate, name: name) }
+            }
+            var winner: ServerEndpoint?
+            for await result in group {
+                if let result {
+                    winner = result
+                    break
+                }
+            }
+            group.cancelAll()
+            return winner
+        }
+    }
+
+    /// Apre una connessione TCP all'endpoint (servizio Bonjour o host:porta) per scoprire l'indirizzo remoto, poi la chiude.
     static func resolve(_ endpoint: NWEndpoint, name: String, timeout: Duration = .seconds(5)) async -> ServerEndpoint? {
         await withCheckedContinuation { continuation in
             let parameters = NWParameters.tcp
