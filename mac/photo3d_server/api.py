@@ -5,12 +5,13 @@ import zipfile
 from pathlib import Path
 from typing import Optional, Protocol
 
+from fastapi.responses import PlainTextResponse
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from . import VERSION
 from . import config as config_mod
-from .config import PRESET_NAMES, Settings, destinations
+from .config import ENGINE_NAMES, PRESET_NAMES, Settings, destinations
 from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
 
@@ -45,6 +46,7 @@ class CreateSessionBody(BaseModel):
     rulerLengthMM: Optional[float] = None
     destination: Optional[str] = None
     subfolder: str = ""
+    engine: str = "metashape"
 
 
 class MergeBody(BaseModel):
@@ -94,6 +96,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
     def create_session(body: CreateSessionBody, response: Response) -> dict:
         if body.preset not in PRESET_NAMES:
             raise HTTPException(status_code=422, detail=f"Preset sconosciuto: {body.preset}")
+        if body.engine not in ENGINE_NAMES:
+            raise HTTPException(status_code=422, detail=f"Motore sconosciuto: {body.engine}")
         if body.destination is not None:
             target = Path(body.destination).expanduser()
             if not config_mod._is_writable(target):
@@ -113,7 +117,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             auto_ruler=body.autoRuler,
             ruler_length_mm=body.rulerLengthMM,
             destination=body.destination,
-            subfolder=body.subfolder,
+            subfolder=body.subfolder, engine=body.engine,
         )
         if not created:
             response.status_code = 200
@@ -196,6 +200,28 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             media_type="application/zip",
             headers={"Content-Disposition": f'attachment; filename="{session_id}.zip"'},
         )
+
+    @app.put("/api/sessions/{session_id}/gcp")
+    async def put_gcp(session_id: str, request: Request):
+        st = _status_or_404(session_id)
+        text = (await request.body()).decode("utf-8", "replace")
+        path = Path(st["directory"]) / "gcp_list.txt"
+        if not text.strip():
+            path.unlink(missing_ok=True)
+            storage.update(session_id, gcpLines=None)
+            return {"gcpLines": 0}
+        path.write_text(text)
+        lines = [ln for ln in text.splitlines()[1:] if len(ln.split()) >= 5]
+        storage.update(session_id, gcpLines=len(lines))
+        return {"gcpLines": len(lines)}
+
+    @app.get("/api/sessions/{session_id}/gcp")
+    def get_gcp(session_id: str):
+        st = _status_or_404(session_id)
+        path = Path(st["directory"]) / "gcp_list.txt"
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Nessun file GCP")
+        return PlainTextResponse(path.read_text())
 
     @app.post("/api/sessions/{session_id}/finish")
     def finish(session_id: str, body: FinishBody) -> dict:

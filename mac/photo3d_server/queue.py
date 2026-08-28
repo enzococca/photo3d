@@ -6,6 +6,7 @@ import os
 import queue as queue_mod
 import re
 import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Callable, Optional
@@ -84,10 +85,14 @@ class ProcessingQueue:
     # ---- elaborazione
     def build_command(self, session_id: str) -> tuple[list[str], dict[str, str]]:
         st = self.storage.status(session_id)
-        argv = [str(self.settings.metashape_app), "-r", str(JOB_SCRIPT)]
         env = dict(os.environ)
         env["PHOTO3D_SESSION_DIR"] = st["directory"]
         env["PHOTO3D_PRESET"] = st["preset"]
+        if (st.get("engine") or "metashape") == "odm":
+            argv = [sys.executable, "-m", "photo3d_server.odm_job"]
+            env["PHOTO3D_ODM_NODE"] = self.settings.odm_node
+        else:
+            argv = [str(self.settings.metashape_app), "-r", str(JOB_SCRIPT)]
         return argv, env
 
     def process(self, session_id: str) -> None:
@@ -153,7 +158,7 @@ class ProcessingQueue:
                 self.storage.update(
                     session_id,
                     status="failed",
-                    error=f"Metashape exit code {code}\n" + "\n".join(tail),
+                    error=f"Elaborazione fallita: exit code {code}\n" + "\n".join(tail),
                     finishedAt=now_iso(),
                 )
         except Exception as exc:  # noqa: BLE001 - la coda non deve morire

@@ -1,0 +1,163 @@
+import io
+import json
+import re
+import zipfile
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from photo3d_server import odm_job
+from photo3d_server.api import create_app
+from photo3d_server.config import Settings
+from photo3d_server.queue import ProcessingQueue
+from photo3d_server.storage import SessionStorage
+
+SID = "11111111-2222-4333-8444-555555555555"
+
+
+def make_session(tmp_path):
+    d = tmp_path / "sessione"
+    (d / "photos").mkdir(parents=True)
+    (d / "masks").mkdir()
+    (d / "photos" / "IMG_0001.jpg").write_bytes(b"foto")
+    (d / "photos" / "._IMG_0002.jpg").write_bytes(b"junk appledouble")
+    (d / "masks" / "IMG_0001.png").write_bytes(b"maschera")
+    (d / "gcp_list.txt").write_text("EPSG:32633\n100 200 300 10 20 IMG_0001.jpg\n")
+    return d
+
+
+def make_zip():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("odm_texturing/odm_textured_model_geo.obj",
+                   "mtllib odm_textured_model_geo.mtl\nv 0 0 0\nf 1 1 1\nf 1 1 1\n")
+        z.writestr("odm_texturing/odm_textured_model_geo.mtl", "newmtl m\nmap_Kd texture_0000.png\n")
+        from PIL import Image
+        png = io.BytesIO()
+        Image.new("RGB", (4, 4), (180, 40, 20)).save(png, "PNG")
+        z.writestr("odm_texturing/texture_0000.png", png.getvalue())
+        z.writestr("odm_filterpoints/point_cloud.ply", "ply\nend_header\n")
+    return buf.getvalue()
+
+
+class FakeNode:
+    """NodeODM finto: registra gli upload e consegna un all.zip plausibile."""
+
+    def __init__(self):
+        self.uploads = []
+        self.committed = False
+        self.polls = 0
+
+    def http(self, method, url, data=None, headers=None, timeout=0):
+        if "/task/new/init" in url:
+            return json.dumps({"uuid": "task-1"}).encode()
+        if "/task/new/upload/" in url:
+            m = re.search(rb'filename="([^"]+)"', data or b"")
+            self.uploads.append(m.group(1).decode())
+            return b"{}"
+        if "/task/new/commit/" in url:
+            self.committed = True
+            return b"{}"
+        if url.endswith("/info"):
+            self.polls += 1
+            code = 40 if self.polls >= 2 else 20
+            return json.dumps({"status": {"code": code}, "progress": 50.0 * self.polls}).encode()
+        if url.endswith("/download/all.zip"):
+            return make_zip()
+        raise AssertionError("URL inatteso: " + url)
+
+
+def test_run_odm_end_to_end(tmp_path, monkeypatch, capsys):
+    d = make_session(tmp_path)
+    node = FakeNode()
+    monkeypatch.setattr(odm_job, "_http", node.http)
+    monkeypatch.setattr(odm_job, "POLL_SECONDS", 0.0)
+    odm_job.run(str(d), "medium", "http://nodo")
+
+    assert node.committed
+    assert "IMG_0001.jpg" in node.uploads
+    assert "IMG_0001_mask.png" in node.uploads      # maschera SAM2 con la convenzione OpenSfM
+    assert "gcp_list.txt" in node.uploads           # topografia
+    assert not any(u.startswith("._") for u in node.uploads)
+
+    out_dir = d / "metashape"
+    assert (out_dir / "model.obj").is_file()
+    assert "mtllib model.mtl" in (out_dir / "model.obj").read_text()
+    assert "map_Kd model.jpg" in (out_dir / "model.mtl").read_text()
+    assert (out_dir / "model.jpg").is_file()        # texture convertita per il visore
+    assert (out_dir / "pointcloud.ply").is_file()
+    result = json.loads((out_dir / "result.json").read_text())
+    assert result["stats"] == {"camerasTotal": 1, "camerasAligned": 1, "faces": 2,
+                               "masked": True, "engine": "odm", "gcp": True}
+    printed = capsys.readouterr().out
+    assert "PROGRESS odm" in printed and "PROGRESS upload" in printed
+
+
+def test_run_odm_failure_message(tmp_path, monkeypatch):
+    d = make_session(tmp_path)
+    node = FakeNode()
+
+    def http(method, url, data=None, headers=None, timeout=0):
+        if url.endswith("/info"):
+            return json.dumps({"status": {"code": 30, "errorMessage": "Not enough features"}}).encode()
+        return node.http(method, url, data, headers, timeout)
+
+    monkeypatch.setattr(odm_job, "_http", http)
+    monkeypatch.setattr(odm_job, "POLL_SECONDS", 0.0)
+    with pytest.raises(RuntimeError, match="Not enough features"):
+        odm_job.run(str(d), "medium", "http://nodo")
+
+
+def test_queue_dispatches_engine(tmp_path):
+    storage = SessionStorage(tmp_path)
+    storage.create(SID, "Rilievo", "2026-08-29T10:00:00Z", "medium", engine="odm")
+    q = ProcessingQueue(storage, Settings(root=tmp_path))
+    argv, env = q.build_command(SID)
+    assert argv[1:] == ["-m", "photo3d_server.odm_job"]
+    assert env["PHOTO3D_ODM_NODE"].startswith("http")
+
+    storage.create(SID.replace("1", "2"), "Vaso", "2026-08-29T10:00:00Z", "medium")
+    argv2, _ = q.build_command(SID.replace("1", "2"))
+    assert "odm_job" not in " ".join(argv2)          # default: Metashape
+
+
+class DummyQueue:
+    current = None
+
+    def enqueue(self, session_id):
+        pass
+
+
+@pytest.fixture
+def client(tmp_path):
+    storage = SessionStorage(tmp_path)
+    app = create_app(storage, DummyQueue(), Settings(root=tmp_path))
+    return TestClient(app)
+
+
+def _create(client, engine="odm"):
+    return client.post("/api/sessions", json={
+        "id": SID, "name": "Muro", "createdAt": "2026-08-29T10:00:00Z",
+        "preset": "medium", "engine": engine})
+
+
+def test_api_engine_persisted_and_validated(client):
+    assert _create(client).status_code == 201
+    assert client.get(f"/api/sessions/{SID}").json()["engine"] == "odm"
+    bad = client.post("/api/sessions", json={
+        "id": "22222222-2222-4333-8444-555555555555", "name": "X",
+        "createdAt": "2026-08-29T10:00:00Z", "engine": "colmap"})
+    assert bad.status_code == 422
+
+
+def test_api_gcp_roundtrip(client):
+    _create(client)
+    text = "EPSG:32633\n100 200 300 10 20 IMG_0001.jpg\n101 201 301 11 21 IMG_0002.jpg\n"
+    r = client.put(f"/api/sessions/{SID}/gcp", content=text)
+    assert r.status_code == 200 and r.json()["gcpLines"] == 2
+    assert client.get(f"/api/sessions/{SID}/gcp").text == text
+    assert client.get(f"/api/sessions/{SID}").json()["gcpLines"] == 2
+    r = client.put(f"/api/sessions/{SID}/gcp", content="")
+    assert r.json()["gcpLines"] == 0
+    assert client.get(f"/api/sessions/{SID}/gcp").status_code == 404

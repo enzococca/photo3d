@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 PRESET_NAMES = ("preview", "medium", "high")
+ENGINE_NAMES = ("metashape", "odm")
+DEFAULT_ODM_NODE = "http://127.0.0.1:3000"
 DEFAULT_PORT = 8765
 DEFAULT_METASHAPE = Path("/Applications/MetashapePro.app/Contents/MacOS/MetashapePro")
 DEFAULT_SAM_WEIGHTS = Path("/Volumes/extesione4T/lagoi/Lagoi2026/scripts/maschere/sam2.1_s.pt")
@@ -107,6 +109,7 @@ class Settings:
     service_name: str = field(default_factory=default_service_name)
     min_free_bytes: int = MIN_FREE_BYTES
     sam_weights: Path = DEFAULT_SAM_WEIGHTS
+    odm_node: str = field(default_factory=lambda: os.environ.get("PHOTO3D_ODM_NODE", DEFAULT_ODM_NODE))
 
     @property
     def metashape_available(self) -> bool:

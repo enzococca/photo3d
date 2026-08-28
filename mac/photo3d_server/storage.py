@@ -114,6 +114,7 @@ class SessionStorage:
         ruler_length_mm: Optional[float] = None,
         destination: Optional[str] = None,
         subfolder: str = "",
+        engine: str = "metashape",
     ) -> tuple[dict, bool]:
         with self._lock:
             try:
@@ -147,6 +148,7 @@ class SessionStorage:
                 "targetDistanceMM": target_distance_mm,
                 "autoRuler": auto_ruler,
                 "rulerLengthMM": ruler_length_mm,
+                "engine": engine,
                 "subfolder": sub,
                 "status": "created",
                 "stage": None,
