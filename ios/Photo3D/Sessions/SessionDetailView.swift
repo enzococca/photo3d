@@ -31,8 +31,10 @@ struct SessionDetailView: View {
     private var endpoint: ServerEndpoint? { settings.endpoint(discovered: discovery.servers) }
     private var client: ServerClient? { endpoint.map { ServerClient(endpoint: $0) } }
 
-    private var photosSectionTitle: String {
-        serverStatus?.maskCoverage?.isEmpty == false ? "Foto (contorno = oggetto tenuto)" : "Foto"
+    private var photosSectionTitle: Text {
+        serverStatus?.maskCoverage?.isEmpty == false
+            ? Text("Foto (contorno = oggetto tenuto)")
+            : Text("Foto")
     }
 
     private func stem(_ filename: String) -> String {
@@ -96,7 +98,7 @@ struct SessionDetailView: View {
             Section("Dove salvare sul Mac") { destinationSection(session) }
             Section("Invio al Mac") { uploadSection(session) }
             Section("Elaborazione Metashape") { processingSection(session) }
-            Section(photosSectionTitle) {
+            Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 4)], spacing: 4) {
                     ForEach(session.photos, id: \.filename) { photo in
                         MaskedThumbnail(
@@ -113,7 +115,7 @@ struct SessionDetailView: View {
                     Text("\(failedCount) foto senza maschera: usate intere.")
                         .font(.footnote).foregroundStyle(.orange)
                 }
-            }
+            } header: { photosSectionTitle }
             Section {
                 Button("Scatta altre foto") { capturing = true }
                     .disabled(isUploading)
@@ -168,6 +170,11 @@ struct SessionDetailView: View {
             }
         }
         .task(id: PollKey(endpoint: endpoint, localStatus: session.localStatus, generation: pollGeneration)) {
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["P3D_AUTO_VIEWER"] == "1", let endpoint, modelURL == nil {
+                downloader.fetch(sessionID: sessionID, endpoint: endpoint)
+            }
+            #endif
             await pollStatus()
         }
         // Schermo acceso finché l'upload è in corso (l'upload continua comunque anche a schermo bloccato).
@@ -196,7 +203,9 @@ struct SessionDetailView: View {
 
     @ViewBuilder
     private func destinationSection(_ session: CaptureSession) -> some View {
-        LabeledContent("Cartella", value: session.destination ?? "Predefinita del server")
+        LabeledContent("Cartella") {
+            session.destination.map(Text.init) ?? Text("Predefinita del server")
+        }
         if let sub = session.subfolder, !sub.isEmpty {
             LabeledContent("Sottocartella", value: sub)
         }

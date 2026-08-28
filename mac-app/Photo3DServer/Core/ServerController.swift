@@ -26,6 +26,17 @@ final class ServerController {
         self.environment = environment
     }
 
+    #if DEBUG
+    static func previewRunning(environment: PythonEnvironment) -> ServerController {
+        let c = ServerController(environment: environment)
+        c.status = .running
+        c.addresses = ["http://172.16.13.84:8765"]
+        c.rootPath = "/Volumes/extesione4T/Photo3D"
+        c.metashapeOK = true
+        return c
+    }
+    #endif
+
     func start(root: URL, port: Int, uv: URL? = nil) {
         guard !isRunning else { return }
         status = .starting

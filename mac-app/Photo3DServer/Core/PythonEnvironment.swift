@@ -162,6 +162,16 @@ final class PythonEnvironment {
         if case .preparing = state { state = .preparing(line) }
     }
 
+    #if DEBUG
+    /// Stato finto per anteprime/snapshot (nessun processo avviato).
+    static func previewReady(masksInstalled: Bool) -> PythonEnvironment {
+        let env = PythonEnvironment()
+        env.state = .ready
+        env.masksInstalled = masksInstalled
+        return env
+    }
+    #endif
+
     struct Failure: LocalizedError {
         let message: String
         init(_ message: String) { self.message = message }

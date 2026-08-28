@@ -7,11 +7,12 @@ struct SessionListView: View {
     @Environment(ServerDiscovery.self) private var discovery
     @State private var showNewSession = false
     @State private var showSettings = false
+    @State private var path: [UUID] = []
     @State private var capturing: CaptureSession?
     @State private var importing: CaptureSession?
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 Section { ServerStatusBar() }
                 Section("Sessioni") {
@@ -58,7 +59,23 @@ struct SessionListView: View {
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
         }
-        .task { discovery.start() }
+        .task {
+            discovery.start()
+            #if DEBUG
+            // Ganci per gli screenshot automatici dal simulatore (non attivi in produzione).
+            let env = ProcessInfo.processInfo.environment
+            if let raw = env["P3D_OPEN_SESSION"], let id = UUID(uuidString: raw) {
+                try? await Task.sleep(for: .seconds(1))
+                path = [id]
+            } else if env["P3D_OPEN"] == "settings" {
+                try? await Task.sleep(for: .seconds(1))
+                showSettings = true
+            } else if env["P3D_OPEN"] == "new" {
+                try? await Task.sleep(for: .seconds(1))
+                showNewSession = true
+            }
+            #endif
+        }
     }
 }
 
@@ -97,8 +114,8 @@ struct ServerStatusBar: View {
         HStack(spacing: 12) {
             Circle().fill(color).frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                title.font(.headline)
+                subtitle.font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
         }
         .task(id: endpoint) { await poll() }
@@ -109,17 +126,21 @@ struct ServerStatusBar: View {
         return endpoint == nil ? .red : (unreachable ? .orange : .gray)
     }
 
-    private var title: String {
-        if let health { return "Mac: \(health.name)" }
-        if let endpoint { return unreachable ? "Server non raggiungibile" : "Connessione a \(endpoint.displayName)…" }
-        return settings.serverMode == .manual ? "Indirizzo manuale non impostato" : "Nessun Mac trovato"
+    private var title: Text {
+        if let health { return Text("Mac: \(health.name)") }
+        if let endpoint {
+            return unreachable ? Text("Server non raggiungibile") : Text("Connessione a \(endpoint.displayName)…")
+        }
+        return settings.serverMode == .manual ? Text("Indirizzo manuale non impostato") : Text("Nessun Mac trovato")
     }
 
-    private var subtitle: String {
+    private var subtitle: Text {
         if let health {
-            return "Salva in \(health.root)" + (health.metashapeAvailable ? "" : " — Metashape non trovato!")
+            return health.metashapeAvailable
+                ? Text("Salva in \(health.root)")
+                : Text("Salva in \(health.root) — Metashape non trovato!")
         }
-        return "Avvia `uv run photo3d-server` sul Mac, stessa rete Wi‑Fi."
+        return Text("Avvia `uv run photo3d-server` sul Mac, stessa rete Wi‑Fi.")
     }
 
     private func poll() async {
