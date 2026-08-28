@@ -25,3 +25,4 @@ mac/dist/
 .env
 .env.*
 *.secrets*
+ios/build/
