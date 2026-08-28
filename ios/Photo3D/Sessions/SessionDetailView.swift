@@ -17,10 +17,29 @@ struct SessionDetailView: View {
     @State private var capturing = false
     @State private var confirmDelete = false
     @State private var pollGeneration = 0
+    @State private var showImporter = false
+    @State private var showObjectPicker = false
+    @State private var showDestination = false
+    @State private var sharer = ModelSharer()
+    @State private var shareItem: ShareItem?
+
+    struct ShareItem: Identifiable { let id = UUID(); let url: URL }
 
     private var session: CaptureSession? { store.session(id: sessionID) }
     private var endpoint: ServerEndpoint? { settings.endpoint(discovered: discovery.servers) }
     private var client: ServerClient? { endpoint.map { ServerClient(endpoint: $0) } }
+
+    private func mutate(_ change: (inout CaptureSession) -> Void) {
+        guard var s = store.session(id: sessionID) else { return }
+        change(&s)
+        store.update(s)
+    }
+
+    private var medianPhotoURL: URL? {
+        guard let session, !session.photos.isEmpty else { return nil }
+        let photo = session.photos[session.photos.count / 2]
+        return store.photoURL(for: session, filename: photo.filename)
+    }
     private var job: UploadJob? { uploader.jobs[sessionID] }
     private var isUploading: Bool { job?.isActive == true || isStartingUpload }
 
@@ -46,6 +65,10 @@ struct SessionDetailView: View {
                 LabeledContent("Qualità", value: session.preset.label)
                 LabeledContent("Creata", value: session.createdAt.formatted(date: .abbreviated, time: .shortened))
             }
+            if session.useMasks {
+                Section("Oggetto (maschere)") { objectSection(session) }
+            }
+            Section("Dove salvare sul Mac") { destinationSection(session) }
             Section("Invio al Mac") { uploadSection(session) }
             Section("Elaborazione Metashape") { processingSection(session) }
             Section("Foto") {
@@ -66,6 +89,31 @@ struct SessionDetailView: View {
         .navigationTitle(session.name)
         .navigationBarTitleDisplayMode(.inline)
         .fullScreenCover(isPresented: $capturing) { CaptureView(sessionID: sessionID) }
+        .sheet(isPresented: $showImporter) {
+            PhotoImporter { datas in
+                for data in datas { _ = try? store.addPhoto(to: sessionID, data: data) }
+                mutate { if $0.localStatus == .capturing { $0.localStatus = .captured } }
+            }
+        }
+        .sheet(isPresented: $showObjectPicker) {
+            if let url = medianPhotoURL {
+                ObjectPointPicker(imageURL: url, point: Binding(
+                    get: { store.session(id: sessionID)?.objectPoint },
+                    set: { v in mutate { $0.objectPoint = v } }))
+            }
+        }
+        .sheet(isPresented: $showDestination) {
+            DestinationPicker(
+                endpoint: endpoint,
+                destination: Binding(get: { store.session(id: sessionID)?.destination },
+                                     set: { v in mutate { $0.destination = v } }),
+                subfolder: Binding(get: { store.session(id: sessionID)?.subfolder },
+                                   set: { v in mutate { $0.subfolder = v } }))
+        }
+        .sheet(item: $shareItem) { item in ShareSheet(items: [item.url]) }
+        .onChange(of: sharer.state) { _, state in
+            if case .ready(let url) = state { shareItem = ShareItem(url: url); sharer.reset() }
+        }
         .confirmationDialog(
             "Eliminare la sessione e le foto da questo dispositivo? (Quelle già inviate restano sul Mac.)",
             isPresented: $confirmDelete, titleVisibility: .visible
@@ -83,6 +131,33 @@ struct SessionDetailView: View {
             UIApplication.shared.isIdleTimerDisabled = active
         }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    // MARK: - Oggetto e destinazione
+
+    @ViewBuilder
+    private func objectSection(_ session: CaptureSession) -> some View {
+        if session.photoCount == 0 {
+            Text("Aggiungi almeno una foto, poi tocca l'oggetto.").font(.footnote).foregroundStyle(.secondary)
+        } else {
+            if session.objectPoint != nil {
+                Label("Oggetto indicato", systemImage: "scope").foregroundStyle(.green)
+            } else {
+                Text("Non indicato: userò il centro dell'inquadratura.").font(.footnote).foregroundStyle(.secondary)
+            }
+            Button("Tocca l'oggetto su una foto") { showObjectPicker = true }
+                .disabled(isUploading)
+        }
+    }
+
+    @ViewBuilder
+    private func destinationSection(_ session: CaptureSession) -> some View {
+        LabeledContent("Cartella", value: session.destination ?? "Predefinita del server")
+        if let sub = session.subfolder, !sub.isEmpty {
+            LabeledContent("Sottocartella", value: sub)
+        }
+        Button("Cambia destinazione") { showDestination = true }
+            .disabled(session.localStatus == .uploaded || isUploading)
     }
 
     // MARK: - Invio
@@ -166,6 +241,10 @@ struct SessionDetailView: View {
                     LabeledContent("Camere allineate", value: "\(stats["camerasAligned"] ?? 0)/\(stats["camerasTotal"] ?? 0)")
                     LabeledContent("Facce", value: "\(stats["faces"] ?? 0)")
                 }
+                if let covered = status.masksCovered {
+                    LabeledContent("Maschere (copertura media)", value: "\(Int(covered))%")
+                }
+                shareButton(session)
             case .failed:
                 Text(status.error ?? "Errore sconosciuto").font(.caption).foregroundStyle(.red)
                 Button("Rilancia elaborazione") { requeue(session) }
@@ -214,9 +293,35 @@ struct SessionDetailView: View {
         }
     }
 
+    @ViewBuilder
+    private func shareButton(_ session: CaptureSession) -> some View {
+        switch sharer.state {
+        case .downloading:
+            ProgressView("Preparazione modello…")
+        case .failed(let message):
+            Text(message).font(.footnote).foregroundStyle(.red)
+            shareTrigger(session)
+        default:
+            shareTrigger(session)
+        }
+    }
+
+    @ViewBuilder
+    private func shareTrigger(_ session: CaptureSession) -> some View {
+        Button {
+            if let endpoint { sharer.share(sessionID: sessionID, name: session.name, endpoint: endpoint) }
+        } label: {
+            Label("Condividi modello (OBJ)", systemImage: "square.and.arrow.up")
+        }
+        .disabled(endpoint == nil)
+    }
+
     static func stageLabel(_ stage: String?) -> String {
         switch stage {
         case "start": "Avvio"
+        case "masks": "Maschere (SAM2)"
+        case "buildPointCloud": "Nuvola di punti"
+        case "exportPointCloud": "Esporto nuvola"
         case "addPhotos": "Caricamento foto"
         case "matchPhotos": "Ricerca punti comuni"
         case "alignCameras": "Allineamento camere"

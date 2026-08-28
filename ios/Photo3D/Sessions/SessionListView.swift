@@ -8,6 +8,7 @@ struct SessionListView: View {
     @State private var showNewSession = false
     @State private var showSettings = false
     @State private var capturing: CaptureSession?
+    @State private var importing: CaptureSession?
 
     var body: some View {
         NavigationStack {
@@ -39,10 +40,21 @@ struct SessionListView: View {
                 }
             }
             .sheet(isPresented: $showNewSession) {
-                NewSessionSheet { session in capturing = session }
+                NewSessionSheet { session, start in
+                    switch start {
+                    case .capture: capturing = session
+                    case .library: importing = session
+                    }
+                }
             }
             .fullScreenCover(item: $capturing) { session in
                 CaptureView(sessionID: session.id)
+            }
+            .sheet(item: $importing) { session in
+                PhotoImporter { datas in
+                    for data in datas { _ = try? store.addPhoto(to: session.id, data: data) }
+                    if var s = store.session(id: session.id) { s.localStatus = .captured; store.update(s) }
+                }
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
         }

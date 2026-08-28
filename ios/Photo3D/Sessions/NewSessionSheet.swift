@@ -1,14 +1,17 @@
 import Photo3DCore
 import SwiftUI
 
+enum NewSessionStart { case capture, library }
+
 struct NewSessionSheet: View {
-    var onCreated: (CaptureSession) -> Void
+    var onCreated: (CaptureSession, NewSessionStart) -> Void
 
     @Environment(SessionStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
     @State private var name = "Oggetto " + Date().formatted(date: .abbreviated, time: .shortened)
     @State private var preset: ProcessingPreset = .medium
+    @State private var useMasks = true
     @State private var errorMessage: String?
 
     var body: some View {
@@ -24,6 +27,11 @@ struct NewSessionSheet: View {
                     .pickerStyle(.inline)
                     .labelsHidden()
                 }
+                Section("Isola l'oggetto") {
+                    Toggle("Togli lo sfondo (maschere SAM2)", isOn: $useMasks)
+                    Text("La ricostruzione tiene solo l'oggetto. Dopo la prima foto potrai toccare l'oggetto nel dettaglio.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 Section {
                     Text("Consigli: gira attorno all'oggetto con scatti ogni 10–15°, sovrapponendo le foto almeno del 60%. Evita zoom e luce che cambia.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -37,19 +45,24 @@ struct NewSessionSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annulla") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Inizia a scattare") { create() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Menu {
+                        Button { create(.capture) } label: { Label("Scatta foto", systemImage: "camera") }
+                        Button { create(.library) } label: { Label("Dalla libreria", systemImage: "photo.on.rectangle") }
+                    } label: { Text("Avanti") }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .onAppear { preset = settings.defaultPreset }
         }
     }
 
-    private func create() {
+    private func create(_ start: NewSessionStart) {
         do {
-            let session = try store.create(name: name.trimmingCharacters(in: .whitespaces), preset: preset)
+            var session = try store.create(name: name.trimmingCharacters(in: .whitespaces), preset: preset)
+            session.useMasks = useMasks
+            store.update(session)
             dismiss()
-            onCreated(session)
+            onCreated(session, start)
         } catch {
             errorMessage = "Impossibile creare la sessione: \(error.localizedDescription)"
         }
