@@ -13,6 +13,7 @@ struct ServerWindow: View {
 /// Contenuto della finestra, separato dalla ScrollView: serve anche a renderizzarla
 /// off-screen (ImageRenderer non disegna dentro le ScrollView).
 struct ServerWindowContent: View {
+    static let isSnapshot = ProcessInfo.processInfo.environment["P3D_SNAPSHOT"] == "1"
     @Environment(PythonEnvironment.self) private var environment
     @Environment(ServerController.self) private var server
     @Environment(ServerSettings.self) private var settings
@@ -56,9 +57,13 @@ struct ServerWindowContent: View {
                     Button(server.isRunning ? "Ferma" : "Avvia") { toggle() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(!canStart)
-                    Toggle("Avvia all'apertura", isOn: Binding(
-                        get: { settings.autostart }, set: { settings.autostart = $0 }))
-                        .toggleStyle(.checkbox)
+                    if Self.isSnapshot {
+                        Label("Avvia all'apertura", systemImage: "checkmark.square.fill")
+                    } else {
+                        Toggle("Avvia all'apertura", isOn: Binding(
+                            get: { settings.autostart }, set: { settings.autostart = $0 }))
+                            .toggleStyle(.checkbox)
+                    }
                     Spacer()
                     Label(server.metashapeOK ? "Metashape trovato" : "Metashape non trovato",
                           systemImage: server.metashapeOK ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
@@ -119,9 +124,14 @@ struct ServerWindowContent: View {
             }
             HStack {
                 Text("Porta")
-                TextField("porta", value: Binding(get: { settings.port }, set: { settings.port = $0 }),
-                          format: .number.grouping(.never))
-                    .frame(width: 80)
+                if Self.isSnapshot {
+                    Text(String(settings.port)).monospacedDigit().padding(.horizontal, 10)
+                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
+                } else {
+                    TextField("porta", value: Binding(get: { settings.port }, set: { settings.port = $0 }),
+                              format: .number.grouping(.never))
+                        .frame(width: 80)
+                }
                 if server.isRunning { Text("(riavvia il server per applicare)").font(.caption).foregroundStyle(.secondary) }
             }
         }
