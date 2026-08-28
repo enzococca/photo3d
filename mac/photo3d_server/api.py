@@ -1,17 +1,26 @@
 from __future__ import annotations
 
-from typing import Protocol
+import io
+import zipfile
+from pathlib import Path
+from typing import Optional, Protocol
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from . import VERSION
-from .config import PRESET_NAMES, Settings
+from . import config as config_mod
+from .config import PRESET_NAMES, Settings, destinations
 from .storage import PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
 
 class QueueProtocol(Protocol):
     def enqueue(self, session_id: str) -> None: ...
+
+
+class NormalizedPointBody(BaseModel):
+    x: float
+    y: float
 
 
 class CreateSessionBody(BaseModel):
@@ -20,6 +29,10 @@ class CreateSessionBody(BaseModel):
     createdAt: str
     preset: str = "medium"
     device: str = ""
+    useMasks: bool = True
+    objectPoint: Optional[NormalizedPointBody] = None
+    destination: Optional[str] = None
+    subfolder: str = ""
 
 
 class FinishBody(BaseModel):
@@ -42,8 +55,13 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             "version": VERSION,
             "root": str(storage.root),
             "metashapeAvailable": settings.metashape_available,
+            "masksAvailable": settings.masks_available,
             "freeBytes": storage.free_bytes(),
         }
+
+    @app.get("/api/destinations")
+    def list_destinations() -> list:
+        return destinations(storage.root)
 
     @app.get("/api/sessions")
     def list_sessions() -> list:
@@ -53,9 +71,22 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
     def create_session(body: CreateSessionBody, response: Response) -> dict:
         if body.preset not in PRESET_NAMES:
             raise HTTPException(status_code=422, detail=f"Preset sconosciuto: {body.preset}")
-        if storage.free_bytes() < settings.min_free_bytes:
+        if body.destination is not None:
+            target = Path(body.destination).expanduser()
+            if not config_mod._is_writable(target):
+                raise HTTPException(status_code=400, detail=f"Cartella non scrivibile: {body.destination}")
+            free = __import__("shutil").disk_usage(config_mod._existing_ancestor(target)).free
+        else:
+            free = storage.free_bytes()
+        if free < settings.min_free_bytes:
             raise HTTPException(status_code=507, detail="Spazio su disco insufficiente")
-        data, created = storage.create(body.id, body.name, body.createdAt, body.preset, body.device)
+        data, created = storage.create(
+            body.id, body.name, body.createdAt, body.preset, body.device,
+            use_masks=body.useMasks,
+            object_point=(body.objectPoint.model_dump() if body.objectPoint else None),
+            destination=body.destination,
+            subfolder=body.subfolder,
+        )
         if not created:
             response.status_code = 200
         return data
@@ -75,6 +106,24 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         except InvalidPhotoName:
             raise HTTPException(status_code=400, detail="Nome file non valido")
         return {"filename": filename, "byteCount": size}
+
+    @app.get("/api/sessions/{session_id}/export.zip")
+    def export_model(session_id: str) -> Response:
+        _status_or_404(session_id)
+        ms_dir = storage.metashape_dir(session_id)
+        wanted = ["model.obj", "model.mtl", "model.jpg"]
+        present = [(name, ms_dir / name) for name in wanted if (ms_dir / name).is_file()]
+        if not present:
+            raise HTTPException(status_code=404, detail="Modello non ancora disponibile")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            for name, path in present:
+                zf.write(path, name)
+        return Response(
+            content=buffer.getvalue(),
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{session_id}.zip"'},
+        )
 
     @app.post("/api/sessions/{session_id}/finish")
     def finish(session_id: str, body: FinishBody) -> dict:

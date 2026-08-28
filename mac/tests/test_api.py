@@ -119,3 +119,49 @@ def test_list_sessions(client):
     client.post("/api/sessions", json=BODY)
     r = client.get("/api/sessions")
     assert r.status_code == 200 and r.json()[0]["id"] == SID
+
+
+def test_health_reports_masks_available(client):
+    assert "masksAvailable" in client.get("/api/health").json()
+
+
+def test_destinations_endpoint(client):
+    r = client.get("/api/destinations")
+    assert r.status_code == 200 and isinstance(r.json(), list) and r.json()[0]["kind"] == "current"
+
+
+def test_create_with_masks_and_object_point(client):
+    body = {**BODY, "useMasks": True, "objectPoint": {"x": 0.5, "y": 0.42}}
+    r = client.post("/api/sessions", json=body)
+    assert r.status_code == 201
+    assert r.json()["useMasks"] is True and r.json()["objectPoint"] == {"x": 0.5, "y": 0.42}
+
+
+def test_create_rejects_unwritable_destination(client):
+    r = client.post("/api/sessions", json={**BODY, "destination": "/no/such/writable/path"})
+    assert r.status_code == 400
+
+
+def test_create_with_destination_and_subfolder(client, tmp_path):
+    dest = tmp_path / "ssd"
+    r = client.post("/api/sessions", json={**BODY, "destination": str(dest), "subfolder": "Scavo A"})
+    assert r.status_code == 201
+    assert str(dest) in r.json()["directory"]
+
+
+def test_export_zip_contains_model(client, storage):
+    client.post("/api/sessions", json=BODY)
+    ms = storage.metashape_dir(SID)
+    (ms / "model.obj").write_text("o 1")
+    (ms / "model.mtl").write_text("newmtl m")
+    (ms / "model.jpg").write_bytes(b"\xff\xd8jpg")
+    r = client.get(f"/api/sessions/{SID}/export.zip")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/zip"
+    import io, zipfile
+    names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+    assert set(names) == {"model.obj", "model.mtl", "model.jpg"}
+
+
+def test_export_zip_404_when_no_model(client):
+    client.post("/api/sessions", json=BODY)
+    assert client.get(f"/api/sessions/{SID}/export.zip").status_code == 404
