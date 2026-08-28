@@ -73,7 +73,8 @@ def fake_metashape(log):
     ms.app = SimpleNamespace(enumGPUDevices=lambda: [1], gpu_mask=0, version="2.1.3")
     for name in ["MildFiltering", "DepthMapsData", "Arbitrary", "LowFaceCount", "MediumFaceCount", "HighFaceCount",
                  "GenericMapping", "MosaicBlending", "ModelFormatOBJ", "ImageFormatJPEG",
-                 "MaskingModeFile", "MaskOperationReplacement", "PointCloudData", "PointCloudFormatPLY"]:
+                 "MaskingModeFile", "MaskOperationReplacement", "PointCloudData", "PointCloudFormatPLY",
+                 "EnabledInterpolation", "DisabledInterpolation"]:
         setattr(ms, name, name)
     return ms
 
@@ -129,6 +130,7 @@ def test_run_pipeline_order_and_preset(session_dir):
     assert kwargs["buildDepthMaps"]["downscale"] == 8
     assert kwargs["buildModel"]["face_count"] == "LowFaceCount"
     assert kwargs["buildModel"]["source_data"] == "PointCloudData"   # mesh dalla nuvola ripulita
+    assert kwargs["buildModel"]["interpolation"] == "EnabledInterpolation"  # senza maschere: default
     assert kwargs["setConfidenceFilter"] == {"lo": 0, "hi": 1}       # via i punti con confidenza < 2
     assert kwargs["removeComponents"]["size"] == max(1000, 12345 // 10)
     assert kwargs["buildTexture"]["texture_size"] == 2048
@@ -175,6 +177,16 @@ def test_unknown_preset_raises(session_dir):
 @pytest.mark.skipif(not METASHAPE_PY.exists(), reason="Python 3.9 di Metashape non presente")
 def test_script_compiles_with_metashape_python39():
     subprocess.run([str(METASHAPE_PY), "-m", "py_compile", job.__file__], check=True)
+
+
+def test_masked_sessions_disable_interpolation(session_dir):
+    """Con le maschere l'oggetto è isolato: l'interpolazione chiuderebbe i fori veri
+    (l'anello del frammento) con membrane di colore preso dallo sfondo."""
+    (session_dir / "masks").mkdir(exist_ok=True)
+    (session_dir / "masks" / "IMG_0001.png").write_bytes(b"\x89PNG")
+    log = []
+    job.run(str(session_dir), "medium", fake_metashape(log), out=io.StringIO())
+    assert dict(log)["buildModel"]["interpolation"] == "DisabledInterpolation"
 
 
 def test_masks_never_filter_matching(session_dir):

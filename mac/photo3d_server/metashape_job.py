@@ -169,8 +169,12 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
         progress=P("exportPointCloud"),
     )
 
+    # Con le maschere l'oggetto è isolato: l'interpolazione chiuderebbe i fori veri (es. l'anello
+    # del frammento) con membrane colorate come lo sfondo. Senza maschere resta il default.
+    interpolation = ms.DisabledInterpolation if has_masks else ms.EnabledInterpolation
     chunk.buildModel(
         source_data=ms.PointCloudData,
+        interpolation=interpolation,
         surface_type=ms.Arbitrary,
         face_count=getattr(ms, cfg["face_count"]),
         build_texture=False,
