@@ -62,12 +62,24 @@ public struct ServerClient: Sendable {
         request("GET", "/api/sessions/\(sessionID.uuidString)")
     }
 
+    public func destinationsRequest() -> URLRequest {
+        request("GET", "/api/destinations")
+    }
+
+    public func exportRequest(sessionID: UUID) -> URLRequest {
+        var r = request("GET", "/api/sessions/\(sessionID.uuidString)/export.zip")
+        r.timeoutInterval = 120
+        return r
+    }
+
     public func createSessionRequest(_ session: CaptureSession, device: String) throws -> URLRequest {
         var r = request("POST", "/api/sessions")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let body = CreateSessionBody(
             id: session.id.uuidString, name: session.name, createdAt: session.createdAt,
-            preset: session.preset, device: device
+            preset: session.preset, device: device, useMasks: session.useMasks,
+            objectPoint: session.objectPoint, destination: session.destination,
+            subfolder: session.subfolder
         )
         r.httpBody = try CaptureSession.makeEncoder().encode(body)
         return r
@@ -131,6 +143,10 @@ public struct ServerClient: Sendable {
         try Self.decode(try await transport.send(statusRequest(sessionID: sessionID)))
     }
 
+    public func destinations() async throws -> [Destination] {
+        try Self.decode(try await transport.send(destinationsRequest()))
+    }
+
     public func uploadPhoto(sessionID: UUID, filename: String, fileURL: URL) async throws -> PhotoRecord {
         let request = uploadPhotoRequest(sessionID: sessionID, filename: filename)
         return try Self.decode(try await transport.upload(request, fromFile: fileURL))
@@ -168,6 +184,10 @@ struct CreateSessionBody: Encodable {
     let createdAt: Date
     let preset: ProcessingPreset
     let device: String
+    let useMasks: Bool
+    let objectPoint: NormalizedPoint?
+    let destination: String?
+    let subfolder: String?
 }
 
 struct MismatchEnvelope: Decodable {

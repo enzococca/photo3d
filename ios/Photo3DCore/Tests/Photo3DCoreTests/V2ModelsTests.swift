@@ -1,0 +1,69 @@
+import Foundation
+import Testing
+@testable import Photo3DCore
+
+@Suite struct V2ModelsTests {
+    @Test func sessionDefaultsAndRoundTrip() throws {
+        var s = CaptureSession(name: "Vaso", createdAt: Date(timeIntervalSince1970: 1_787_928_612), preset: .high)
+        #expect(s.useMasks == true && s.objectPoint == nil)
+        s.objectPoint = NormalizedPoint(x: 0.5, y: 0.4)
+        s.destination = "/Volumes/SSD/Photo3D"
+        s.subfolder = "Scavo A"
+        let data = try CaptureSession.makeEncoder().encode(s)
+        let back = try CaptureSession.makeDecoder().decode(CaptureSession.self, from: data)
+        #expect(back == s)
+    }
+
+    @Test func decodesLegacySessionWithoutNewFields() throws {
+        let json = """
+        {"id":"0F1B2C3D-0000-4000-8000-000000000001","name":"Vecchia","createdAt":"2026-08-28T14:30:12Z",
+         "preset":"medium","photos":[],"localStatus":"captured"}
+        """
+        let s = try CaptureSession.makeDecoder().decode(CaptureSession.self, from: Data(json.utf8))
+        #expect(s.useMasks == true && s.objectPoint == nil && s.destination == nil)
+    }
+
+    @Test func normalizedPointClamps() {
+        let p = NormalizedPoint(x: 1.4, y: -0.2)
+        #expect(p.x == 1 && p.y == 0)
+    }
+
+    @Test func destinationDecodes() throws {
+        let json = #"[{"path":"/Volumes/SSD/Photo3D","label":"SSD","kind":"volume","freeBytes":123,"writable":true}]"#
+        let dests = try CaptureSession.makeDecoder().decode([Destination].self, from: Data(json.utf8))
+        #expect(dests.first?.label == "SSD" && dests.first?.writable == true)
+    }
+
+    @Test func healthDecodesMasksAvailableAndDefaults() throws {
+        let withField = #"{"name":"Mac","version":"0.1.0","root":"/x","metashapeAvailable":true,"masksAvailable":true,"freeBytes":9}"#
+        #expect(try CaptureSession.makeDecoder().decode(ServerHealth.self, from: Data(withField.utf8)).masksAvailable)
+        let legacy = #"{"name":"Mac","version":"0.1.0","root":"/x","metashapeAvailable":true,"freeBytes":9}"#
+        #expect(try CaptureSession.makeDecoder().decode(ServerHealth.self, from: Data(legacy.utf8)).masksAvailable == false)
+    }
+}
+
+@Suite struct V2ClientTests {
+    let endpoint = ServerEndpoint(name: "Mac", host: "1.2.3.4", port: 8765)
+    let sid = UUID(uuidString: "0F1B2C3D-0000-4000-8000-000000000001")!
+
+    @Test func createBodyIncludesMasksAndDestination() throws {
+        var session = CaptureSession(id: sid, name: "Vaso", createdAt: Date(timeIntervalSince1970: 1_787_928_612), preset: .high)
+        session.objectPoint = NormalizedPoint(x: 0.5, y: 0.4)
+        session.destination = "/Volumes/SSD/Photo3D"
+        session.subfolder = "Scavo A"
+        let client = ServerClient(endpoint: endpoint)
+        let request = try client.createSessionRequest(session, device: "iPhone")
+        let obj = try JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any]
+        #expect(obj?["useMasks"] as? Bool == true)
+        #expect(obj?["destination"] as? String == "/Volumes/SSD/Photo3D")
+        #expect(obj?["subfolder"] as? String == "Scavo A")
+        let point = obj?["objectPoint"] as? [String: Any]
+        #expect(point?["x"] as? Double == 0.5)
+    }
+
+    @Test func destinationsAndExportRequests() {
+        let client = ServerClient(endpoint: endpoint)
+        #expect(client.destinationsRequest().url?.path == "/api/destinations")
+        #expect(client.exportRequest(sessionID: sid).url?.path.hasSuffix("/export.zip") == true)
+    }
+}

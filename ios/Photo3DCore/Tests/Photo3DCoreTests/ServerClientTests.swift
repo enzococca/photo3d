@@ -60,14 +60,13 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
         let request = try client.createSessionRequest(session, device: "iPhone 17 Pro")
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
-        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as? [String: String]
-        #expect(body == [
-            "id": "0F1B2C3D-0000-4000-8000-000000000001",
-            "name": "Vaso",
-            "createdAt": "2026-08-28T14:50:12Z",
-            "preset": "high",
-            "device": "iPhone 17 Pro",
-        ])
+        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any]
+        #expect(body?["id"] as? String == "0F1B2C3D-0000-4000-8000-000000000001")
+        #expect(body?["name"] as? String == "Vaso")
+        #expect(body?["createdAt"] as? String == "2026-08-28T14:50:12Z")
+        #expect(body?["preset"] as? String == "high")
+        #expect(body?["device"] as? String == "iPhone 17 Pro")
+        #expect(body?["useMasks"] as? Bool == true)
     }
 
     @Test func backgroundFinishBuildersHaveNoBody() throws {

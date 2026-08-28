@@ -29,6 +29,20 @@ public enum LocalStatus: String, Codable, Sendable {
     }
 }
 
+/// Punto normalizzato in [0,1] nello spazio immagine raddrizzato EXIF (tocco sull'oggetto).
+public struct NormalizedPoint: Codable, Hashable, Sendable {
+    public var x: Double
+    public var y: Double
+    public init(x: Double, y: Double) {
+        self.x = min(max(x, 0), 1)
+        self.y = min(max(y, 0), 1)
+    }
+}
+
+public enum PhotoSource: String, Codable, Sendable {
+    case camera, library
+}
+
 public struct PhotoRecord: Codable, Hashable, Sendable {
     public var filename: String
     public var byteCount: Int
@@ -46,6 +60,10 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
     public var preset: ProcessingPreset
     public var photos: [PhotoRecord]
     public var localStatus: LocalStatus
+    public var useMasks: Bool
+    public var objectPoint: NormalizedPoint?
+    public var destination: String?
+    public var subfolder: String?
 
     public init(
         id: UUID = UUID(),
@@ -53,7 +71,11 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         createdAt: Date = Date(),
         preset: ProcessingPreset,
         photos: [PhotoRecord] = [],
-        localStatus: LocalStatus = .capturing
+        localStatus: LocalStatus = .capturing,
+        useMasks: Bool = true,
+        objectPoint: NormalizedPoint? = nil,
+        destination: String? = nil,
+        subfolder: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -61,6 +83,29 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         self.preset = preset
         self.photos = photos
         self.localStatus = localStatus
+        self.useMasks = useMasks
+        self.objectPoint = objectPoint
+        self.destination = destination
+        self.subfolder = subfolder
+    }
+
+    // Decodifica tollerante: le sessioni salvate prima di v2 non hanno i campi nuovi.
+    enum CodingKeys: String, CodingKey {
+        case id, name, createdAt, preset, photos, localStatus, useMasks, objectPoint, destination, subfolder
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        preset = try c.decode(ProcessingPreset.self, forKey: .preset)
+        photos = try c.decodeIfPresent([PhotoRecord].self, forKey: .photos) ?? []
+        localStatus = try c.decodeIfPresent(LocalStatus.self, forKey: .localStatus) ?? .capturing
+        useMasks = try c.decodeIfPresent(Bool.self, forKey: .useMasks) ?? true
+        objectPoint = try c.decodeIfPresent(NormalizedPoint.self, forKey: .objectPoint)
+        destination = try c.decodeIfPresent(String.self, forKey: .destination)
+        subfolder = try c.decodeIfPresent(String.self, forKey: .subfolder)
     }
 
     public var photoCount: Int { photos.count }
