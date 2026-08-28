@@ -64,6 +64,18 @@ import Testing
         #expect(obj?["objectPhoto"] as? String == "IMG_0007.jpg")
     }
 
+    @Test func maskPreviewRequestUsesPngStem() {
+        let client = ServerClient(endpoint: endpoint)
+        let r = client.maskPreviewRequest(sessionID: sid, photoFilename: "IMG_0007.jpg")
+        #expect(r.url?.path.hasSuffix("/masks/IMG_0007.png") == true)
+    }
+
+    @Test func statusDecodesPerPhotoMaskCoverage() throws {
+        let json = #"{"id":"X","name":"V","status":"done","progress":100,"photoCount":1,"photos":{},"maskCoverage":{"IMG_0001":12.5},"maskFailed":["IMG_0002"]}"#
+        let st = try CaptureSession.makeDecoder().decode(ServerStatus.self, from: Data(json.utf8))
+        #expect(st.maskCoverage?["IMG_0001"] == 12.5 && st.maskFailed == ["IMG_0002"])
+    }
+
     @Test func destinationsAndExportRequests() {
         let client = ServerClient(endpoint: endpoint)
         #expect(client.destinationsRequest().url?.path == "/api/destinations")

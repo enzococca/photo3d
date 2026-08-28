@@ -121,7 +121,13 @@ class ProcessingQueue:
                     self.storage.update(session_id, stage="masks", progress=0.0)
                     on_line("INFO passo maschere (SAM2)")
                     mres = runner(st["directory"], st.get("objectPoint"), st.get("objectPhoto"), on_line)
-                    self.storage.update(session_id, masksCovered=(mres or {}).get("covered"))
+                    mres = mres or {}
+                    self.storage.update(
+                        session_id,
+                        masksCovered=mres.get("covered"),
+                        maskCoverage=mres.get("masks", {}),
+                        maskFailed=mres.get("failed", []),
+                    )
 
                 code = self.runner(argv, env, on_line)
             if code == 0:

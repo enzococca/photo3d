@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, Iterable, Optional
 
 PHOTO_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+\.(jpe?g|JPE?G)$")
+MASK_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+\.png$")
 SUMMARY_FIELDS = ("id", "name", "createdAt", "preset", "status", "progress", "stage", "error")
 
 

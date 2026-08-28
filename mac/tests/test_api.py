@@ -170,3 +170,57 @@ def test_export_zip_contains_model(client, storage):
 def test_export_zip_404_when_no_model(client):
     client.post("/api/sessions", json=BODY)
     assert client.get(f"/api/sessions/{SID}/export.zip").status_code == 404
+
+
+def make_mask(storage, session_id, stem, size=(40, 30), white=True):
+    from PIL import Image
+    img = Image.new("L", size, 255 if white else 0)
+    img.save(storage.masks_dir(session_id) / f"{stem}.png")
+
+
+def test_mask_preview_served_downscaled(client, storage):
+    client.post("/api/sessions", json=BODY)
+    make_mask(storage, SID, "IMG_0001", size=(2000, 1500))
+    r = client.get(f"/api/sessions/{SID}/masks/IMG_0001.png")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    import io
+    from PIL import Image
+    img = Image.open(io.BytesIO(r.content))
+    assert max(img.size) <= 512          # anteprima leggera per la rete lenta
+    assert img.size[0] > img.size[1]     # proporzioni conservate
+
+
+def test_mask_preview_404_when_missing(client):
+    client.post("/api/sessions", json=BODY)
+    assert client.get(f"/api/sessions/{SID}/masks/IMG_0009.png").status_code == 404
+
+
+def test_mask_preview_rejects_bad_name(client):
+    client.post("/api/sessions", json=BODY)
+    assert client.get(f"/api/sessions/{SID}/masks/..%2Fsecret.png").status_code in (400, 404)
+
+
+def test_status_exposes_per_photo_mask_coverage(client, storage):
+    client.post("/api/sessions", json=BODY)
+    storage.update(SID, maskCoverage={"IMG_0001": 12.5}, masksCovered=12.5)
+    st = client.get(f"/api/sessions/{SID}").json()
+    assert st["maskCoverage"] == {"IMG_0001": 12.5} and st["masksCovered"] == 12.5
+
+
+def test_model_files_served_individually(client, storage):
+    client.post("/api/sessions", json=BODY)
+    ms = storage.metashape_dir(SID)
+    (ms / "model.obj").write_text("o cube")
+    (ms / "model.mtl").write_text("newmtl m")
+    (ms / "model.jpg").write_bytes(b"\xff\xd8jpg")
+    for name, ctype in [("model.obj", "text/plain"), ("model.mtl", "text/plain"), ("model.jpg", "image/jpeg")]:
+        r = client.get(f"/api/sessions/{SID}/model/{name}")
+        assert r.status_code == 200, name
+        assert r.headers["content-type"].startswith(ctype.split("/")[0])
+
+
+def test_model_file_rejects_other_names(client, storage):
+    client.post("/api/sessions", json=BODY)
+    (storage.metashape_dir(SID) / "log.txt").write_text("segreto")
+    assert client.get(f"/api/sessions/{SID}/model/log.txt").status_code == 400
+    assert client.get(f"/api/sessions/{SID}/model/model.obj").status_code == 404

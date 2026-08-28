@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from . import VERSION
 from . import config as config_mod
 from .config import PRESET_NAMES, Settings, destinations
-from .storage import PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
+from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
 
 class QueueProtocol(Protocol):
@@ -108,6 +108,36 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         except InvalidPhotoName:
             raise HTTPException(status_code=400, detail="Nome file non valido")
         return {"filename": filename, "byteCount": size}
+
+    @app.get("/api/sessions/{session_id}/masks/{filename}")
+    def mask_preview(session_id: str, filename: str) -> Response:
+        """Anteprima della maschera (ridotta): l'app la sovrappone alla foto per far vedere cosa tiene."""
+        if not MASK_NAME_RE.match(filename):
+            raise HTTPException(status_code=400, detail="Nome file non valido")
+        _status_or_404(session_id)
+        path = storage.masks_dir(session_id) / filename
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Maschera non disponibile")
+        from PIL import Image
+
+        img = Image.open(path)
+        img.thumbnail((512, 512), Image.NEAREST)
+        buffer = io.BytesIO()
+        img.save(buffer, "PNG", optimize=True)
+        return Response(content=buffer.getvalue(), media_type="image/png",
+                        headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/sessions/{session_id}/model/{filename}")
+    def model_file(session_id: str, filename: str) -> Response:
+        """I tre file del modello, singolarmente: l'app li scarica e li apre nel visore 3D."""
+        types = {"model.obj": "text/plain", "model.mtl": "text/plain", "model.jpg": "image/jpeg"}
+        if filename not in types:
+            raise HTTPException(status_code=400, detail="File non consentito")
+        _status_or_404(session_id)
+        path = storage.metashape_dir(session_id) / filename
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Modello non ancora disponibile")
+        return Response(content=path.read_bytes(), media_type=types[filename])
 
     @app.get("/api/sessions/{session_id}/export.zip")
     def export_model(session_id: str) -> Response:

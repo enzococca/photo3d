@@ -32,12 +32,15 @@ public struct ServerStatus: Codable, Sendable, Equatable {
     public var directory: String?
     public var pointCloud: String?
     public var masksCovered: Double?
+    public var maskCoverage: [String: Double]?
+    public var maskFailed: [String]?
 
     public init(
         id: String, name: String, status: ServerSessionStatus, stage: String? = nil, progress: Double = 0,
         photoCount: Int = 0, photos: [String: Int] = [:], error: String? = nil,
         outputs: [String: String]? = nil, stats: [String: Int]? = nil, directory: String? = nil,
-        pointCloud: String? = nil, masksCovered: Double? = nil
+        pointCloud: String? = nil, masksCovered: Double? = nil,
+        maskCoverage: [String: Double]? = nil, maskFailed: [String]? = nil
     ) {
         self.id = id
         self.name = name
@@ -52,6 +55,8 @@ public struct ServerStatus: Codable, Sendable, Equatable {
         self.directory = directory
         self.pointCloud = pointCloud
         self.masksCovered = masksCovered
+        self.maskCoverage = maskCoverage
+        self.maskFailed = maskFailed
     }
 }
 

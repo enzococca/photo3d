@@ -66,6 +66,19 @@ public struct ServerClient: Sendable {
         request("GET", "/api/destinations")
     }
 
+    /// Anteprima della maschera di una foto (`IMG_0001.jpg` -> `IMG_0001.png`).
+    public func maskPreviewRequest(sessionID: UUID, photoFilename: String) -> URLRequest {
+        let stem = photoFilename.split(separator: ".").dropLast().joined(separator: ".")
+        return request("GET", "/api/sessions/\(sessionID.uuidString)/masks/\(stem).png")
+    }
+
+    /// Un singolo file del modello (`model.obj`, `model.mtl`, `model.jpg`).
+    public func modelFileRequest(sessionID: UUID, filename: String) -> URLRequest {
+        var r = request("GET", "/api/sessions/\(sessionID.uuidString)/model/\(filename)")
+        r.timeoutInterval = 300
+        return r
+    }
+
     public func exportRequest(sessionID: UUID) -> URLRequest {
         var r = request("GET", "/api/sessions/\(sessionID.uuidString)/export.zip")
         r.timeoutInterval = 120

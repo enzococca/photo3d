@@ -1150,6 +1150,76 @@
           }
         }
       }
+    },
+    "Foto (contorno = oggetto tenuto)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Photos (outline = object kept)"
+          }
+        }
+      }
+    },
+    "Vedi modello 3D": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "View 3D model"
+          }
+        }
+      }
+    },
+    "Modello 3D": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3D model"
+          }
+        }
+      }
+    },
+    "Carico il modello…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading model…"
+          }
+        }
+      }
+    },
+    "Modello non leggibile": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model can't be read"
+          }
+        }
+      }
+    },
+    "Scarico il modello… (%@)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading model… (%@)"
+          }
+        }
+      }
+    },
+    "%lld foto senza maschera: usate intere.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld photos without a mask: used whole."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

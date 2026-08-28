@@ -21,6 +21,8 @@ struct SessionDetailView: View {
     @State private var showObjectPicker = false
     @State private var showDestination = false
     @State private var sharer = ModelSharer()
+    @State private var downloader = ModelDownloader()
+    @State private var modelURL: URL?
     @State private var shareItem: ShareItem?
 
     struct ShareItem: Identifiable { let id = UUID(); let url: URL }
@@ -28,6 +30,22 @@ struct SessionDetailView: View {
     private var session: CaptureSession? { store.session(id: sessionID) }
     private var endpoint: ServerEndpoint? { settings.endpoint(discovered: discovery.servers) }
     private var client: ServerClient? { endpoint.map { ServerClient(endpoint: $0) } }
+
+    private var photosSectionTitle: String {
+        serverStatus?.maskCoverage?.isEmpty == false ? "Foto (contorno = oggetto tenuto)" : "Foto"
+    }
+
+    private func stem(_ filename: String) -> String {
+        filename.split(separator: ".").dropLast().joined(separator: ".")
+    }
+
+    private func maskCoverage(_ filename: String) -> Double? {
+        serverStatus?.maskCoverage?[stem(filename)]
+    }
+
+    private func maskFailed(_ filename: String) -> Bool {
+        serverStatus?.maskFailed?.contains(stem(filename)) ?? false
+    }
 
     private func mutate(_ change: (inout CaptureSession) -> Void) {
         guard var s = store.session(id: sessionID) else { return }
@@ -78,13 +96,23 @@ struct SessionDetailView: View {
             Section("Dove salvare sul Mac") { destinationSection(session) }
             Section("Invio al Mac") { uploadSection(session) }
             Section("Elaborazione Metashape") { processingSection(session) }
-            Section("Foto") {
+            Section(photosSectionTitle) {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 4)], spacing: 4) {
                     ForEach(session.photos, id: \.filename) { photo in
-                        PhotoThumbnail(url: store.photoURL(for: session, filename: photo.filename))
+                        MaskedThumbnail(
+                            photoURL: store.photoURL(for: session, filename: photo.filename),
+                            filename: photo.filename,
+                            sessionID: sessionID,
+                            endpoint: endpoint,
+                            coverage: maskCoverage(photo.filename),
+                            failed: maskFailed(photo.filename))
                     }
                 }
                 .listRowInsets(EdgeInsets())
+                if let failedCount = serverStatus?.maskFailed?.count, failedCount > 0 {
+                    Text("\(failedCount) foto senza maschera: usate intere.")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
             }
             Section {
                 Button("Scatta altre foto") { capturing = true }
@@ -123,6 +151,10 @@ struct SessionDetailView: View {
                                    set: { v in mutate { $0.subfolder = v } }))
         }
         .sheet(item: $shareItem) { item in ShareSheet(items: [item.url]) }
+        .sheet(item: $modelURL) { url in ModelViewer(url: url) }
+        .onChange(of: downloader.state) { _, state in
+            if case .ready(let url) = state { modelURL = url; downloader.reset() }
+        }
         .onChange(of: sharer.state) { _, state in
             if case .ready(let url) = state { shareItem = ShareItem(url: url); sharer.reset() }
         }
@@ -256,6 +288,7 @@ struct SessionDetailView: View {
                 if let covered = status.masksCovered {
                     LabeledContent("Maschere (copertura media)", value: "\(Int(covered))%")
                 }
+                modelButton(session)
                 shareButton(session)
             case .failed:
                 Text(status.error ?? "Errore sconosciuto").font(.caption).foregroundStyle(.red)
@@ -303,6 +336,29 @@ struct SessionDetailView: View {
             }
             try? await Task.sleep(for: .seconds(3))
         }
+    }
+
+    @ViewBuilder
+    private func modelButton(_ session: CaptureSession) -> some View {
+        switch downloader.state {
+        case .downloading(let done, let total):
+            ProgressView("Scarico il modello… (\(done)/\(total))")
+        case .failed(let message):
+            Text(message).font(.footnote).foregroundStyle(.red)
+            modelTrigger()
+        default:
+            modelTrigger()
+        }
+    }
+
+    @ViewBuilder
+    private func modelTrigger() -> some View {
+        Button {
+            if let endpoint { downloader.fetch(sessionID: sessionID, endpoint: endpoint) }
+        } label: {
+            Label("Vedi modello 3D", systemImage: "cube")
+        }
+        .disabled(endpoint == nil)
     }
 
     @ViewBuilder
