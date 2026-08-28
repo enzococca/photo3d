@@ -204,3 +204,36 @@ def test_masks_reused_when_point_unchanged(storage, settings, tmp_path):
     storage.update(SID, status="queued", objectPoint={"x": 0.2, "y": 0.2})
     q.process(SID)
     assert calls == [1, 1]
+
+
+def test_queue_writes_scale_json_for_the_job(storage, settings, tmp_path):
+    from PIL import Image
+    from pathlib import Path
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=False,
+                   scale_bar={"a": {"x": 0.25, "y": 0.5}, "b": {"x": 0.75, "y": 0.5},
+                              "photo": "IMG_0001.jpg", "lengthMM": 130},
+                   target_distance_mm=250)
+    d = Path(storage.status(SID)["directory"])
+    Image.new("RGB", (40, 30), (9, 9, 9)).save(d / "photos" / "IMG_0001.jpg")
+    storage.update(SID, status="queued")
+    q = ProcessingQueue(storage, settings, runner=script_runner([]))
+    q.process(SID)
+    import json
+    scale = json.loads((d / "scale.json").read_text())
+    assert scale["method"] == "tap"
+    assert scale["photo"] == "IMG_0001"
+    assert scale["lengthMM"] == 130
+    assert scale["a"] == [10, 14] or scale["a"] == [10, 15]   # 0.25*39=9.75→10, 0.5*29=14.5→14/15 per round banker
+    assert scale["targetDistanceMM"] == 250
+
+
+def test_queue_writes_target_only_scale(storage, settings):
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=False, target_distance_mm=300)
+    storage.save_photo(SID, "IMG_0001.jpg", [b"x"])
+    storage.update(SID, status="queued")
+    from pathlib import Path
+    q = ProcessingQueue(storage, settings, runner=script_runner([]))
+    q.process(SID)
+    import json
+    scale = json.loads((Path(storage.status(SID)["directory"]) / "scale.json").read_text())
+    assert scale["method"] == "targets" and scale["targetDistanceMM"] == 300

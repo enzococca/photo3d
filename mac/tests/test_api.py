@@ -224,3 +224,18 @@ def test_model_file_rejects_other_names(client, storage):
     (storage.metashape_dir(SID) / "log.txt").write_text("segreto")
     assert client.get(f"/api/sessions/{SID}/model/log.txt").status_code == 400
     assert client.get(f"/api/sessions/{SID}/model/model.obj").status_code == 404
+
+
+def test_create_and_finish_carry_scale_settings(client, storage, queue):
+    bar = {"a": {"x": 0.2, "y": 0.8}, "b": {"x": 0.7, "y": 0.8}, "photo": "IMG_0003.jpg", "lengthMM": 130}
+    r = client.post("/api/sessions", json={**BODY, "scaleBar": bar, "targetDistanceMM": 250})
+    assert r.status_code == 201
+    st = r.json()
+    assert st["scaleBar"]["lengthMM"] == 130 and st["targetDistanceMM"] == 250
+    # il finish può aggiornare la scala (impostata dopo l'elaborazione)
+    client.put(f"/api/sessions/{SID}/photos/IMG_0001.jpg", content=b"x")
+    bar2 = {**bar, "lengthMM": 200}
+    r = client.post(f"/api/sessions/{SID}/finish", json={"expectedPhotoCount": 1, "scaleBar": bar2})
+    assert r.status_code == 200
+    assert r.json()["scaleBar"]["lengthMM"] == 200
+    assert queue.enqueued == [SID]

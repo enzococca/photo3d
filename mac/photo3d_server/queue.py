@@ -111,6 +111,7 @@ class ProcessingQueue:
                         self.storage.update(session_id, stage=m.group(1), progress=float(m.group(2)))
 
                 st = self.storage.status(session_id)
+                self._write_scale_file(st, on_line)
                 if st.get("useMasks"):
                     signature = {"objectPoint": st.get("objectPoint"), "objectPhoto": st.get("objectPhoto")}
                     masks_dir = Path(st["directory"]) / "masks"
@@ -159,6 +160,43 @@ class ProcessingQueue:
             self.storage.update(session_id, status="failed", error=f"{exc}", finishedAt=now_iso())
         finally:
             self.current = None
+
+    def _write_scale_file(self, st: dict, log: Callable[[str], None]) -> None:
+        """Prepara scale.json per lo script Metashape: tocchi convertiti in pixel RAW.
+
+        La conversione EXIF richiede Pillow (py3.13): dentro Metashape (py3.9) non c'è.
+        """
+        directory = Path(st["directory"])
+        path = directory / "scale.json"
+        bar = st.get("scaleBar")
+        target = st.get("targetDistanceMM")
+        if not bar and not target:
+            path.unlink(missing_ok=True)
+            return
+        info: dict = {"targetDistanceMM": target}
+        if bar:
+            from PIL import Image
+
+            from . import orient
+
+            stem = bar["photo"].rsplit(".", 1)[0]
+            photo_path = next(iter(directory.glob(f"photos/{stem}.*")), None)
+            if photo_path is None:
+                log(f"INFO scala: foto {bar['photo']} non trovata, uso i target se presenti")
+                info["method"] = "targets" if target else "none"
+            else:
+                img = Image.open(photo_path)
+                img.load()
+                o = orient.exif_orientation(img)
+                up = orient.to_upright(img, o)
+                a = orient.point_to_raw((bar["a"]["x"], bar["a"]["y"]), o, up.size)
+                b = orient.point_to_raw((bar["b"]["x"], bar["b"]["y"]), o, up.size)
+                info.update({"method": "tap", "photo": stem, "a": list(a), "b": list(b),
+                             "lengthMM": bar["lengthMM"]})
+        else:
+            info["method"] = "targets"
+        path.write_text(json.dumps(info))
+        log(f"INFO scala: preparato scale.json ({info['method']})")
 
     def _default_mask_runner(
         self,

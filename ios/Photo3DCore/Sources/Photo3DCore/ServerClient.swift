@@ -93,7 +93,8 @@ public struct ServerClient: Sendable {
             preset: session.preset, device: device, useMasks: session.useMasks,
             objectPoint: session.objectPoint, objectPhoto: session.objectPhoto,
             destination: session.destination,
-            subfolder: session.subfolder
+            subfolder: session.subfolder, scaleBar: session.scaleBar,
+            targetDistanceMM: session.targetDistanceMM
         )
         r.httpBody = try CaptureSession.makeEncoder().encode(body)
         return r
@@ -106,10 +107,16 @@ public struct ServerClient: Sendable {
         return r
     }
 
-    public func finishRequest(sessionID: UUID, expectedPhotoCount: Int) throws -> URLRequest {
+    public func finishRequest(
+        sessionID: UUID,
+        expectedPhotoCount: Int,
+        scaleBar: ScaleBar? = nil,
+        targetDistanceMM: Double? = nil
+    ) throws -> URLRequest {
         var r = request("POST", "/api/sessions/\(sessionID.uuidString)/finish")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = try JSONEncoder().encode(["expectedPhotoCount": expectedPhotoCount])
+        r.httpBody = try CaptureSession.makeEncoder().encode(
+            FinishBody(expectedPhotoCount: expectedPhotoCount, scaleBar: scaleBar, targetDistanceMM: targetDistanceMM))
         return r
     }
 
@@ -166,8 +173,15 @@ public struct ServerClient: Sendable {
         return try Self.decode(try await transport.upload(request, fromFile: fileURL))
     }
 
-    public func finish(sessionID: UUID, expectedPhotoCount: Int) async throws -> ServerStatus {
-        let (data, http) = try await transport.send(try finishRequest(sessionID: sessionID, expectedPhotoCount: expectedPhotoCount))
+    public func finish(
+        sessionID: UUID,
+        expectedPhotoCount: Int,
+        scaleBar: ScaleBar? = nil,
+        targetDistanceMM: Double? = nil
+    ) async throws -> ServerStatus {
+        let (data, http) = try await transport.send(try finishRequest(
+            sessionID: sessionID, expectedPhotoCount: expectedPhotoCount,
+            scaleBar: scaleBar, targetDistanceMM: targetDistanceMM))
         if http.statusCode == 409, let envelope = try? JSONDecoder().decode(MismatchEnvelope.self, from: data) {
             throw ServerClientError.photoCountMismatch(expected: envelope.detail.expected, received: envelope.detail.received)
         }
@@ -203,6 +217,14 @@ struct CreateSessionBody: Encodable {
     let objectPhoto: String?
     let destination: String?
     let subfolder: String?
+    let scaleBar: ScaleBar?
+    let targetDistanceMM: Double?
+}
+
+struct FinishBody: Encodable {
+    let expectedPhotoCount: Int
+    let scaleBar: ScaleBar?
+    let targetDistanceMM: Double?
 }
 
 struct MismatchEnvelope: Decodable {

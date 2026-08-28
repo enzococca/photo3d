@@ -97,3 +97,46 @@ import Testing
         #expect(client.exportRequest(sessionID: sid).url?.path.hasSuffix("/export.zip") == true)
     }
 }
+
+@Suite struct ScaleBarTests {
+    @Test func scaleBarRoundTripsAndDefaultsNil() throws {
+        var s = CaptureSession(name: "x", createdAt: Date(timeIntervalSince1970: 1_787_928_612), preset: .medium)
+        #expect(s.scaleBar == nil)
+        s.scaleBar = ScaleBar(a: NormalizedPoint(x: 0.2, y: 0.8), b: NormalizedPoint(x: 0.7, y: 0.82),
+                              photo: "IMG_0010.jpg", lengthMM: 130)
+        let back = try CaptureSession.makeDecoder().decode(
+            CaptureSession.self, from: CaptureSession.makeEncoder().encode(s))
+        #expect(back == s && back.scaleBar?.lengthMM == 130)
+    }
+
+    @Test func createBodyCarriesScaleBarAndTargets() throws {
+        var s = CaptureSession(id: UUID(), name: "x", preset: .medium)
+        s.scaleBar = ScaleBar(a: NormalizedPoint(x: 0.1, y: 0.1), b: NormalizedPoint(x: 0.9, y: 0.1),
+                              photo: "IMG_0001.jpg", lengthMM: 100)
+        s.targetDistanceMM = 250
+        let client = ServerClient(endpoint: ServerEndpoint(host: "1.2.3.4", port: 1))
+        let body = try JSONSerialization.jsonObject(
+            with: try client.createSessionRequest(s, device: "d").httpBody!) as? [String: Any]
+        let bar = body?["scaleBar"] as? [String: Any]
+        #expect(bar?["lengthMM"] as? Double == 100)
+        #expect((bar?["a"] as? [String: Any])?["x"] as? Double == 0.1)
+        #expect(body?["targetDistanceMM"] as? Double == 250)
+    }
+
+    @Test func finishRequestCanUpdateScale() throws {
+        let client = ServerClient(endpoint: ServerEndpoint(host: "1.2.3.4", port: 1))
+        let bar = ScaleBar(a: NormalizedPoint(x: 0, y: 0), b: NormalizedPoint(x: 1, y: 0),
+                           photo: "IMG_0002.jpg", lengthMM: 50)
+        let request = try client.finishRequest(sessionID: UUID(), expectedPhotoCount: 3,
+                                               scaleBar: bar, targetDistanceMM: nil)
+        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any]
+        #expect((body?["scaleBar"] as? [String: Any])?["photo"] as? String == "IMG_0002.jpg")
+        #expect(body?["expectedPhotoCount"] as? Int == 3)
+    }
+
+    @Test func statusDecodesScaleInfo() throws {
+        let json = #"{"id":"X","status":"done","progress":100,"photoCount":1,"photos":{},"scale":{"method":"tap","lengthMM":130,"factor":0.0042}}"#
+        let st = try CaptureSession.makeDecoder().decode(ServerStatus.self, from: Data(json.utf8))
+        #expect(st.scale?.method == "tap" && st.scale?.lengthMM == 130)
+    }
+}

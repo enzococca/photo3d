@@ -20,6 +20,7 @@ struct SessionDetailView: View {
     @State private var showImporter = false
     @State private var showObjectPicker = false
     @State private var showDestination = false
+    @State private var showScaleBar = false
     @State private var sharer = ModelSharer()
     @State private var downloader = ModelDownloader()
     @State private var modelURL: URL?
@@ -96,6 +97,7 @@ struct SessionDetailView: View {
                 Section("Oggetto (maschere)") { objectSection(session) }
             }
             Section("Dove salvare sul Mac") { destinationSection(session) }
+            Section("Scala metrica") { scaleSection(session) }
             Section("Invio al Mac") { uploadSection(session) }
             Section("Elaborazione Metashape") { processingSection(session) }
             Section {
@@ -142,6 +144,13 @@ struct SessionDetailView: View {
                             $0.objectPhoto = v == nil ? nil : reference
                         }
                     }))
+            }
+        }
+        .sheet(isPresented: $showScaleBar) {
+            if let url = medianPhotoURL, let photo = referencePhoto {
+                ScaleBarPicker(imageURL: url, photoFilename: photo.filename, scaleBar: Binding(
+                    get: { store.session(id: sessionID)?.scaleBar },
+                    set: { v in mutate { $0.scaleBar = v } }))
             }
         }
         .sheet(isPresented: $showDestination) {
@@ -211,6 +220,33 @@ struct SessionDetailView: View {
         }
         Button("Cambia destinazione") { showDestination = true }
             .disabled(session.localStatus == .uploaded || isUploading)
+    }
+
+    @ViewBuilder
+    private func scaleSection(_ session: CaptureSession) -> some View {
+        if let bar = session.scaleBar {
+            Label {
+                Text("Barra da \(Int(bar.lengthMM)) mm su \(bar.photo)")
+            } icon: {
+                Image(systemName: "ruler").foregroundStyle(.green)
+            }
+        } else {
+            Text("Senza riferimenti il modello non è in scala reale.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        if let scale = serverStatus?.scale {
+            Label {
+                Text("Modello in scala (\(scale.method == "tap" ? "barra toccata" : "target")\(scale.lengthMM.map { ", \(Int($0)) mm" } ?? ""))")
+            } icon: {
+                Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+            }
+        }
+        Button("Tocca la barra di scala su una foto") { showScaleBar = true }
+            .disabled(session.photoCount == 0 || isUploading)
+        if session.localStatus == .uploaded && session.scaleBar != nil && serverStatus?.scale == nil {
+            Button("Applica la scala (rielabora)") { requeue(session) }
+                .disabled(client == nil)
+        }
     }
 
     // MARK: - Invio
@@ -322,7 +358,8 @@ struct SessionDetailView: View {
         guard let client else { return }
         Task {
             do {
-                _ = try await client.finish(sessionID: session.id, expectedPhotoCount: session.photoCount)
+                _ = try await client.finish(sessionID: session.id, expectedPhotoCount: session.photoCount,
+                                            scaleBar: session.scaleBar, targetDistanceMM: session.targetDistanceMM)
                 pollGeneration += 1
             } catch {
                 statusError = error.localizedDescription

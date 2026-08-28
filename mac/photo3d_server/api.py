@@ -23,6 +23,13 @@ class NormalizedPointBody(BaseModel):
     y: float
 
 
+class ScaleBarBody(BaseModel):
+    a: NormalizedPointBody
+    b: NormalizedPointBody
+    photo: str
+    lengthMM: float
+
+
 class CreateSessionBody(BaseModel):
     id: str
     name: str
@@ -32,12 +39,16 @@ class CreateSessionBody(BaseModel):
     useMasks: bool = True
     objectPoint: Optional[NormalizedPointBody] = None
     objectPhoto: Optional[str] = None
+    scaleBar: Optional[ScaleBarBody] = None
+    targetDistanceMM: Optional[float] = None
     destination: Optional[str] = None
     subfolder: str = ""
 
 
 class FinishBody(BaseModel):
     expectedPhotoCount: int
+    scaleBar: Optional[ScaleBarBody] = None
+    targetDistanceMM: Optional[float] = None
 
 
 def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings) -> FastAPI:
@@ -86,6 +97,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             use_masks=body.useMasks,
             object_point=(body.objectPoint.model_dump() if body.objectPoint else None),
             object_photo=body.objectPhoto,
+            scale_bar=(body.scaleBar.model_dump() if body.scaleBar else None),
+            target_distance_mm=body.targetDistanceMM,
             destination=body.destination,
             subfolder=body.subfolder,
         )
@@ -167,14 +180,18 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
                 status_code=409,
                 detail={"expected": body.expectedPhotoCount, "received": st["photoCount"]},
             )
-        data = storage.update(
-            session_id,
+        updates = dict(
             status="queued",
             expectedPhotoCount=body.expectedPhotoCount,
             error=None,
             progress=0.0,
             stage=None,
         )
+        if body.scaleBar is not None:
+            updates["scaleBar"] = body.scaleBar.model_dump()
+        if body.targetDistanceMM is not None:
+            updates["targetDistanceMM"] = body.targetDistanceMM
+        data = storage.update(session_id, **updates)
         queue.enqueue(session_id)
         return data
 

@@ -39,6 +39,20 @@ public struct NormalizedPoint: Codable, Hashable, Sendable {
     }
 }
 
+/// Barra di scala toccata dall'utente: due punti (spazio raddrizzato) su una foto + distanza reale.
+public struct ScaleBar: Codable, Hashable, Sendable {
+    public var a: NormalizedPoint
+    public var b: NormalizedPoint
+    public var photo: String
+    public var lengthMM: Double
+    public init(a: NormalizedPoint, b: NormalizedPoint, photo: String, lengthMM: Double) {
+        self.a = a
+        self.b = b
+        self.photo = photo
+        self.lengthMM = lengthMM
+    }
+}
+
 public enum PhotoSource: String, Codable, Sendable {
     case camera, library
 }
@@ -66,6 +80,8 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
     public var objectPhoto: String?
     public var destination: String?
     public var subfolder: String?
+    public var scaleBar: ScaleBar?
+    public var targetDistanceMM: Double?
 
     public init(
         id: UUID = UUID(),
@@ -78,7 +94,9 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         objectPoint: NormalizedPoint? = nil,
         objectPhoto: String? = nil,
         destination: String? = nil,
-        subfolder: String? = nil
+        subfolder: String? = nil,
+        scaleBar: ScaleBar? = nil,
+        targetDistanceMM: Double? = nil
     ) {
         self.id = id
         self.name = name
@@ -91,11 +109,13 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         self.objectPhoto = objectPhoto
         self.destination = destination
         self.subfolder = subfolder
+        self.scaleBar = scaleBar
+        self.targetDistanceMM = targetDistanceMM
     }
 
     // Decodifica tollerante: le sessioni salvate prima di v2 non hanno i campi nuovi.
     enum CodingKeys: String, CodingKey {
-        case id, name, createdAt, preset, photos, localStatus, useMasks, objectPoint, objectPhoto, destination, subfolder
+        case id, name, createdAt, preset, photos, localStatus, useMasks, objectPoint, objectPhoto, destination, subfolder, scaleBar, targetDistanceMM
     }
 
     public init(from decoder: Decoder) throws {
@@ -111,6 +131,8 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         objectPhoto = try c.decodeIfPresent(String.self, forKey: .objectPhoto)
         destination = try c.decodeIfPresent(String.self, forKey: .destination)
         subfolder = try c.decodeIfPresent(String.self, forKey: .subfolder)
+        scaleBar = try c.decodeIfPresent(ScaleBar.self, forKey: .scaleBar)
+        targetDistanceMM = try c.decodeIfPresent(Double.self, forKey: .targetDistanceMM)
     }
 
     public var photoCount: Int { photos.count }

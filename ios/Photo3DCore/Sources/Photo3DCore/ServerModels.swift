@@ -34,10 +34,11 @@ public struct ServerStatus: Codable, Sendable, Equatable {
     public var masksCovered: Double?
     public var maskCoverage: [String: Double]?
     public var maskFailed: [String]?
+    public var scale: ScaleInfo?
 
     enum CodingKeys: String, CodingKey {
         case id, name, status, stage, progress, photoCount, photos, error, outputs, stats,
-             directory, pointCloud, masksCovered, maskCoverage, maskFailed
+             directory, pointCloud, masksCovered, maskCoverage, maskFailed, scale
     }
 
     /// Un numero che accetta anche ciò che numero non è (bool, testo) senza far fallire il resto:
@@ -70,6 +71,7 @@ public struct ServerStatus: Codable, Sendable, Equatable {
         masksCovered = try c.decodeIfPresent(Double.self, forKey: .masksCovered)
         maskCoverage = try c.decodeIfPresent([String: Double].self, forKey: .maskCoverage)
         maskFailed = try c.decodeIfPresent([String].self, forKey: .maskFailed)
+        scale = try c.decodeIfPresent(ScaleInfo.self, forKey: .scale)
     }
 
     public init(
@@ -77,7 +79,7 @@ public struct ServerStatus: Codable, Sendable, Equatable {
         photoCount: Int = 0, photos: [String: Int] = [:], error: String? = nil,
         outputs: [String: String]? = nil, stats: [String: Int]? = nil, directory: String? = nil,
         pointCloud: String? = nil, masksCovered: Double? = nil,
-        maskCoverage: [String: Double]? = nil, maskFailed: [String]? = nil
+        maskCoverage: [String: Double]? = nil, maskFailed: [String]? = nil, scale: ScaleInfo? = nil
     ) {
         self.id = id
         self.name = name
@@ -94,7 +96,16 @@ public struct ServerStatus: Codable, Sendable, Equatable {
         self.masksCovered = masksCovered
         self.maskCoverage = maskCoverage
         self.maskFailed = maskFailed
+        self.scale = scale
     }
+}
+
+/// Come è stata messa in scala la ricostruzione.
+public struct ScaleInfo: Codable, Sendable, Equatable {
+    public var method: String
+    public var lengthMM: Double?
+    public var factor: Double?
+    public var residual: Double?
 }
 
 /// Risposta di `GET /api/health`.

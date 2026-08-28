@@ -49,3 +49,26 @@ def to_upright(img: Image.Image, orientation: int) -> Image.Image:
 def to_raw(img: Image.Image, orientation: int) -> Image.Image:
     op = _TO_RAW.get(orientation)
     return img if op is None else img.transpose(op)
+
+
+def point_to_raw(norm_xy, orientation: int, upright_size) -> tuple:
+    """Da punto normalizzato (spazio raddrizzato) a pixel interi nello spazio RAW del file.
+
+    Calcolato PER COSTRUZIONE: si marca il pixel nell'immagine dritta, la si riporta a raw con
+    la stessa trasformazione usata per le maschere, e si legge dove è finito. Zero derivazioni
+    a mano delle 8 casistiche EXIF (già sbagliate una volta). Costo O(W*H) ma chiamato solo per
+    i 2-3 tocchi di una sessione.
+    """
+    import numpy as np
+
+    W, H = upright_size
+    x = int(round(norm_xy[0] * (W - 1)))
+    y = int(round(norm_xy[1] * (H - 1)))
+    x = min(max(x, 0), W - 1)
+    y = min(max(y, 0), H - 1)
+    up = Image.new("L", (W, H), 0)
+    up.putpixel((x, y), 255)
+    raw = to_raw(up, orientation)
+    arr = np.asarray(raw)
+    ys, xs = np.nonzero(arr)
+    return (int(xs[0]), int(ys[0]))

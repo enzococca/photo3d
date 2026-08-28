@@ -74,7 +74,7 @@ def fake_metashape(log):
     for name in ["MildFiltering", "DepthMapsData", "Arbitrary", "LowFaceCount", "MediumFaceCount", "HighFaceCount",
                  "GenericMapping", "MosaicBlending", "ModelFormatOBJ", "ImageFormatJPEG",
                  "MaskingModeFile", "MaskOperationReplacement", "PointCloudData", "PointCloudFormatPLY",
-                 "EnabledInterpolation", "DisabledInterpolation"]:
+                 "EnabledInterpolation", "DisabledInterpolation", "CircularTarget12bit"]:
         setattr(ms, name, name)
     return ms
 
@@ -225,3 +225,108 @@ def test_masks_applied_when_present(session_dir):
     job.run(str(session_dir), "medium", fake_metashape(log), out=io.StringIO())
     names = [n for n, _ in log]
     assert "generateMasks" in names
+
+
+class FakeVector(list):
+    def __init__(self, v): super().__init__(v)
+    def __sub__(self, o): return FakeVector([a - b for a, b in zip(self, o)])
+    def norm(self): return sum(a * a for a in self) ** 0.5
+
+
+def scaled_fake(log, pick_distance=2.0):
+    """Metashape finto con camera/modello per la scala: i due pickPoint distano pick_distance."""
+    ms = fake_metashape(log)
+    ms.Vector = FakeVector
+    ms.Matrix = lambda rows: ("MATRIX", tuple(tuple(r) for r in rows))
+    return ms
+
+
+def test_scale_tap_applies_factor(session_dir):
+    (session_dir / "scale.json").write_text(json.dumps(
+        {"method": "tap", "photo": "IMG_0001", "a": [10, 20], "b": [400, 20], "lengthMM": 130}))
+    log = []
+    ms = fake_metashape(log)
+    ms.Vector = FakeVector
+
+    class Cam:
+        label = "IMG_0001"
+        center = FakeVector([0, 0, 0])
+        def unproject(self, v): self_ = v; return FakeVector([1, 0, 0])
+
+    picked = [FakeVector([0, 0, 0]), FakeVector([0.5, 0, 0])]   # distanza interna 0.5
+
+    class Doc(FakeDocument):
+        def addChunk(self):
+            c = FakeChunk(self.log)
+            c.transform = SimpleNamespace(matrix=SimpleNamespace(scale=lambda: 2.0))  # world = 2x interno
+            c.model = SimpleNamespace(faces=[0] * 9,
+                                      removeComponents=lambda size: None,
+                                      pickPoint=lambda o, t: picked.pop(0))
+            base = c.addPhotos
+            def add(filenames, **kw):
+                base(filenames, **kw)
+                c.cameras = [Cam()] + [SimpleNamespace(transform=object(), label=f"X{i}") for i in range(2)]
+                for cam in c.cameras: cam.transform = object()
+            c.addPhotos = add
+            return c
+
+    ms.Document = lambda: Doc(log)
+    captured = {}
+
+    class Mat:
+        def __init__(self, rows):
+            self.rows = rows
+            captured.setdefault("scale_matrix", rows)
+
+        def __mul__(self, other):
+            captured["applied"] = True
+            return self
+
+    ms.Matrix = Mat
+    res = job.run(str(session_dir), "medium", ms, out=io.StringIO())
+    # distanza world = 0.5 * 2.0 = 1.0 ; fattore = 0.130 m / 1.0
+    assert abs(res["scale"]["factor"] - 0.130) < 1e-9
+    assert res["scale"]["method"] == "tap"
+    assert captured["scale_matrix"][0][0] == res["scale"]["factor"]
+    assert captured.get("applied") is True
+
+
+def test_scale_targets_uses_detect_markers(session_dir):
+    (session_dir / "scale.json").write_text(json.dumps({"method": "targets", "targetDistanceMM": 250}))
+    log = []
+    ms = fake_metashape(log)
+
+    class Marker:
+        def __init__(self, label): self.label = label
+
+    class Bar:
+        def __init__(self): self.reference = SimpleNamespace(distance=None)
+
+    class Doc(FakeDocument):
+        def addChunk(self):
+            c = FakeChunk(self.log)
+            c.markers = []
+            def detect(**kw):
+                c.log.append(("detectMarkers", kw))
+                c.markers = [Marker("target 1"), Marker("target 2")]
+            c.detectMarkers = detect
+            bars = []
+            def add_bar(m1, m2):
+                c.log.append(("addScalebar", {"m1": m1.label, "m2": m2.label}))
+                b = Bar(); bars.append(b); return b
+            c.addScalebar = add_bar
+            c.updateTransform = lambda: c.log.append(("updateTransform", {}))
+            c.bars = bars
+            return c
+
+    ms.Document = lambda: Doc(log)
+    res = job.run(str(session_dir), "medium", ms, out=io.StringIO())
+    names = [n for n, _ in log]
+    assert "detectMarkers" in names and "addScalebar" in names and "updateTransform" in names
+    assert res["scale"]["method"] == "targets" and res["scale"]["lengthMM"] == 250
+
+
+def test_no_scale_json_means_unscaled(session_dir):
+    log = []
+    res = job.run(str(session_dir), "medium", fake_metashape(log), out=io.StringIO())
+    assert res.get("scale") is None

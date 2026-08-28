@@ -22,6 +22,70 @@ PRESETS: Dict[str, Dict[str, Any]] = {
     "high": {"match_downscale": 1, "depth_downscale": 2, "face_count": "HighFaceCount", "texture_size": 8192},
 }
 MIN_ALIGNED_CAMERAS = 3
+
+
+def apply_scale(chunk, doc, ms, session_dir, out):
+    """Mette il modello in scala reale, se scale.json lo chiede. Mai bloccante: al peggio
+    il modello resta in unità arbitrarie con un INFO nel log.
+
+    - method "tap": due pixel su una foto → raggi dalla camera → intersezione col modello
+      (pickPoint) → distanza interna → world (transform.scale) → fattore mm→metri applicato
+      alla transform del chunk (ricetta vaso_fusione/vaso_scala_marker di Lagoi).
+    - method "targets": detectMarkers (target circolari 12 bit) + scale bar con la distanza
+      dichiarata + updateTransform.
+    """
+    path = os.path.join(session_dir, "scale.json")
+    if not os.path.isfile(path):
+        return None
+    try:
+        info = json.load(open(path))
+    except ValueError:
+        out.write("INFO scala: scale.json illeggibile, salto\n")
+        return None
+
+    method = info.get("method")
+    try:
+        if method == "tap":
+            stem = info["photo"]
+            camera = next((c for c in chunk.cameras if c.label == stem and c.transform is not None), None)
+            if camera is None:
+                raise RuntimeError("camera %s non allineata" % stem)
+            points = []
+            for key in ("a", "b"):
+                px, py = info[key]
+                target = camera.unproject(ms.Vector([float(px), float(py)]))
+                hit = chunk.model.pickPoint(camera.center, target)
+                if hit is None:
+                    raise RuntimeError("il tocco %s non interseca il modello" % key)
+                points.append(hit)
+            internal = (points[0] - points[1]).norm()
+            world = internal * chunk.transform.matrix.scale()
+            if world <= 0:
+                raise RuntimeError("distanza nulla fra i due tocchi")
+            factor = (float(info["lengthMM"]) / 1000.0) / world
+            S = ms.Matrix([[factor, 0, 0, 0], [0, factor, 0, 0], [0, 0, factor, 0], [0, 0, 0, 1]])
+            chunk.transform.matrix = S * chunk.transform.matrix
+            out.write("INFO scala (tocco): %.1f mm -> fattore %.6f\n" % (info["lengthMM"], factor))
+            doc.save()
+            return {"method": "tap", "lengthMM": float(info["lengthMM"]), "factor": factor}
+
+        if method == "targets":
+            distance = info.get("targetDistanceMM")
+            if not distance:
+                return None
+            chunk.detectMarkers(target_type=ms.CircularTarget12bit, tolerance=50)
+            markers = sorted(chunk.markers, key=lambda m: m.label)
+            if len(markers) < 2:
+                raise RuntimeError("trovati %d target (ne servono almeno 2)" % len(markers))
+            bar = chunk.addScalebar(markers[0], markers[1])
+            bar.reference.distance = float(distance) / 1000.0
+            chunk.updateTransform()
+            out.write("INFO scala (target): %s-%s a %.1f mm\n" % (markers[0].label, markers[1].label, distance))
+            doc.save()
+            return {"method": "targets", "lengthMM": float(distance), "factor": None}
+    except Exception as exc:  # noqa: BLE001 - la scala non deve mai far fallire la ricostruzione
+        out.write("INFO scala non applicata: %s\n" % exc)
+    return None
 CONFIDENCE_MIN = 2
 MIN_ALIGNED_FRACTION = 0.25
 
@@ -190,6 +254,8 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
         out.write("INFO componenti staccati rimossi (< %d facce)\n" % min_component)
         doc.save()
 
+    scale_info = apply_scale(chunk, doc, ms, session_dir, out)
+
     chunk.buildUV(mapping_mode=ms.GenericMapping, page_count=1, texture_size=cfg["texture_size"], progress=P("buildUV"))
     chunk.buildTexture(
         blending_mode=ms.MosaicBlending,
@@ -217,6 +283,8 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
         },
         "stats": {"camerasTotal": total, "camerasAligned": aligned, "faces": faces, "masked": has_masks},
     }
+    if scale_info:
+        result["scale"] = scale_info
     with open(os.path.join(ms_dir, "result.json"), "w") as fh:
         json.dump(result, fh, indent=2)
     out.write("RESULT %s\n" % json.dumps(result))
