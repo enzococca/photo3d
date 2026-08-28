@@ -96,3 +96,27 @@ def test_photo_paths_sorted(storage):
 
 def test_free_bytes_positive(storage):
     assert storage.free_bytes() > 0
+
+
+def test_create_with_options_and_destination(tmp_path):
+    from photo3d_server.storage import SessionStorage
+    dest = tmp_path / "ssd" / "Photo3D"
+    storage = SessionStorage(tmp_path / "root")
+    data, created = storage.create(
+        SID, "Vaso", "2026-08-28T14:30:12Z", "high", device="iPhone",
+        use_masks=True, object_point={"x": 0.5, "y": 0.4}, destination=str(dest), subfolder="Scavo A",
+    )
+    assert created and data["useMasks"] is True and data["objectPoint"] == {"x": 0.5, "y": 0.4}
+    d = tmp_path / "ssd" / "Photo3D" / "scavo-a"
+    assert d.exists() and any(p.name.endswith("_vaso") for p in d.iterdir())
+    assert (storage.masks_dir(SID)).is_dir()
+
+
+def test_session_on_external_destination_survives_restart(tmp_path):
+    from photo3d_server.storage import SessionStorage
+    dest = tmp_path / "ssd"
+    s1 = SessionStorage(tmp_path / "root")
+    s1.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", destination=str(dest))
+    s2 = SessionStorage(tmp_path / "root")
+    assert s2.status(SID)["name"] == "Vaso"
+    assert str(dest) in s2.status(SID)["directory"]

@@ -7,7 +7,7 @@ import shutil
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Optional
 
 PHOTO_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+\.(jpe?g|JPE?G)$")
 SUMMARY_FIELDS = ("id", "name", "createdAt", "preset", "status", "progress", "stage", "error")
@@ -46,13 +46,20 @@ class SessionStorage:
     def __init__(self, root: Path):
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
+        self._index_path = self.root / ".photo3d_index.json"
         self._lock = threading.RLock()
         self._dirs: dict[str, Path] = self._scan()
 
     # ---- interno
     def _scan(self) -> dict[str, Path]:
         found: dict[str, Path] = {}
-        for d in self.root.iterdir():
+        candidates: list[Path] = list(self.root.iterdir())
+        try:
+            index = json.loads(self._index_path.read_text())
+            candidates += [Path(p) for p in index.values()]
+        except (ValueError, OSError):
+            pass
+        for d in candidates:
             f = d / "session.json"
             if not (d.is_dir() and f.is_file()):
                 continue
@@ -61,6 +68,12 @@ class SessionStorage:
             except (ValueError, KeyError, OSError):
                 continue
         return found
+
+    def _save_index(self) -> None:
+        try:
+            self._index_path.write_text(json.dumps({sid: str(p) for sid, p in self._dirs.items()}))
+        except OSError:
+            pass
 
     def _dir(self, session_id: str) -> Path:
         d = self._dirs.get(session_id)
@@ -82,26 +95,47 @@ class SessionStorage:
         os.replace(tmp, d / "session.json")
 
     # ---- API
-    def create(self, session_id: str, name: str, created_at: str, preset: str, device: str = "") -> tuple[dict, bool]:
+    def create(
+        self,
+        session_id: str,
+        name: str,
+        created_at: str,
+        preset: str,
+        device: str = "",
+        *,
+        use_masks: bool = True,
+        object_point: Optional[dict] = None,
+        destination: Optional[str] = None,
+        subfolder: str = "",
+    ) -> tuple[dict, bool]:
         with self._lock:
             try:
                 return self.status(session_id), False
             except SessionNotFound:
                 pass
+            root = Path(destination).expanduser() if destination else self.root
+            sub = slugify(subfolder) if subfolder else ""
+            if sub:
+                root = root / sub
+            root.mkdir(parents=True, exist_ok=True)
             base = f"{_stamp(created_at)}_{slugify(name)}"
-            d = self.root / base
+            d = root / base
             n = 1
             while d.exists():
                 n += 1
-                d = self.root / f"{base}-{n}"
+                d = root / f"{base}-{n}"
             (d / "photos").mkdir(parents=True)
             (d / "metashape").mkdir()
+            (d / "masks").mkdir()
             data = {
                 "id": session_id,
                 "name": name,
                 "createdAt": created_at,
                 "preset": preset,
                 "device": device,
+                "useMasks": use_masks,
+                "objectPoint": object_point,
+                "subfolder": sub,
                 "status": "created",
                 "stage": None,
                 "progress": 0.0,
@@ -114,6 +148,7 @@ class SessionStorage:
             }
             self._write(d, data)
             self._dirs[session_id] = d
+            self._save_index()
             return self.status(session_id), True
 
     def manifest(self, session_id: str) -> dict[str, int]:
@@ -130,6 +165,11 @@ class SessionStorage:
 
     def metashape_dir(self, session_id: str) -> Path:
         d = self._dir(session_id) / "metashape"
+        d.mkdir(exist_ok=True)
+        return d
+
+    def masks_dir(self, session_id: str) -> Path:
+        d = self._dir(session_id) / "masks"
         d.mkdir(exist_ok=True)
         return d
 
