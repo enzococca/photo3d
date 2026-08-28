@@ -1231,6 +1231,16 @@
         }
       }
     },
+    "Scegli la foto dove il riferimento si vede meglio: pizzica per ingrandire, poi tocca le due estremità.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick the photo where the reference is clearest: pinch to zoom, then tap both ends."
+          }
+        }
+      }
+    },
     "Senza riferimenti il modello non è in scala reale.": {
       "localizations": {
         "en": {
@@ -1437,16 +1447,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tap the scale bar on a photo"
-          }
-        }
-      }
-    },
-    "Tocca le due estremità della barra di scala nella foto.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap both ends of the scale bar in the photo."
           }
         }
       }

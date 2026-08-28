@@ -158,10 +158,16 @@ struct SessionDetailView: View {
             }
         }
         .sheet(isPresented: $showScaleBar) {
-            if let url = medianPhotoURL, let photo = referencePhoto {
-                ScaleBarPicker(imageURL: url, photoFilename: photo.filename, scaleBar: Binding(
-                    get: { store.session(id: sessionID)?.scaleBar },
-                    set: { v in mutate { $0.scaleBar = v } }))
+            if let session = store.session(id: sessionID), !session.photos.isEmpty {
+                ScaleBarPicker(
+                    photos: session.photos.map {
+                        ScalePhotoItem(filename: $0.filename,
+                                       url: store.photoURL(for: session, filename: $0.filename))
+                    },
+                    initialFilename: referencePhoto?.filename,
+                    scaleBar: Binding(
+                        get: { store.session(id: sessionID)?.scaleBar },
+                        set: { v in mutate { $0.scaleBar = v } }))
             }
         }
         .sheet(isPresented: $showDestination) {
