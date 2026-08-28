@@ -389,6 +389,13 @@ struct SessionDetailView: View {
         } else {
             ProgressView("Recupero stato…")
         }
+        if session.localStatus == .uploaded && client != nil {
+            Button {
+                showMerge = true
+            } label: {
+                Label("Unisci con un'altra sessione…", systemImage: "arrow.triangle.merge")
+            }
+        }
     }
 
     private func requeue(_ session: CaptureSession) {

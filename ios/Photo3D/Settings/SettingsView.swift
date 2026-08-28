@@ -25,7 +25,7 @@ struct SettingsView: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
-                        TextField("Porta", value: $settings.manualPort, format: .number)
+                        TextField("Porta", value: $settings.manualPort, format: .number.grouping(.never))
                             .keyboardType(.numberPad)
                     }
                 }
