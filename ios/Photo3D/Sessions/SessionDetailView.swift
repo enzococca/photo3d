@@ -9,7 +9,9 @@ struct SessionDetailView: View {
     @Environment(ServerDiscovery.self) private var discovery
     @Environment(AppSettings.self) private var settings
     @Environment(\.dismiss) private var dismiss
-    @State private var uploader = UploadManager()
+    @Environment(BackgroundUploader.self) private var uploader
+    @State private var isStartingUpload = false
+    @State private var startError: String?
     @State private var serverStatus: ServerStatus?
     @State private var statusError: String?
     @State private var capturing = false
@@ -19,6 +21,8 @@ struct SessionDetailView: View {
     private var session: CaptureSession? { store.session(id: sessionID) }
     private var endpoint: ServerEndpoint? { settings.endpoint(discovered: discovery.servers) }
     private var client: ServerClient? { endpoint.map { ServerClient(endpoint: $0) } }
+    private var job: UploadJob? { uploader.jobs[sessionID] }
+    private var isUploading: Bool { job?.isActive == true || isStartingUpload }
 
     private struct PollKey: Hashable {
         let endpoint: ServerEndpoint?
@@ -54,9 +58,9 @@ struct SessionDetailView: View {
             }
             Section {
                 Button("Scatta altre foto") { capturing = true }
-                    .disabled(uploader.isActive)
+                    .disabled(isUploading)
                 Button("Elimina dal dispositivo", role: .destructive) { confirmDelete = true }
-                    .disabled(uploader.isActive)
+                    .disabled(isUploading)
             }
         }
         .navigationTitle(session.name)
@@ -74,6 +78,11 @@ struct SessionDetailView: View {
         .task(id: PollKey(endpoint: endpoint, localStatus: session.localStatus, generation: pollGeneration)) {
             await pollStatus()
         }
+        // Schermo acceso finché l'upload è in corso (l'upload continua comunque anche a schermo bloccato).
+        .onChange(of: isUploading, initial: true) { _, active in
+            UIApplication.shared.isIdleTimerDisabled = active
+        }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
     }
 
     // MARK: - Invio
@@ -88,32 +97,48 @@ struct SessionDetailView: View {
                 .font(.footnote).foregroundStyle(.secondary)
         }
 
-        switch uploader.phase {
-        case .idle, .completed, .failed:
-            if case .failed(let message) = uploader.phase {
+        switch job?.phase {
+        case .uploading?:
+            VStack(alignment: .leading, spacing: 6) {
+                ProgressView(value: job?.progress ?? 0)
+                Text("Foto \(job?.completedCount ?? 0) di \(job?.total ?? 0) — continua anche a schermo bloccato")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Button("Annulla", role: .cancel) { uploader.cancel(sessionID: sessionID) }
+        case .finishing?:
+            ProgressView("Chiusura sessione…")
+        case .completed?, .failed?, nil:
+            if case .failed(let message)? = job?.phase {
                 Text(message).foregroundStyle(.red).font(.footnote)
+            }
+            if let startError {
+                Text(startError).foregroundStyle(.red).font(.footnote)
             }
             if session.localStatus == .uploaded {
                 Label("Foto sul Mac", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
-            Button(session.localStatus == .uploaded ? "Invia di nuovo" : "Invia al Mac") { startUpload(session) }
-                .disabled(client == nil || session.photoCount == 0)
-        case .preparing:
-            ProgressView("Preparazione…")
-        case .uploading(let done, let total):
-            VStack(alignment: .leading, spacing: 6) {
-                ProgressView(value: Double(done), total: Double(max(total, 1)))
-                Text("Foto \(done) di \(total)").font(.footnote).foregroundStyle(.secondary)
+            if isStartingUpload {
+                ProgressView("Preparazione…")
+            } else {
+                Button(session.localStatus == .uploaded ? "Invia di nuovo" : "Invia al Mac") { startUpload(session) }
+                    .disabled(client == nil || session.photoCount == 0)
             }
-            Button("Annulla", role: .cancel) { uploader.cancel() }
-        case .finishing:
-            ProgressView("Chiusura sessione…")
         }
     }
 
     private func startUpload(_ session: CaptureSession) {
-        guard let client else { return }
-        uploader.start(session: session, store: store, client: client, device: UIDevice.current.name)
+        guard let endpoint else { return }
+        startError = nil
+        uploader.dismiss(sessionID: sessionID)
+        isStartingUpload = true
+        Task {
+            defer { isStartingUpload = false }
+            do {
+                try await uploader.start(session: session, endpoint: endpoint, device: UIDevice.current.name)
+            } catch {
+                startError = error.localizedDescription
+            }
+        }
     }
 
     // MARK: - Elaborazione

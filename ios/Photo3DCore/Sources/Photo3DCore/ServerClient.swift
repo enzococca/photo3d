@@ -154,7 +154,7 @@ public struct ServerClient: Sendable {
         return try CaptureSession.makeDecoder().decode(T.self, from: data)
     }
 
-    static func detail(from data: Data) -> String {
+    public static func detail(from data: Data) -> String {
         if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let detail = object["detail"] {
             return "\(detail)"
         }
