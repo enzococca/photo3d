@@ -6,6 +6,7 @@ struct SessionListView: View {
     @Environment(AppSettings.self) private var settings
     @State private var showNewSession = false
     @State private var showSettings = false
+    @State private var capturing: CaptureSession?
 
     var body: some View {
         NavigationStack {
@@ -36,7 +37,10 @@ struct SessionListView: View {
                 }
             }
             .sheet(isPresented: $showNewSession) {
-                NewSessionSheet { _ in }
+                NewSessionSheet { session in capturing = session }
+            }
+            .fullScreenCover(item: $capturing) { session in
+                CaptureView(sessionID: session.id)
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
         }
