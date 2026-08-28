@@ -1,0 +1,390 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		101B143F5C2DAC29BC663610 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A33B239543074670D3E2FE86 /* SessionStore.swift */; };
+		169CC4BFCD823FBAA9717379 /* SessionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97A7F5DC4D7F9854902C931C /* SessionDetailView.swift */; };
+		19272DA3F932495E00797803 /* Photo3DCore in Frameworks */ = {isa = PBXBuildFile; productRef = 66E72E2D21C55A3253E57188 /* Photo3DCore */; };
+		267D86F63C73C40028E38FB8 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6266692E1350AF6D646E67 /* AppSettings.swift */; };
+		45C249BEFD167EEF060C199B /* Photo3DApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2251149F62763F6CCAB91334 /* Photo3DApp.swift */; };
+		6C37371FE2AD8BB8F8EB051E /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C457A0642143EA90F3B4A3A /* SettingsView.swift */; };
+		90A7F63BF1B41E4DCD5968DF /* NewSessionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D724D7F187E2A9829E316F91 /* NewSessionSheet.swift */; };
+		9DD2FC6FDF99D6855AB9F588 /* SessionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B22D4E70406233EDCF22866 /* SessionListView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		2251149F62763F6CCAB91334 /* Photo3DApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Photo3DApp.swift; sourceTree = "<group>"; };
+		2F6266692E1350AF6D646E67 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
+		3F09789653704BC5818F9A6F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		7C457A0642143EA90F3B4A3A /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		7FB9103DCEFB65F33D5E6144 /* Photo3DCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Photo3DCore; path = Photo3DCore; sourceTree = SOURCE_ROOT; };
+		97A7F5DC4D7F9854902C931C /* SessionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDetailView.swift; sourceTree = "<group>"; };
+		9B22D4E70406233EDCF22866 /* SessionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionListView.swift; sourceTree = "<group>"; };
+		A33B239543074670D3E2FE86 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		D724D7F187E2A9829E316F91 /* NewSessionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewSessionSheet.swift; sourceTree = "<group>"; };
+		F2A389516A4CE0DD096E6094 /* Photo3D.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Photo3D.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		8546B468F31273F38CE44428 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				19272DA3F932495E00797803 /* Photo3DCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1A26F2CAD726E83CEA45560E /* Store */ = {
+			isa = PBXGroup;
+			children = (
+				2F6266692E1350AF6D646E67 /* AppSettings.swift */,
+				A33B239543074670D3E2FE86 /* SessionStore.swift */,
+			);
+			path = Store;
+			sourceTree = "<group>";
+		};
+		653C7D300C7DF48D7DDE0D09 /* Settings */ = {
+			isa = PBXGroup;
+			children = (
+				7C457A0642143EA90F3B4A3A /* SettingsView.swift */,
+			);
+			path = Settings;
+			sourceTree = "<group>";
+		};
+		6AA2425F50B965499B4E7741 = {
+			isa = PBXGroup;
+			children = (
+				D54717B65CB048C9E53D866F /* Packages */,
+				E6D14D366E49C224E2D9D5B2 /* Photo3D */,
+				99A6D20A68AFDC69ADCE940D /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		99A6D20A68AFDC69ADCE940D /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F2A389516A4CE0DD096E6094 /* Photo3D.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D54717B65CB048C9E53D866F /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				7FB9103DCEFB65F33D5E6144 /* Photo3DCore */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		E6D14D366E49C224E2D9D5B2 /* Photo3D */ = {
+			isa = PBXGroup;
+			children = (
+				3F09789653704BC5818F9A6F /* Info.plist */,
+				2251149F62763F6CCAB91334 /* Photo3DApp.swift */,
+				EF46E488F24B866F02FAD0AE /* Sessions */,
+				653C7D300C7DF48D7DDE0D09 /* Settings */,
+				1A26F2CAD726E83CEA45560E /* Store */,
+			);
+			path = Photo3D;
+			sourceTree = "<group>";
+		};
+		EF46E488F24B866F02FAD0AE /* Sessions */ = {
+			isa = PBXGroup;
+			children = (
+				D724D7F187E2A9829E316F91 /* NewSessionSheet.swift */,
+				97A7F5DC4D7F9854902C931C /* SessionDetailView.swift */,
+				9B22D4E70406233EDCF22866 /* SessionListView.swift */,
+			);
+			path = Sessions;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		F12788B7EF00F372CC20AD22 /* Photo3D */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B93D8F89712A5DDEABB2AB31 /* Build configuration list for PBXNativeTarget "Photo3D" */;
+			buildPhases = (
+				305A984BB3B54C9607E31D56 /* Sources */,
+				8546B468F31273F38CE44428 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Photo3D;
+			packageProductDependencies = (
+				66E72E2D21C55A3253E57188 /* Photo3DCore */,
+			);
+			productName = Photo3D;
+			productReference = F2A389516A4CE0DD096E6094 /* Photo3D.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		FD67DA4A0649B2A5A8C7D417 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					F12788B7EF00F372CC20AD22 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = E4FF5330C0BD77F0BD3B3192 /* Build configuration list for PBXProject "Photo3D" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 6AA2425F50B965499B4E7741;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5AE04A6AD1803495FC4EA57A /* XCLocalSwiftPackageReference "Photo3DCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				F12788B7EF00F372CC20AD22 /* Photo3D */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		305A984BB3B54C9607E31D56 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				267D86F63C73C40028E38FB8 /* AppSettings.swift in Sources */,
+				90A7F63BF1B41E4DCD5968DF /* NewSessionSheet.swift in Sources */,
+				45C249BEFD167EEF060C199B /* Photo3DApp.swift in Sources */,
+				169CC4BFCD823FBAA9717379 /* SessionDetailView.swift in Sources */,
+				9DD2FC6FDF99D6855AB9F588 /* SessionListView.swift in Sources */,
+				101B143F5C2DAC29BC663610 /* SessionStore.swift in Sources */,
+				6C37371FE2AD8BB8F8EB051E /* SettingsView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		207D3A5EB924533787376383 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		21461DD784AC5F3A48406F2C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = minimal;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		346540D5B6E540A67BA1FF5A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Photo3D/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.enzo.photo3d;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		80B9D3F79EDC9EBCBD05F94F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Photo3D/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.enzo.photo3d;
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		B93D8F89712A5DDEABB2AB31 /* Build configuration list for PBXNativeTarget "Photo3D" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				80B9D3F79EDC9EBCBD05F94F /* Debug */,
+				346540D5B6E540A67BA1FF5A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E4FF5330C0BD77F0BD3B3192 /* Build configuration list for PBXProject "Photo3D" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				21461DD784AC5F3A48406F2C /* Debug */,
+				207D3A5EB924533787376383 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5AE04A6AD1803495FC4EA57A /* XCLocalSwiftPackageReference "Photo3DCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Photo3DCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		66E72E2D21C55A3253E57188 /* Photo3DCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = Photo3DCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = FD67DA4A0649B2A5A8C7D417 /* Project object */;
+}

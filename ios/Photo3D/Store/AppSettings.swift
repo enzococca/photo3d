@@ -1,0 +1,48 @@
+import Foundation
+import Observation
+import Photo3DCore
+
+@MainActor @Observable
+final class AppSettings {
+    enum ServerMode: String, CaseIterable, Identifiable {
+        case automatic, manual
+        var id: String { rawValue }
+        var label: String { self == .automatic ? "Automatico (Bonjour)" : "Manuale" }
+    }
+
+    private enum Keys {
+        static let mode = "serverMode"
+        static let host = "manualHost"
+        static let port = "manualPort"
+        static let preset = "defaultPreset"
+    }
+
+    var serverMode: ServerMode { didSet { defaults.set(serverMode.rawValue, forKey: Keys.mode) } }
+    var manualHost: String { didSet { defaults.set(manualHost, forKey: Keys.host) } }
+    var manualPort: Int { didSet { defaults.set(manualPort, forKey: Keys.port) } }
+    var defaultPreset: ProcessingPreset { didSet { defaults.set(defaultPreset.rawValue, forKey: Keys.preset) } }
+
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        serverMode = ServerMode(rawValue: defaults.string(forKey: Keys.mode) ?? "") ?? .automatic
+        manualHost = defaults.string(forKey: Keys.host) ?? ""
+        let port = defaults.integer(forKey: Keys.port)
+        manualPort = port == 0 ? 8765 : port
+        defaultPreset = ProcessingPreset(rawValue: defaults.string(forKey: Keys.preset) ?? "") ?? .medium
+    }
+
+    var manualEndpoint: ServerEndpoint? {
+        let host = manualHost.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !host.isEmpty, (1...65535).contains(manualPort) else { return nil }
+        return ServerEndpoint(name: nil, host: host, port: manualPort)
+    }
+
+    func endpoint(discovered: [ServerEndpoint]) -> ServerEndpoint? {
+        switch serverMode {
+        case .manual: manualEndpoint
+        case .automatic: discovered.first
+        }
+    }
+}

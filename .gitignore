@@ -6,7 +6,6 @@ CLAUDE.md
 .DS_Store
 
 # Xcode / Swift
-ios/Photo3D.xcodeproj/
 ios/**/xcuserdata/
 ios/**/DerivedData/
 ios/**/.build/
