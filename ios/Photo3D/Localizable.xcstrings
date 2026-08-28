@@ -1220,6 +1220,26 @@
           }
         }
       }
+    },
+    "Scansiona il QR dal Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan the QR from the Mac"
+          }
+        }
+      }
+    },
+    "Inquadra il QR": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point at the QR"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

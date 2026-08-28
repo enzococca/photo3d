@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		01FB8945707568811CC03002 /* PhotoImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 315C646F6111A98EE1F6659C /* PhotoImporter.swift */; };
+		0D39AEFB9E6025A20529B930 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C1CE579BE68E7DA5C635D76 /* QRScannerView.swift */; };
 		101B143F5C2DAC29BC663610 /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A33B239543074670D3E2FE86 /* SessionStore.swift */; };
 		169CC4BFCD823FBAA9717379 /* SessionDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97A7F5DC4D7F9854902C931C /* SessionDetailView.swift */; };
 		19272DA3F932495E00797803 /* Photo3DCore in Frameworks */ = {isa = PBXBuildFile; productRef = 66E72E2D21C55A3253E57188 /* Photo3DCore */; };
@@ -48,6 +49,7 @@
 		7FB9103DCEFB65F33D5E6144 /* Photo3DCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Photo3DCore; path = Photo3DCore; sourceTree = SOURCE_ROOT; };
 		81D20CF2FA69FA755CA301B5 /* DestinationPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestinationPicker.swift; sourceTree = "<group>"; };
 		8AA8A5228C9BF36EDDD07799 /* ThumbnailLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailLoader.swift; sourceTree = "<group>"; };
+		8C1CE579BE68E7DA5C635D76 /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
 		97A7F5DC4D7F9854902C931C /* SessionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDetailView.swift; sourceTree = "<group>"; };
 		9B22D4E70406233EDCF22866 /* SessionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionListView.swift; sourceTree = "<group>"; };
 		A33B239543074670D3E2FE86 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
@@ -86,6 +88,7 @@
 		653C7D300C7DF48D7DDE0D09 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				8C1CE579BE68E7DA5C635D76 /* QRScannerView.swift */,
 				7C457A0642143EA90F3B4A3A /* SettingsView.swift */,
 			);
 			path = Settings;
@@ -263,6 +266,7 @@
 				9CD4C417AB66DB3BD786E4CE /* ObjectPointPicker.swift in Sources */,
 				45C249BEFD167EEF060C199B /* Photo3DApp.swift in Sources */,
 				01FB8945707568811CC03002 /* PhotoImporter.swift in Sources */,
+				0D39AEFB9E6025A20529B930 /* QRScannerView.swift in Sources */,
 				A3AEC56F5824D33E2BA329E8 /* ServerDiscovery.swift in Sources */,
 				169CC4BFCD823FBAA9717379 /* SessionDetailView.swift in Sources */,
 				9DD2FC6FDF99D6855AB9F588 /* SessionListView.swift in Sources */,

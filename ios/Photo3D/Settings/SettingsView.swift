@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ServerDiscovery.self) private var discovery
     @Environment(\.dismiss) private var dismiss
+    @State private var showScanner = false
 
     var body: some View {
         @Bindable var settings = settings
@@ -15,6 +16,11 @@ struct SettingsView: View {
                         ForEach(AppSettings.ServerMode.allCases) { Text(LocalizedStringKey($0.label)).tag($0) }
                     }
                     if settings.serverMode == .manual {
+                        Button {
+                            showScanner = true
+                        } label: {
+                            Label("Scansiona il QR dal Mac", systemImage: "qrcode.viewfinder")
+                        }
                         TextField("Indirizzo IP o nome (es. 172.16.13.84)", text: $settings.manualHost)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -54,6 +60,22 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Fine") { dismiss() } }
+            }
+            .sheet(isPresented: $showScanner) {
+                NavigationStack {
+                    QRScannerView { code in
+                        if let server = ScannedServer.parse(code) {
+                            settings.manualHost = server.host
+                            settings.manualPort = server.port
+                            settings.serverMode = .manual
+                        }
+                        showScanner = false
+                    }
+                    .ignoresSafeArea(edges: .bottom)
+                    .navigationTitle("Inquadra il QR")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annulla") { showScanner = false } } }
+                }
             }
         }
     }
