@@ -43,7 +43,8 @@ class Progress:
             return
         self._last_pct = pct
         self._last_time = now
-        self.out.write("PROGRESS %s %.1f\n" % (self.stage, pct))
+        # newline iniziale: Metashape lascia la riga aperta con la sua barra di asterischi
+        self.out.write("\nPROGRESS %s %.1f\n" % (self.stage, pct))
         self.out.flush()
 
 

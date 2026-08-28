@@ -32,9 +32,18 @@ def script_runner(lines, exit_code=0, result=None):
 
 
 def test_progress_regex():
-    m = PROGRESS_RE.match("PROGRESS matchPhotos 42.5")
+    m = PROGRESS_RE.search("PROGRESS matchPhotos 42.5")
     assert m.group(1) == "matchPhotos" and float(m.group(2)) == 42.5
-    assert PROGRESS_RE.match("qualcosa PROGRESS x 1") is None
+
+
+def test_progress_regex_reads_lines_swallowed_by_metashape_output():
+    """Metashape stampa la sua barra (asterischi) senza newline: la nostra riga si accoda."""
+    m = PROGRESS_RE.search("detecting outliers... *PROGRESS buildTexture 3.8")
+    assert m and m.group(1) == "buildTexture" and float(m.group(2)) == 3.8
+
+
+def test_progress_regex_ignores_text_after_the_number():
+    assert PROGRESS_RE.search("PROGRESS buildUV 10 altro testo") is None
 
 
 def test_build_command_uses_env_not_qt_args(storage, settings):
@@ -141,3 +150,30 @@ def test_masks_skipped_when_disabled(storage, settings):
     q = ProcessingQueue(storage, settings, runner=script_runner([]), mask_runner=lambda *a: called.append(1) or {})
     q.process(SID)
     assert called == [] and storage.status(SID)["status"] == "done"
+
+
+def test_queue_tracks_stage_from_swallowed_progress(storage, settings):
+    prepare(storage)
+    runner = script_runner([
+        "PROGRESS buildUV 100.0",
+        "detecting outliers... *PROGRESS buildTexture 3.8",
+        "*****?**PROGRESS buildTexture 55.0",
+    ])
+    q = ProcessingQueue(storage, settings, runner=runner)
+    q.process(SID)
+    log = (storage.metashape_dir(SID) / "log.txt").read_text()
+    assert "buildTexture 55.0" in log
+    # dopo il run lo stato è done, ma lo stage intermedio deve essere stato aggiornato:
+    # lo verifichiamo intercettando gli update
+    stages = []
+    orig = storage.update
+
+    def spy(session_id, **fields):
+        if "stage" in fields:
+            stages.append(fields["stage"])
+        return orig(session_id, **fields)
+
+    storage.update = spy
+    storage.update(SID, status="queued")
+    q.process(SID)
+    assert "buildTexture" in stages

@@ -97,7 +97,8 @@ def test_progress_prints_throttled():
     out = io.StringIO()
     p = job.Progress("matchPhotos", out=out, min_interval=0.0)
     p(0.0); p(0.4); p(1.0); p(100.0)
-    assert out.getvalue().splitlines() == ["PROGRESS matchPhotos 0.0", "PROGRESS matchPhotos 1.0", "PROGRESS matchPhotos 100.0"]
+    lines = [l for l in out.getvalue().splitlines() if l]
+    assert lines == ["PROGRESS matchPhotos 0.0", "PROGRESS matchPhotos 1.0", "PROGRESS matchPhotos 100.0"]
 
 
 def test_run_pipeline_order_and_preset(session_dir):

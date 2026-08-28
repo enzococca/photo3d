@@ -13,7 +13,9 @@ from typing import Callable, Optional
 from .config import Settings
 from .storage import SessionStorage, now_iso
 
-PROGRESS_RE = re.compile(r"^PROGRESS\s+(\S+)\s+([0-9.]+)\s*$")
+# Metashape stampa la sua barra di avanzamento senza newline, quindi la nostra riga
+# "PROGRESS <stage> <pct>" finisce accodata al suo output: cerchiamo ovunque nella riga.
+PROGRESS_RE = re.compile(r"PROGRESS\s+(\S+)\s+([0-9.]+)\s*$")
 JOB_SCRIPT = Path(__file__).with_name("metashape_job.py")
 LOG_TAIL_LINES = 15
 
@@ -104,7 +106,7 @@ class ProcessingQueue:
                     log.write(line + "\n")
                     log.flush()
                     tail.append(line)
-                    m = PROGRESS_RE.match(line)
+                    m = PROGRESS_RE.search(line)
                     if m:
                         self.storage.update(session_id, stage=m.group(1), progress=float(m.group(2)))
 
