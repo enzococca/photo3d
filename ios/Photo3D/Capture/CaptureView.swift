@@ -24,6 +24,10 @@ struct CaptureView: View {
                     Button("Fine") { finish() }
                         .buttonStyle(.borderedProminent)
                     Spacer()
+                    Text("1× bloccato")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(.ultraThinMaterial, in: Capsule())
                     Text("\(session?.photoCount ?? 0) foto")
                         .font(.headline.monospacedDigit())
                         .padding(.horizontal, 12).padding(.vertical, 6)

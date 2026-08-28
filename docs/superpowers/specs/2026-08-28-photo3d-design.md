@@ -79,7 +79,9 @@ Target iOS 17, SwiftUI, Swift 6. UI in italiano.
   - `Store/SessionStore.swift` — persistenza in `Documents/Sessions/<id>/session.json` +
     `photos/`. Cartella esposta in Files (`UIFileSharingEnabled`) come fallback via cavo.
   - `Capture/CameraService.swift` — `AVCaptureSession`, camera grandangolare posteriore
-    (1x, niente zoom per calibrazione coerente), `AVCapturePhotoOutput` a dimensione
+    fisica, `videoZoomFactor` **bloccato a 1x** per tutta la sessione (nessun gesto di zoom,
+    nessun cambio lente automatico, correzione content-aware della distorsione disattivata:
+    la focale deve essere identica in ogni scatto), `AVCapturePhotoOutput` a dimensione
     massima supportata, codec JPEG, priorità qualità; rotazione corretta via
     `AVCaptureDevice.RotationCoordinator`; scrive `fileDataRepresentation()` su disco.
   - `Capture/CameraPreview.swift` — `UIViewRepresentable` per `AVCaptureVideoPreviewLayer`.

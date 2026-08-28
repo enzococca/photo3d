@@ -6,6 +6,9 @@ import UIKit
 /// Lo stato osservabile viene aggiornato solo sul main thread.
 @Observable
 final class CameraService: NSObject {
+    /// Fattore di zoom bloccato per tutti gli scatti (camera grandangolare fisica, niente cambio lente).
+    static let lockedZoomFactor: CGFloat = 1.0
+
     let session = AVCaptureSession()
     private(set) var isRunning = false
     private(set) var isCapturing = false
@@ -60,6 +63,15 @@ final class CameraService: NSObject {
             let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
             settings.maxPhotoDimensions = photoOutput.maxPhotoDimensions
             settings.photoQualityPrioritization = .quality
+            if photoOutput.isContentAwareDistortionCorrectionSupported {
+                settings.isAutoContentAwareDistortionCorrectionEnabled = false
+            }
+            // Ribadisce lo zoom prima di ogni scatto: nessuna variazione tra una foto e l'altra.
+            if let device, device.videoZoomFactor != Self.lockedZoomFactor,
+               (try? device.lockForConfiguration()) != nil {
+                device.videoZoomFactor = Self.lockedZoomFactor
+                device.unlockForConfiguration()
+            }
             if let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
                let connection = photoOutput.connection(with: .video),
                connection.isVideoRotationAngleSupported(angle) {
@@ -95,8 +107,14 @@ final class CameraService: NSObject {
         }) {
             photoOutput.maxPhotoDimensions = best
         }
+        // La correzione "content-aware" cambia la geometria foto per foto: va spenta per la fotogrammetria.
+        if photoOutput.isContentAwareDistortionCorrectionSupported {
+            photoOutput.isContentAwareDistortionCorrectionEnabled = false
+        }
 
         if (try? device.lockForConfiguration()) != nil {
+            // Zoom fisso a 1x per tutta la sessione: la focale deve restare identica in ogni scatto.
+            device.videoZoomFactor = Self.lockedZoomFactor
             if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
             if device.isExposureModeSupported(.continuousAutoExposure) { device.exposureMode = .continuousAutoExposure }
             device.unlockForConfiguration()
