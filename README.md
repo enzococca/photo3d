@@ -40,6 +40,15 @@ PHOTO3D_SESSION_DIR="/Volumes/extesione4T/Photo3D/2026-08-28_143012_vaso" PHOTO3
   /Applications/MetashapePro.app/Contents/MacOS/MetashapePro -r mac/photo3d_server/metashape_job.py
 ```
 
+### Wi‑Fi lenta (hotel, uffici, reti 2,4 GHz affollate)
+
+Il trasferimento passa dal router: se la Wi‑Fi è scadente, le foto da 5–10 MB arrivano a pochi Mbit/s. Due modi per aggirarla:
+
+- **Hotspot personale dell'iPhone**: attivalo e collega il Mac alla rete dell'iPhone (link diretto, di solito 5 GHz). Riavvia `photo3d-server` dopo il cambio di rete.
+- **Cavo USB**: iPhone collegato al Mac con Hotspot personale attivo → in Impostazioni di Rete del Mac compare «iPhone USB». Il server annuncia tutti gli indirizzi del Mac, quindi l'app trova la via del cavo da sola (oppure imposta a mano, nelle Impostazioni dell'app, l'IP mostrato dal server per quell'interfaccia).
+
+L'upload continua in background anche a schermo bloccato; se chiudi l'app dallo switcher riprende da dove era al prossimo avvio.
+
 Test: `cd mac && uv run pytest -q`.
 
 ## App iOS

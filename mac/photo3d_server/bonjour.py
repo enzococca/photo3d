@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import re
 import socket
-from typing import Mapping, Optional
+import subprocess
+from typing import Mapping, Optional, Sequence
 
 from zeroconf import ServiceInfo, Zeroconf
 
@@ -20,12 +22,37 @@ def local_ip() -> str:
         s.close()
 
 
-def service_info(name: str, port: int, ip: str, properties: Mapping[str, str]) -> ServiceInfo:
+def local_ipv4_addresses(ifconfig_output: Optional[str] = None, primary: Optional[str] = None) -> list[str]:
+    """Tutti gli IPv4 del Mac (Wi-Fi, hotspot USB dell'iPhone, Ethernet…), `primary` per primo.
+
+    Annunciarli tutti permette all'app di raggiungere il server anche quando la rotta di
+    default del Mac passa da un'altra interfaccia (es. Wi-Fi dell'hotel + iPhone via cavo).
+    """
+    if ifconfig_output is None:
+        try:
+            ifconfig_output = subprocess.run(["ifconfig"], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            ifconfig_output = ""
+    found: list[str] = []
+    for match in re.finditer(r"^\s+inet (\d+\.\d+\.\d+\.\d+)", ifconfig_output, re.MULTILINE):
+        ip = match.group(1)
+        if ip.startswith(("127.", "169.254.")) or ip in found:
+            continue
+        found.append(ip)
+    if primary and primary in found:
+        found.remove(primary)
+        found.insert(0, primary)
+    if not found and primary:
+        found = [primary]
+    return found
+
+
+def service_info(name: str, port: int, ips: Sequence[str], properties: Mapping[str, str]) -> ServiceInfo:
     hostname = socket.gethostname().split(".")[0]
     return ServiceInfo(
         SERVICE_TYPE,
         f"{name}.{SERVICE_TYPE}",
-        addresses=[socket.inet_aton(ip)],
+        addresses=[socket.inet_aton(ip) for ip in ips],
         port=port,
         properties={k: v for k, v in properties.items()},
         server=f"{hostname}.local.",
@@ -42,8 +69,8 @@ class BonjourAdvertiser:
         self._info: Optional[ServiceInfo] = None
 
     def start(self) -> "BonjourAdvertiser":
-        ip = self.ip or local_ip()
-        self._info = service_info(self.name, self.port, ip, self.properties)
+        ips = [self.ip] if self.ip else local_ipv4_addresses(primary=local_ip())
+        self._info = service_info(self.name, self.port, ips, self.properties)
         self._zc = Zeroconf()
         self._zc.register_service(self._info)
         return self

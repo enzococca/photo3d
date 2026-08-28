@@ -9,7 +9,7 @@ import uvicorn
 
 from . import VERSION
 from .api import create_app
-from .bonjour import BonjourAdvertiser, local_ip
+from .bonjour import BonjourAdvertiser, local_ip, local_ipv4_addresses
 from .config import DEFAULT_METASHAPE, DEFAULT_PORT, Settings, default_service_name, resolve_root
 from .queue import ProcessingQueue
 from .storage import SessionStorage
@@ -41,7 +41,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     print(f"photo3d-server {VERSION}", flush=True)
     print(f"  cartella:  {settings.root}", flush=True)
     print(f"  metashape: {settings.metashape_app} ({'ok' if settings.metashape_available else 'NON TROVATO'})", flush=True)
-    print(f"  indirizzo: http://{local_ip()}:{settings.port}  (Bonjour: {'off' if args.no_bonjour else settings.service_name})", flush=True)
+    addresses = local_ipv4_addresses(primary=local_ip())
+    print(f"  indirizzi: {', '.join(f'http://{ip}:{settings.port}' for ip in addresses)}", flush=True)
+    print(f"  bonjour:   {'off' if args.no_bonjour else settings.service_name}", flush=True)
     if not settings.metashape_available:
         print("  ATTENZIONE: Metashape non trovato, le sessioni finiranno in stato failed", file=sys.stderr, flush=True)
 
