@@ -29,6 +29,9 @@ targets:
       path: Photo3D/Info.plist
       properties:
         CFBundleDisplayName: Photo3D
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleLocalizations:
           - it
           - en
