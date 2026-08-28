@@ -27,6 +27,7 @@
 		90A7F63BF1B41E4DCD5968DF /* NewSessionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = D724D7F187E2A9829E316F91 /* NewSessionSheet.swift */; };
 		91D68F7ABDDDC255DB7BE73E /* GCPSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB33B08162CFF4859D19A9D4 /* GCPSheet.swift */; };
 		9CD4C417AB66DB3BD786E4CE /* ObjectPointPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A55605CF5C23895B6CFB053C /* ObjectPointPicker.swift */; };
+		9D0E51CDEF510DC5C08BFCD0 /* ZoomableTapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91BA4DBA888DE5C49816643F /* ZoomableTapView.swift */; };
 		9DD2FC6FDF99D6855AB9F588 /* SessionListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B22D4E70406233EDCF22866 /* SessionListView.swift */; };
 		A3AEC56F5824D33E2BA329E8 /* ServerDiscovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47D21696BBA33C5472B76CC /* ServerDiscovery.swift */; };
 		ADB8785FA792F8143B0ECE89 /* ThumbnailLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AA8A5228C9BF36EDDD07799 /* ThumbnailLoader.swift */; };
@@ -53,6 +54,7 @@
 		81D20CF2FA69FA755CA301B5 /* DestinationPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestinationPicker.swift; sourceTree = "<group>"; };
 		8AA8A5228C9BF36EDDD07799 /* ThumbnailLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailLoader.swift; sourceTree = "<group>"; };
 		8C1CE579BE68E7DA5C635D76 /* QRScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScannerView.swift; sourceTree = "<group>"; };
+		91BA4DBA888DE5C49816643F /* ZoomableTapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomableTapView.swift; sourceTree = "<group>"; };
 		97A7F5DC4D7F9854902C931C /* SessionDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionDetailView.swift; sourceTree = "<group>"; };
 		9B22D4E70406233EDCF22866 /* SessionListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionListView.swift; sourceTree = "<group>"; };
 		A33B239543074670D3E2FE86 /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
@@ -178,6 +180,7 @@
 				97A7F5DC4D7F9854902C931C /* SessionDetailView.swift */,
 				9B22D4E70406233EDCF22866 /* SessionListView.swift */,
 				8AA8A5228C9BF36EDDD07799 /* ThumbnailLoader.swift */,
+				91BA4DBA888DE5C49816643F /* ZoomableTapView.swift */,
 			);
 			path = Sessions;
 			sourceTree = "<group>";
@@ -285,6 +288,7 @@
 				101B143F5C2DAC29BC663610 /* SessionStore.swift in Sources */,
 				6C37371FE2AD8BB8F8EB051E /* SettingsView.swift in Sources */,
 				ADB8785FA792F8143B0ECE89 /* ThumbnailLoader.swift in Sources */,
+				9D0E51CDEF510DC5C08BFCD0 /* ZoomableTapView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

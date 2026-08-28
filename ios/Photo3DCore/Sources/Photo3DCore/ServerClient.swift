@@ -143,13 +143,15 @@ public struct ServerClient: Sendable {
         scaleBar: ScaleBar? = nil,
         targetDistanceMM: Double? = nil,
         autoRuler: Bool? = nil,
-        rulerLengthMM: Double? = nil
+        rulerLengthMM: Double? = nil,
+        engine: String? = nil
     ) throws -> URLRequest {
         var r = request("POST", "/api/sessions/\(sessionID.uuidString)/finish")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try CaptureSession.makeEncoder().encode(
             FinishBody(expectedPhotoCount: expectedPhotoCount, scaleBar: scaleBar,
-                       targetDistanceMM: targetDistanceMM, autoRuler: autoRuler, rulerLengthMM: rulerLengthMM))
+                       targetDistanceMM: targetDistanceMM, autoRuler: autoRuler,
+                       rulerLengthMM: rulerLengthMM, engine: engine))
         return r
     }
 
@@ -212,12 +214,12 @@ public struct ServerClient: Sendable {
         scaleBar: ScaleBar? = nil,
         targetDistanceMM: Double? = nil,
         autoRuler: Bool? = nil,
-        rulerLengthMM: Double? = nil
+        rulerLengthMM: Double? = nil, engine: String? = nil
     ) async throws -> ServerStatus {
         let (data, http) = try await transport.send(try finishRequest(
             sessionID: sessionID, expectedPhotoCount: expectedPhotoCount,
             scaleBar: scaleBar, targetDistanceMM: targetDistanceMM,
-            autoRuler: autoRuler, rulerLengthMM: rulerLengthMM))
+            autoRuler: autoRuler, rulerLengthMM: rulerLengthMM, engine: engine))
         if http.statusCode == 409, let envelope = try? JSONDecoder().decode(MismatchEnvelope.self, from: data) {
             throw ServerClientError.photoCountMismatch(expected: envelope.detail.expected, received: envelope.detail.received)
         }
@@ -266,6 +268,7 @@ struct FinishBody: Encodable {
     let targetDistanceMM: Double?
     let autoRuler: Bool?
     let rulerLengthMM: Double?
+    let engine: String?
 }
 
 struct MismatchEnvelope: Decodable {

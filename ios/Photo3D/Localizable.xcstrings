@@ -901,6 +901,16 @@
         }
       }
     },
+    "Motore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine"
+          }
+        }
+      }
+    },
     "Motore di elaborazione": {
       "localizations": {
         "en": {
@@ -1037,6 +1047,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Or a custom path"
+          }
+        }
+      }
+    },
+    "Per unire, invia prima le foto al Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To merge, send the photos to the Mac first."
           }
         }
       }

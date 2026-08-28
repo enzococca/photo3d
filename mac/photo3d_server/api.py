@@ -62,6 +62,7 @@ class FinishBody(BaseModel):
     targetDistanceMM: Optional[float] = None
     autoRuler: Optional[bool] = None
     rulerLengthMM: Optional[float] = None
+    engine: Optional[str] = None
 
 
 def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings) -> FastAPI:
@@ -246,6 +247,10 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             updates["targetDistanceMM"] = body.targetDistanceMM
         if body.autoRuler is not None:
             updates["autoRuler"] = body.autoRuler
+        if body.engine is not None:
+            if body.engine not in ENGINE_NAMES:
+                raise HTTPException(status_code=422, detail=f"Motore sconosciuto: {body.engine}")
+            updates["engine"] = body.engine
         if body.rulerLengthMM is not None:
             updates["rulerLengthMM"] = body.rulerLengthMM
         data = storage.update(session_id, **updates)

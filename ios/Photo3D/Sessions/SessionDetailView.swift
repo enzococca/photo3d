@@ -373,6 +373,13 @@ struct SessionDetailView: View {
 
     @ViewBuilder
     private func processingSection(_ session: CaptureSession) -> some View {
+        Picker("Motore", selection: Binding(
+            get: { store.session(id: sessionID)?.engine ?? "metashape" },
+            set: { v in mutate { $0.engine = v } })) {
+            Text(verbatim: "Metashape").tag("metashape")
+            Text("WebODM (gratuito)").tag("odm")
+        }
+        .disabled(serverStatus?.status == .processing || serverStatus?.status == .queued)
         if session.localStatus != .uploaded {
             Text("Invia prima le foto al Mac.").foregroundStyle(.secondary)
         } else if let status = serverStatus {
@@ -416,11 +423,15 @@ struct SessionDetailView: View {
         } else {
             ProgressView("Recupero stato…")
         }
-        if session.localStatus == .uploaded && client != nil {
+        if session.engine != "odm" {
             Button {
                 showMerge = true
             } label: {
                 Label("Unisci con un'altra sessione…", systemImage: "arrow.triangle.merge")
+            }
+            .disabled(session.localStatus != .uploaded || client == nil)
+            if session.localStatus != .uploaded {
+                Text("Per unire, invia prima le foto al Mac.").font(.footnote).foregroundStyle(.secondary)
             }
         }
     }
@@ -431,7 +442,8 @@ struct SessionDetailView: View {
             do {
                 _ = try await client.finish(sessionID: session.id, expectedPhotoCount: session.photoCount,
                                             scaleBar: session.scaleBar, targetDistanceMM: session.targetDistanceMM,
-                                            autoRuler: session.autoRuler, rulerLengthMM: session.rulerLengthMM)
+                                            autoRuler: session.autoRuler, rulerLengthMM: session.rulerLengthMM,
+                                            engine: session.engine)
                 pollGeneration += 1
             } catch {
                 statusError = error.localizedDescription

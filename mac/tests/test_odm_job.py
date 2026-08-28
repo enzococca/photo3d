@@ -161,3 +161,15 @@ def test_api_gcp_roundtrip(client):
     r = client.put(f"/api/sessions/{SID}/gcp", content="")
     assert r.json()["gcpLines"] == 0
     assert client.get(f"/api/sessions/{SID}/gcp").status_code == 404
+
+
+def test_finish_can_switch_engine(client):
+    _create(client, engine="metashape")
+    client.put(f"/api/sessions/{SID}/photos/IMG_0001.jpg", content=b"foto")
+    r = client.post(f"/api/sessions/{SID}/finish",
+                    json={"expectedPhotoCount": 1, "engine": "odm"})
+    assert r.status_code == 200
+    assert client.get(f"/api/sessions/{SID}").json()["engine"] == "odm"
+    bad = client.post(f"/api/sessions/{SID}/finish",
+                      json={"expectedPhotoCount": 1, "engine": "colmap"})
+    assert bad.status_code == 422
