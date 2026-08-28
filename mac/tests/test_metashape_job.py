@@ -1,0 +1,152 @@
+import io
+import json
+import os
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from photo3d_server import metashape_job as job
+
+METASHAPE_PY = Path("/Applications/MetashapePro.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3.9")
+
+
+class FakeChunk:
+    def __init__(self, log):
+        self.log = log
+        self.cameras = []
+        self.model = SimpleNamespace(faces=[0] * 123)
+
+    def _rec(self, name, kwargs):
+        self.log.append((name, kwargs))
+        cb = kwargs.get("progress")
+        if cb:
+            cb(0.0)
+            cb(50.0)
+            cb(100.0)
+
+    def addPhotos(self, filenames, **kw):
+        self.cameras = [SimpleNamespace(transform=object()) for _ in filenames]
+        self._rec("addPhotos", {"filenames": filenames, **kw})
+
+    def matchPhotos(self, **kw): self._rec("matchPhotos", kw)
+    def alignCameras(self, **kw): self._rec("alignCameras", kw)
+    def buildDepthMaps(self, **kw): self._rec("buildDepthMaps", kw)
+    def buildModel(self, **kw): self._rec("buildModel", kw)
+    def buildUV(self, **kw): self._rec("buildUV", kw)
+    def buildTexture(self, **kw): self._rec("buildTexture", kw)
+    def exportModel(self, **kw): self._rec("exportModel", kw)
+
+
+class FakeDocument:
+    def __init__(self, log):
+        self.log = log
+        self.path = None
+
+    def save(self, path=None, **kw):
+        self.path = path or self.path
+        self.log.append(("save", {"path": self.path}))
+
+    def addChunk(self):
+        return FakeChunk(self.log)
+
+
+def fake_metashape(log):
+    ms = SimpleNamespace()
+    ms.Document = lambda: FakeDocument(log)
+    ms.app = SimpleNamespace(enumGPUDevices=lambda: [1], gpu_mask=0, version="2.1.3")
+    for name in ["MildFiltering", "DepthMapsData", "Arbitrary", "LowFaceCount", "MediumFaceCount", "HighFaceCount",
+                 "GenericMapping", "MosaicBlending", "ModelFormatOBJ", "ImageFormatJPEG"]:
+        setattr(ms, name, name)
+    return ms
+
+
+@pytest.fixture
+def session_dir(tmp_path):
+    (tmp_path / "photos").mkdir()
+    for n in (2, 1, 3):
+        (tmp_path / "photos" / f"IMG_000{n}.jpg").write_bytes(b"x")
+    (tmp_path / "photos" / "note.txt").write_text("ignora")
+    return tmp_path
+
+
+def test_parse_args_prefers_env():
+    assert job.parse_args(["--session-dir", "/a", "--preset", "high"], {"PHOTO3D_SESSION_DIR": "/e", "PHOTO3D_PRESET": "preview"}) == ("/e", "preview")
+
+
+def test_parse_args_fallback_to_argv():
+    assert job.parse_args(["--session-dir", "/a", "--preset", "high"], {}) == ("/a", "high")
+
+
+def test_parse_args_missing_session_raises():
+    with pytest.raises(SystemExit):
+        job.parse_args([], {})
+
+
+def test_find_photos_sorted_only_jpeg(session_dir):
+    names = [os.path.basename(p) for p in job.find_photos(str(session_dir))]
+    assert names == ["IMG_0001.jpg", "IMG_0002.jpg", "IMG_0003.jpg"]
+
+
+def test_progress_prints_throttled():
+    out = io.StringIO()
+    p = job.Progress("matchPhotos", out=out, min_interval=0.0)
+    p(0.0); p(0.4); p(1.0); p(100.0)
+    assert out.getvalue().splitlines() == ["PROGRESS matchPhotos 0.0", "PROGRESS matchPhotos 1.0", "PROGRESS matchPhotos 100.0"]
+
+
+def test_run_pipeline_order_and_preset(session_dir):
+    log = []
+    out = io.StringIO()
+    result = job.run(str(session_dir), "preview", fake_metashape(log), out=out)
+    names = [n for n, _ in log if n != "save"]
+    assert names == ["addPhotos", "matchPhotos", "alignCameras", "buildDepthMaps", "buildModel", "buildUV", "buildTexture", "exportModel"]
+    kwargs = dict(log)
+    assert kwargs["matchPhotos"]["downscale"] == 4
+    assert kwargs["buildDepthMaps"]["downscale"] == 8
+    assert kwargs["buildModel"]["face_count"] == "LowFaceCount"
+    assert kwargs["buildModel"]["source_data"] == "DepthMapsData"
+    assert kwargs["buildTexture"]["texture_size"] == 2048
+    assert kwargs["exportModel"]["format"] == "ModelFormatOBJ"
+    assert kwargs["exportModel"]["path"].endswith("metashape/model.obj")
+    assert log[0] == ("save", {"path": str(session_dir / "metashape" / "project.psx")})
+    assert result["stats"] == {"camerasTotal": 3, "camerasAligned": 3, "faces": 123}
+    assert result["outputs"]["model"].endswith("model.obj")
+    saved = json.loads((session_dir / "metashape" / "result.json").read_text())
+    assert saved == result
+    assert "PROGRESS buildTexture 100.0" in out.getvalue()
+
+
+def test_run_fails_when_too_few_aligned(session_dir):
+    log = []
+    ms = fake_metashape(log)
+
+    class NoAlignChunk(FakeChunk):
+        def addPhotos(self, filenames, **kw):
+            self.cameras = [SimpleNamespace(transform=None) for _ in filenames]
+            self._rec("addPhotos", {"filenames": filenames, **kw})
+
+    class Doc(FakeDocument):
+        def addChunk(self):
+            return NoAlignChunk(self.log)
+
+    ms.Document = lambda: Doc(log)
+    with pytest.raises(RuntimeError, match="allineate"):
+        job.run(str(session_dir), "medium", ms, out=io.StringIO())
+
+
+def test_run_without_photos_raises(tmp_path):
+    (tmp_path / "photos").mkdir()
+    with pytest.raises(RuntimeError, match="Nessuna foto"):
+        job.run(str(tmp_path), "medium", fake_metashape([]), out=io.StringIO())
+
+
+def test_unknown_preset_raises(session_dir):
+    with pytest.raises(ValueError):
+        job.run(str(session_dir), "ultra", fake_metashape([]), out=io.StringIO())
+
+
+@pytest.mark.skipif(not METASHAPE_PY.exists(), reason="Python 3.9 di Metashape non presente")
+def test_script_compiles_with_metashape_python39():
+    subprocess.run([str(METASHAPE_PY), "-m", "py_compile", job.__file__], check=True)
