@@ -29,6 +29,40 @@ final class ServerController {
     func start(root: URL, port: Int, uv: URL? = nil) {
         guard !isRunning else { return }
         status = .starting
+        Task { await startChecked(root: root, port: port, uv: uv) }
+    }
+
+    /// macOS chiede il permesso per i volumi esterni: se non è concesso, qualunque lettura resta
+    /// appesa (e il server figlio si pianterebbe in silenzio). Meglio scoprirlo qui e dirlo chiaro.
+    private func startChecked(root: URL, port: Int, uv: URL?) async {
+        let path = root.path
+        let reachable = await withTaskGroup(of: Bool?.self) { group in
+            group.addTask {
+                let fm = FileManager()
+                try? fm.createDirectory(atPath: path, withIntermediateDirectories: true)
+                return (try? fm.contentsOfDirectory(atPath: path)) != nil
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(4))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard reachable == true else {
+            AppLog.write("accesso alla cartella \(path) non concesso o troppo lento")
+            status = .failed("""
+                Non riesco ad accedere a \(path).
+                Se macOS ha mostrato la richiesta di accesso al volume esterno, premi Consenti \
+                e riprova; oppure scegli un'altra cartella con «Cambia…».
+                """)
+            return
+        }
+        launch(root: root, port: port, uv: uv)
+    }
+
+    private func launch(root: URL, port: Int, uv: URL?) {
         addresses = []
         log.removeAll()
 

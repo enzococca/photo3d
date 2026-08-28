@@ -46,7 +46,8 @@ final class PythonEnvironment {
             state = .preparing("Copio il server…")
             try syncSourceFromBundle()
             state = .preparing("Installo le dipendenze di base…")
-            try await run(uv, ["sync", "--no-dev"], in: projectDirectory)
+            // --inexact: non rimuove quello che c'è già (senza, disinstallerebbe torch a ogni avvio)
+            try await run(uv, ["sync", "--no-dev", "--inexact"], in: projectDirectory)
             masksInstalled = FileManager.default.fileExists(atPath: sitePackagesTorch.path)
             state = .ready
             AppLog.write("prepare: pronto (maschere: \(masksInstalled))")
@@ -66,7 +67,7 @@ final class PythonEnvironment {
                 uvURL = uv
             }
             state = .preparing("Scarico torch e SAM2 (~1 GB)…")
-            try await run(uv, ["sync", "--extra", "masks", "--no-dev"], in: projectDirectory)
+            try await run(uv, ["sync", "--extra", "masks", "--no-dev", "--inexact"], in: projectDirectory)
             if !FileManager.default.fileExists(atPath: weightsURL.path) {
                 state = .preparing("Scarico i pesi SAM2 (88 MB)…")
                 try await downloadWeights()
