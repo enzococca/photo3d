@@ -1,6 +1,6 @@
 import ipaddress
 
-from photo3d_server.bonjour import local_ip, local_ipv4_addresses, service_info
+from photo3d_server.bonjour import local_ip, local_ipv4_addresses, service_hostname, service_info
 from photo3d_server.__main__ import build_parser
 
 
@@ -15,6 +15,12 @@ def test_service_info_shape():
     assert info.port == 8765
     assert info.parsed_addresses() == ["192.168.1.10"]
     assert info.properties[b"root"] == b"/Volumes/SSD/Photo3D"
+    assert info.server == "macbook-photo3d.local."
+
+
+def test_service_hostname_is_slugged():
+    assert service_hostname("MacBook-Pro di enzo") == "macbook-pro-di-enzo-photo3d.local."
+    assert service_hostname("***") == "mac-photo3d.local."
 
 
 def test_cli_defaults():

@@ -47,15 +47,20 @@ def local_ipv4_addresses(ifconfig_output: Optional[str] = None, primary: Optiona
     return found
 
 
+def service_hostname(name: str) -> str:
+    """Nome host mDNS dedicato al servizio: non collide con i record del Mac gestiti da mDNSResponder."""
+    slug = re.sub(r"[^A-Za-z0-9-]+", "-", name).strip("-").lower() or "mac"
+    return f"{slug}-photo3d.local."
+
+
 def service_info(name: str, port: int, ips: Sequence[str], properties: Mapping[str, str]) -> ServiceInfo:
-    hostname = socket.gethostname().split(".")[0]
     return ServiceInfo(
         SERVICE_TYPE,
         f"{name}.{SERVICE_TYPE}",
         addresses=[socket.inet_aton(ip) for ip in ips],
         port=port,
         properties={k: v for k, v in properties.items()},
-        server=f"{hostname}.local.",
+        server=service_hostname(name),
     )
 
 
