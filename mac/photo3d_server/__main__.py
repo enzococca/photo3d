@@ -38,12 +38,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     queue = ProcessingQueue(storage, settings)
     app = create_app(storage, queue, settings)
 
-    print(f"photo3d-server {VERSION}")
-    print(f"  cartella:  {settings.root}")
-    print(f"  metashape: {settings.metashape_app} ({'ok' if settings.metashape_available else 'NON TROVATO'})")
-    print(f"  indirizzo: http://{local_ip()}:{settings.port}  (Bonjour: {'off' if args.no_bonjour else settings.service_name})")
+    print(f"photo3d-server {VERSION}", flush=True)
+    print(f"  cartella:  {settings.root}", flush=True)
+    print(f"  metashape: {settings.metashape_app} ({'ok' if settings.metashape_available else 'NON TROVATO'})", flush=True)
+    print(f"  indirizzo: http://{local_ip()}:{settings.port}  (Bonjour: {'off' if args.no_bonjour else settings.service_name})", flush=True)
     if not settings.metashape_available:
-        print("  ATTENZIONE: Metashape non trovato, le sessioni finiranno in stato failed", file=sys.stderr)
+        print("  ATTENZIONE: Metashape non trovato, le sessioni finiranno in stato failed", file=sys.stderr, flush=True)
 
     queue.start()
     bonjour = None
