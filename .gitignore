@@ -1,0 +1,28 @@
+# AI tooling
+.claude/
+CLAUDE.md
+
+# macOS
+.DS_Store
+
+# Xcode / Swift
+ios/Photo3D.xcodeproj/
+ios/**/xcuserdata/
+ios/**/DerivedData/
+ios/**/.build/
+ios/**/*.xcuserstate
+*.swp
+
+# Python
+mac/.venv/
+mac/**/__pycache__/
+mac/**/*.pyc
+mac/.pytest_cache/
+mac/.ruff_cache/
+mac/build/
+mac/dist/
+
+# Secrets / local config
+.env
+.env.*
+*.secrets*
