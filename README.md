@@ -66,6 +66,26 @@ Uso:
 2. **Fine** → apri la sessione → **Invia al Mac** (riprende da dove era se si interrompe).
 3. Lo stato Metashape (coda, fase, percentuale, esito) compare nella stessa schermata; a fine lavoro trovi il percorso del modello.
 
+### Scala metrica
+
+Il modello esce in metri se dai al server una misura reale. Tre modi, nella schermata della sessione:
+
+- **Tocca due punti** su una foto (barra "Imposta la scala") e scrivi la distanza in mm — il modo piu' preciso, vince sugli altri.
+- **Stecca a scacchi**: attiva "Trova la stecca da solo" e indica la lunghezza della stecca (default 130 mm); il server la cerca nelle foto.
+- **Target codificati** Metashape (cerchi a 12 bit, stampali dal menu Tools di Metashape): indica la distanza tra due target.
+
+La scala si puo' aggiungere anche dopo l'elaborazione: "Applica la scala (rielabora)". L'esito (fattore applicato) compare nello stato della sessione.
+
+### Unire due sessioni
+
+Per un oggetto ripreso in due posizioni (in piedi + capovolto): elabora le due sessioni, poi
+**Unisci con un'altra sessione…** nella schermata di una delle due. Due metodi:
+
+- **maschere** (consigliato con le maschere attive): un unico chunk, l'aggancio ignora lo sfondo incoerente tra le posizioni;
+- **chunk allineati**: due chunk allineati e fusi da Metashape (alignChunks + mergeChunks).
+
+Nasce una sessione nuova con tutte le foto; le maschere delle sorgenti vengono riusate senza ricalcolarle.
+
 Le foto restano anche sull'iPhone (visibili in File › Photo3D) finché non usi **Elimina dal dispositivo**.
 
 Test del package: `cd ios/Photo3DCore && swift test`.
