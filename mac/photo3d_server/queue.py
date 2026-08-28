@@ -39,10 +39,17 @@ class SubprocessRunner:
 
 
 class ProcessingQueue:
-    def __init__(self, storage: SessionStorage, settings: Settings, runner: Optional[Runner] = None):
+    def __init__(
+        self,
+        storage: SessionStorage,
+        settings: Settings,
+        runner: Optional[Runner] = None,
+        mask_runner: Optional[Callable[[str, Optional[dict], Callable[[str], None]], dict]] = None,
+    ):
         self.storage = storage
         self.settings = settings
         self.runner: Runner = runner or SubprocessRunner().run
+        self.mask_runner = mask_runner
         self._queue: "queue_mod.Queue[Optional[str]]" = queue_mod.Queue()
         self._thread: Optional[threading.Thread] = None
         self.current: Optional[str] = None
@@ -101,6 +108,19 @@ class ProcessingQueue:
                     if m:
                         self.storage.update(session_id, stage=m.group(1), progress=float(m.group(2)))
 
+                st = self.storage.status(session_id)
+                if st.get("useMasks"):
+                    runner = self.mask_runner or self._default_mask_runner
+                    if self.mask_runner is None and not self.settings.masks_available:
+                        raise RuntimeError(
+                            "Maschere richieste ma SAM2/pesi non disponibili: installa l'extra 'masks' "
+                            "(uv sync --extra masks) o imposta PHOTO3D_SAM_WEIGHTS."
+                        )
+                    self.storage.update(session_id, stage="masks", progress=0.0)
+                    on_line("INFO passo maschere (SAM2)")
+                    mres = runner(st["directory"], st.get("objectPoint"), on_line)
+                    self.storage.update(session_id, masksCovered=(mres or {}).get("covered"))
+
                 code = self.runner(argv, env, on_line)
             if code == 0:
                 result = self._read_result(ms_dir)
@@ -124,6 +144,12 @@ class ProcessingQueue:
             self.storage.update(session_id, status="failed", error=f"{exc}", finishedAt=now_iso())
         finally:
             self.current = None
+
+    def _default_mask_runner(self, session_dir: str, object_point: Optional[dict], log: Callable[[str], None]) -> dict:
+        from . import masks
+
+        predict = masks.make_sam_predict(self.settings.sam_weights, log=log)
+        return masks.generate_masks(Path(session_dir), object_point, predict, log=log)
 
     @staticmethod
     def _read_result(ms_dir: Path) -> dict:

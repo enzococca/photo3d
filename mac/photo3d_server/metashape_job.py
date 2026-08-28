@@ -82,6 +82,9 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
     os.makedirs(ms_dir, exist_ok=True)
     project_path = os.path.join(ms_dir, "project.psx")
     model_path = os.path.join(ms_dir, "model.obj")
+    cloud_path = os.path.join(ms_dir, "pointcloud.ply")
+    masks_dir = os.path.join(session_dir, "masks")
+    has_masks = os.path.isdir(masks_dir) and any(f.lower().endswith(".png") for f in os.listdir(masks_dir))
 
     gpus = ms.app.enumGPUDevices()
     if gpus:
@@ -97,10 +100,20 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
     chunk.addPhotos(photos, progress=P("addPhotos"))
     doc.save()
 
+    if has_masks:
+        out.write("INFO applico maschere da %s\n" % masks_dir)
+        chunk.generateMasks(
+            path=os.path.join(masks_dir, "{filename}.png"),
+            masking_mode=ms.MaskingModeFile,
+            mask_operation=ms.MaskOperationReplacement,
+        )
+
     chunk.matchPhotos(
         downscale=cfg["match_downscale"],
         generic_preselection=True,
         reference_preselection=False,
+        filter_mask=has_masks,
+        mask_tiepoints=True,
         progress=P("matchPhotos"),
     )
     chunk.alignCameras(progress=P("alignCameras"))
@@ -120,6 +133,22 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
         progress=P("buildDepthMaps"),
     )
     doc.save()
+
+    chunk.buildPointCloud(
+        source_data=ms.DepthMapsData,
+        point_colors=True,
+        point_confidence=True,
+        progress=P("buildPointCloud"),
+    )
+    doc.save()
+    chunk.exportPointCloud(
+        path=cloud_path,
+        source_data=ms.PointCloudData,
+        format=ms.PointCloudFormatPLY,
+        save_point_color=True,
+        save_point_confidence=True,
+        progress=P("exportPointCloud"),
+    )
 
     chunk.buildModel(
         source_data=ms.DepthMapsData,
@@ -149,8 +178,13 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
 
     faces = len(chunk.model.faces) if getattr(chunk, "model", None) is not None else 0
     result = {
-        "outputs": {"project": project_path, "model": model_path, "directory": ms_dir},
-        "stats": {"camerasTotal": total, "camerasAligned": aligned, "faces": faces},
+        "outputs": {
+            "project": project_path,
+            "model": model_path,
+            "pointCloud": cloud_path,
+            "directory": ms_dir,
+        },
+        "stats": {"camerasTotal": total, "camerasAligned": aligned, "faces": faces, "masked": has_masks},
     }
     with open(os.path.join(ms_dir, "result.json"), "w") as fh:
         json.dump(result, fh, indent=2)

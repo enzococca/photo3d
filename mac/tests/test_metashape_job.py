@@ -37,6 +37,9 @@ class FakeChunk:
     def buildUV(self, **kw): self._rec("buildUV", kw)
     def buildTexture(self, **kw): self._rec("buildTexture", kw)
     def exportModel(self, **kw): self._rec("exportModel", kw)
+    def generateMasks(self, **kw): self._rec("generateMasks", kw)
+    def buildPointCloud(self, **kw): self._rec("buildPointCloud", kw)
+    def exportPointCloud(self, **kw): self._rec("exportPointCloud", kw)
 
 
 class FakeDocument:
@@ -57,7 +60,8 @@ def fake_metashape(log):
     ms.Document = lambda: FakeDocument(log)
     ms.app = SimpleNamespace(enumGPUDevices=lambda: [1], gpu_mask=0, version="2.1.3")
     for name in ["MildFiltering", "DepthMapsData", "Arbitrary", "LowFaceCount", "MediumFaceCount", "HighFaceCount",
-                 "GenericMapping", "MosaicBlending", "ModelFormatOBJ", "ImageFormatJPEG"]:
+                 "GenericMapping", "MosaicBlending", "ModelFormatOBJ", "ImageFormatJPEG",
+                 "MaskingModeFile", "MaskOperationReplacement", "PointCloudData", "PointCloudFormatPLY"]:
         setattr(ms, name, name)
     return ms
 
@@ -101,8 +105,12 @@ def test_run_pipeline_order_and_preset(session_dir):
     out = io.StringIO()
     result = job.run(str(session_dir), "preview", fake_metashape(log), out=out)
     names = [n for n, _ in log if n != "save"]
-    assert names == ["addPhotos", "matchPhotos", "alignCameras", "buildDepthMaps", "buildModel", "buildUV", "buildTexture", "exportModel"]
+    assert names == ["addPhotos", "matchPhotos", "alignCameras", "buildDepthMaps",
+                     "buildPointCloud", "exportPointCloud", "buildModel", "buildUV", "buildTexture", "exportModel"]
     kwargs = dict(log)
+    assert kwargs["buildPointCloud"]["point_confidence"] is True
+    assert kwargs["exportPointCloud"]["format"] == "PointCloudFormatPLY"
+    assert kwargs["matchPhotos"]["filter_mask"] is False  # nessuna cartella masks in questo test
     assert kwargs["matchPhotos"]["downscale"] == 4
     assert kwargs["buildDepthMaps"]["downscale"] == 8
     assert kwargs["buildModel"]["face_count"] == "LowFaceCount"
@@ -111,8 +119,9 @@ def test_run_pipeline_order_and_preset(session_dir):
     assert kwargs["exportModel"]["format"] == "ModelFormatOBJ"
     assert kwargs["exportModel"]["path"].endswith("metashape/model.obj")
     assert log[0] == ("save", {"path": str(session_dir / "metashape" / "project.psx")})
-    assert result["stats"] == {"camerasTotal": 3, "camerasAligned": 3, "faces": 123}
+    assert result["stats"] == {"camerasTotal": 3, "camerasAligned": 3, "faces": 123, "masked": False}
     assert result["outputs"]["model"].endswith("model.obj")
+    assert result["outputs"]["pointCloud"].endswith("pointcloud.ply")
     saved = json.loads((session_dir / "metashape" / "result.json").read_text())
     assert saved == result
     assert "PROGRESS buildTexture 100.0" in out.getvalue()
@@ -150,3 +159,13 @@ def test_unknown_preset_raises(session_dir):
 @pytest.mark.skipif(not METASHAPE_PY.exists(), reason="Python 3.9 di Metashape non presente")
 def test_script_compiles_with_metashape_python39():
     subprocess.run([str(METASHAPE_PY), "-m", "py_compile", job.__file__], check=True)
+
+
+def test_masks_applied_when_present(session_dir):
+    (session_dir / "masks").mkdir()
+    (session_dir / "masks" / "IMG_0001.png").write_bytes(b"\x89PNG")
+    log = []
+    job.run(str(session_dir), "medium", fake_metashape(log), out=io.StringIO())
+    names = [n for n, _ in log]
+    assert "generateMasks" in names
+    assert dict(log)["matchPhotos"]["filter_mask"] is True

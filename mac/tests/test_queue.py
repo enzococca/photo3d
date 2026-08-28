@@ -7,7 +7,7 @@ SID = "0F1B2C3D-0000-4000-8000-000000000001"
 
 
 def prepare(storage, status="queued"):
-    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high")
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=False)
     storage.save_photo(SID, "IMG_0001.jpg", [b"x"])
     storage.update(SID, status=status)
 
@@ -100,3 +100,44 @@ def test_enqueue_processes_in_background(storage, settings):
     q.enqueue(SID)
     q.stop()
     assert len(runner.calls) == 1
+
+
+def test_masks_step_runs_before_metashape(storage, settings):
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=True, object_point={"x": 0.5, "y": 0.5})
+    storage.save_photo(SID, "IMG_0001.jpg", [b"x"])
+    storage.update(SID, status="queued")
+    calls = []
+
+    def fake_masks(session_dir, object_point, log):
+        calls.append((session_dir, object_point))
+        log("PROGRESS masks 100")
+        return {"covered": 37.5}
+
+    runner = script_runner(["PROGRESS buildModel 100"])
+    q = ProcessingQueue(storage, settings, runner=runner, mask_runner=fake_masks)
+    q.process(SID)
+    st = storage.status(SID)
+    assert st["status"] == "done"
+    assert calls and calls[0][1] == {"x": 0.5, "y": 0.5}
+    assert st["masksCovered"] == 37.5
+
+
+def test_masks_required_but_unavailable_fails(storage, settings):
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=True)
+    storage.save_photo(SID, "IMG_0001.jpg", [b"x"])
+    storage.update(SID, status="queued")
+    settings.sam_weights = settings.root / "manca.pt"  # non disponibile
+    q = ProcessingQueue(storage, settings, runner=script_runner([]))
+    q.process(SID)
+    st = storage.status(SID)
+    assert st["status"] == "failed" and "SAM2" in st["error"]
+
+
+def test_masks_skipped_when_disabled(storage, settings):
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=False)
+    storage.save_photo(SID, "IMG_0001.jpg", [b"x"])
+    storage.update(SID, status="queued")
+    called = []
+    q = ProcessingQueue(storage, settings, runner=script_runner([]), mask_runner=lambda *a: called.append(1) or {})
+    q.process(SID)
+    assert called == [] and storage.status(SID)["status"] == "done"
