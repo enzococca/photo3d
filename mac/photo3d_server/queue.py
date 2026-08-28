@@ -1,0 +1,136 @@
+from __future__ import annotations
+
+import collections
+import json
+import os
+import queue as queue_mod
+import re
+import subprocess
+import threading
+from pathlib import Path
+from typing import Callable, Optional
+
+from .config import Settings
+from .storage import SessionStorage, now_iso
+
+PROGRESS_RE = re.compile(r"^PROGRESS\s+(\S+)\s+([0-9.]+)\s*$")
+JOB_SCRIPT = Path(__file__).with_name("metashape_job.py")
+LOG_TAIL_LINES = 15
+
+Runner = Callable[[list[str], dict[str, str], Callable[[str], None]], int]
+
+
+class SubprocessRunner:
+    """Lancia il comando e consegna stdout/stderr riga per riga a on_line."""
+
+    def run(self, argv: list[str], env: dict[str, str], on_line: Callable[[str], None]) -> int:
+        proc = subprocess.Popen(
+            argv,
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            bufsize=1,
+        )
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            on_line(line.rstrip("\n"))
+        return proc.wait()
+
+
+class ProcessingQueue:
+    def __init__(self, storage: SessionStorage, settings: Settings, runner: Optional[Runner] = None):
+        self.storage = storage
+        self.settings = settings
+        self.runner: Runner = runner or SubprocessRunner().run
+        self._queue: "queue_mod.Queue[Optional[str]]" = queue_mod.Queue()
+        self._thread: Optional[threading.Thread] = None
+        self.current: Optional[str] = None
+
+    # ---- ciclo di vita
+    def start(self) -> None:
+        for sid in self.storage.sessions_with_status("processing", "queued"):
+            self.storage.update(sid, status="queued", stage=None, progress=0.0)
+            self.enqueue(sid)
+        self._thread = threading.Thread(target=self._loop, name="photo3d-queue", daemon=True)
+        self._thread.start()
+
+    def stop(self) -> None:
+        if self._thread is None:
+            return
+        self._queue.put(None)
+        self._thread.join()
+        self._thread = None
+
+    def enqueue(self, session_id: str) -> None:
+        self._queue.put(session_id)
+
+    def _loop(self) -> None:
+        while True:
+            sid = self._queue.get()
+            if sid is None:
+                return
+            self.process(sid)
+
+    # ---- elaborazione
+    def build_command(self, session_id: str) -> tuple[list[str], dict[str, str]]:
+        st = self.storage.status(session_id)
+        argv = [str(self.settings.metashape_app), "-r", str(JOB_SCRIPT)]
+        env = dict(os.environ)
+        env["PHOTO3D_SESSION_DIR"] = st["directory"]
+        env["PHOTO3D_PRESET"] = st["preset"]
+        return argv, env
+
+    def process(self, session_id: str) -> None:
+        self.current = session_id
+        tail: collections.deque[str] = collections.deque(maxlen=LOG_TAIL_LINES)
+        try:
+            self.storage.update(
+                session_id, status="processing", progress=0.0, stage="start", error=None, startedAt=now_iso()
+            )
+            ms_dir = self.storage.metashape_dir(session_id)
+            log_path = ms_dir / "log.txt"
+            argv, env = self.build_command(session_id)
+            with open(log_path, "w") as log:
+
+                def on_line(line: str) -> None:
+                    log.write(line + "\n")
+                    log.flush()
+                    tail.append(line)
+                    m = PROGRESS_RE.match(line)
+                    if m:
+                        self.storage.update(session_id, stage=m.group(1), progress=float(m.group(2)))
+
+                code = self.runner(argv, env, on_line)
+            if code == 0:
+                result = self._read_result(ms_dir)
+                self.storage.update(
+                    session_id,
+                    status="done",
+                    progress=100.0,
+                    stage="done",
+                    outputs=result.get("outputs", {}),
+                    stats=result.get("stats", {}),
+                    finishedAt=now_iso(),
+                )
+            else:
+                self.storage.update(
+                    session_id,
+                    status="failed",
+                    error=f"Metashape exit code {code}\n" + "\n".join(tail),
+                    finishedAt=now_iso(),
+                )
+        except Exception as exc:  # noqa: BLE001 - la coda non deve morire
+            self.storage.update(session_id, status="failed", error=f"{exc}", finishedAt=now_iso())
+        finally:
+            self.current = None
+
+    @staticmethod
+    def _read_result(ms_dir: Path) -> dict:
+        path = ms_dir / "result.json"
+        if not path.is_file():
+            return {}
+        try:
+            return json.loads(path.read_text())
+        except ValueError:
+            return {}
