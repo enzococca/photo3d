@@ -124,6 +124,8 @@ final class CameraService: NSObject {
     }
 }
 
+extension CameraService: @unchecked Sendable {}
+
 extension CameraService: AVCapturePhotoCaptureDelegate {
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let data = error == nil ? photo.fileDataRepresentation() : nil

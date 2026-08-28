@@ -4,6 +4,7 @@ import SwiftUI
 struct SessionListView: View {
     @Environment(SessionStore.self) private var store
     @Environment(AppSettings.self) private var settings
+    @Environment(ServerDiscovery.self) private var discovery
     @State private var showNewSession = false
     @State private var showSettings = false
     @State private var capturing: CaptureSession?
@@ -11,6 +12,7 @@ struct SessionListView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section { ServerStatusBar() }
                 Section("Sessioni") {
                     if store.sessions.isEmpty {
                         ContentUnavailableView(
@@ -44,6 +46,7 @@ struct SessionListView: View {
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
         }
+        .task { discovery.start() }
     }
 }
 
@@ -67,5 +70,60 @@ struct SessionRow: View {
             .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+    }
+}
+
+struct ServerStatusBar: View {
+    @Environment(ServerDiscovery.self) private var discovery
+    @Environment(AppSettings.self) private var settings
+    @State private var health: ServerHealth?
+    @State private var unreachable = false
+
+    private var endpoint: ServerEndpoint? { settings.endpoint(discovered: discovery.servers) }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Circle().fill(color).frame(width: 10, height: 10)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+        .task(id: endpoint) { await poll() }
+    }
+
+    private var color: Color {
+        if health != nil { return .green }
+        return endpoint == nil ? .red : (unreachable ? .orange : .gray)
+    }
+
+    private var title: String {
+        if let health { return "Mac: \(health.name)" }
+        if let endpoint { return unreachable ? "Server non raggiungibile" : "Connessione a \(endpoint.displayName)…" }
+        return settings.serverMode == .manual ? "Indirizzo manuale non impostato" : "Nessun Mac trovato"
+    }
+
+    private var subtitle: String {
+        if let health {
+            return "Salva in \(health.root)" + (health.metashapeAvailable ? "" : " — Metashape non trovato!")
+        }
+        return "Avvia `uv run photo3d-server` sul Mac, stessa rete Wi‑Fi."
+    }
+
+    private func poll() async {
+        health = nil
+        unreachable = false
+        guard let endpoint else { return }
+        let client = ServerClient(endpoint: endpoint)
+        while !Task.isCancelled {
+            do {
+                health = try await client.health()
+                unreachable = false
+            } catch {
+                health = nil
+                unreachable = true
+            }
+            try? await Task.sleep(for: .seconds(5))
+        }
     }
 }

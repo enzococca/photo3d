@@ -3,6 +3,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(ServerDiscovery.self) private var discovery
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -20,6 +21,14 @@ struct SettingsView: View {
                             .keyboardType(.URL)
                         TextField("Porta", value: $settings.manualPort, format: .number)
                             .keyboardType(.numberPad)
+                    }
+                }
+                Section("Server trovati in rete") {
+                    if discovery.servers.isEmpty {
+                        Text(discovery.isBrowsing ? "Ricerca in corso…" : "Nessuno").foregroundStyle(.secondary)
+                    }
+                    ForEach(discovery.servers, id: \.self) { server in
+                        LabeledContent(server.displayName, value: "\(server.host):\(server.port)")
                     }
                 }
                 Section("Qualità predefinita") {
