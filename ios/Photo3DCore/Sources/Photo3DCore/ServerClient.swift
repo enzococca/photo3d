@@ -87,6 +87,29 @@ public struct ServerClient: Sendable {
         return r
     }
 
+    /// Per una URLSession in background: la richiesta non può avere `httpBody`,
+    /// il corpo (`finishBody`) va scritto su file e passato a `uploadTask(with:fromFile:)`.
+    public func finishRequestWithoutBody(sessionID: UUID) -> URLRequest {
+        var r = request("POST", "/api/sessions/\(sessionID.uuidString)/finish")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        return r
+    }
+
+    public static func finishBody(expectedPhotoCount: Int) throws -> Data {
+        try JSONEncoder().encode(["expectedPhotoCount": expectedPhotoCount])
+    }
+
+    /// Interpreta la risposta di /finish ricevuta da un task in background.
+    public static func finishOutcome(statusCode: Int, body: Data) -> Result<Void, ServerClientError> {
+        if statusCode == 409, let envelope = try? JSONDecoder().decode(MismatchEnvelope.self, from: body) {
+            return .failure(.photoCountMismatch(expected: envelope.detail.expected, received: envelope.detail.received))
+        }
+        guard (200..<300).contains(statusCode) else {
+            return .failure(.httpStatus(statusCode, detail(from: body)))
+        }
+        return .success(())
+    }
+
     private func request(_ method: String, _ path: String) -> URLRequest {
         var r = URLRequest(url: endpoint.baseURL.appending(path: path))
         r.httpMethod = method

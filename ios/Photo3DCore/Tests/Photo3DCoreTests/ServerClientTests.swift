@@ -70,6 +70,25 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
         ])
     }
 
+    @Test func backgroundFinishBuildersHaveNoBody() throws {
+        let (client, _) = makeClient()
+        let request = client.finishRequestWithoutBody(sessionID: sessionID)
+        #expect(request.httpMethod == "POST")
+        #expect(request.httpBody == nil)
+        #expect(request.url?.path.hasSuffix("/finish") == true)
+        #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        let body = try JSONSerialization.jsonObject(with: try ServerClient.finishBody(expectedPhotoCount: 7)) as? [String: Int]
+        #expect(body == ["expectedPhotoCount": 7])
+    }
+
+    @Test func finishOutcomeInterpretsStatusCodes() {
+        #expect((try? ServerClient.finishOutcome(statusCode: 200, body: Data("{}".utf8)).get()) != nil)
+        let mismatch = ServerClient.finishOutcome(statusCode: 409, body: Data(#"{"detail":{"expected":3,"received":2}}"#.utf8))
+        if case .failure(let error) = mismatch { #expect(error == .photoCountMismatch(expected: 3, received: 2)) } else { Issue.record("atteso errore") }
+        let other = ServerClient.finishOutcome(statusCode: 404, body: Data(#"{"detail":"Sessione sconosciuta"}"#.utf8))
+        if case .failure(let error) = other { #expect(error == .httpStatus(404, "Sessione sconosciuta")) } else { Issue.record("atteso errore") }
+    }
+
     @Test func healthDecodes() async throws {
         let (client, transport) = makeClient()
         transport.responses = [(200, #"{"name":"MacBook","version":"0.1.0","root":"/Volumes/SSD/Photo3D","metashapeAvailable":true,"freeBytes":123}"#)]
