@@ -39,3 +39,23 @@ def test_fallback_root_when_no_volumes(tmp_path):
 def test_metashape_available_false_for_missing_path(tmp_path):
     s = Settings(root=tmp_path, metashape_app=tmp_path / "manca")
     assert s.metashape_available is False
+
+
+def test_masks_available_false_without_weights(tmp_path):
+    from photo3d_server.config import Settings
+    s = Settings(root=tmp_path, sam_weights=tmp_path / "manca.pt")
+    assert s.masks_available is False
+
+
+def test_destinations_lists_current_volumes_home(tmp_path):
+    from photo3d_server.config import FALLBACK_ROOT, destinations
+    vol = tmp_path / "Volumes"
+    (vol / "SSD").mkdir(parents=True)
+    root = tmp_path / "root"
+    root.mkdir()
+    dests = destinations(root, volumes_dir=vol, system_dev=-1)
+    paths = [d["path"] for d in dests]
+    assert str(root) == paths[0]
+    assert str(vol / "SSD" / "Photo3D") in paths
+    assert str(FALLBACK_ROOT) in paths
+    assert all("freeBytes" in d and "writable" in d for d in dests)

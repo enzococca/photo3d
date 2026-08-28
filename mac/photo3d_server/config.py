@@ -9,6 +9,7 @@ from typing import Mapping, Optional
 PRESET_NAMES = ("preview", "medium", "high")
 DEFAULT_PORT = 8765
 DEFAULT_METASHAPE = Path("/Applications/MetashapePro.app/Contents/MacOS/MetashapePro")
+DEFAULT_SAM_WEIGHTS = Path("/Volumes/extesione4T/lagoi/Lagoi2026/scripts/maschere/sam2.1_s.pt")
 FALLBACK_ROOT = Path.home() / "Pictures" / "Photo3D"
 MIN_FREE_BYTES = 2 * 1024**3
 SERVICE_TYPE = "_photo3d._tcp.local."
@@ -59,6 +60,41 @@ def resolve_root(
     return FALLBACK_ROOT
 
 
+def destinations(current_root: Path, volumes_dir: Path = Path("/Volumes"), system_dev: Optional[int] = None) -> list[dict]:
+    """Cartelle candidate per salvare: root corrente, volumi esterni, ~/Pictures/Photo3D."""
+    import shutil
+
+    seen: set[str] = set()
+    out: list[dict] = []
+
+    def add(path: Path, label: str, kind: str) -> None:
+        rp = str(path)
+        if rp in seen:
+            return
+        seen.add(rp)
+        writable = _is_writable(path)
+        free = shutil.disk_usage(_existing_ancestor(path)).free if writable else 0
+        out.append({"path": rp, "label": label, "kind": kind, "freeBytes": free, "writable": writable})
+
+    add(current_root, "Cartella attuale", "current")
+    for vol in external_volumes(volumes_dir, system_dev):
+        add(vol / "Photo3D", vol.name, "volume")
+    add(FALLBACK_ROOT, "Foto del Mac", "home")
+    return out
+
+
+def _existing_ancestor(path: Path) -> Path:
+    p = path
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    return p
+
+
+def _is_writable(path: Path) -> bool:
+    anc = _existing_ancestor(path)
+    return anc.is_dir() and os.access(anc, os.W_OK)
+
+
 def default_service_name() -> str:
     return socket.gethostname().split(".")[0] or "Mac"
 
@@ -70,7 +106,16 @@ class Settings:
     metashape_app: Path = DEFAULT_METASHAPE
     service_name: str = field(default_factory=default_service_name)
     min_free_bytes: int = MIN_FREE_BYTES
+    sam_weights: Path = DEFAULT_SAM_WEIGHTS
 
     @property
     def metashape_available(self) -> bool:
         return self.metashape_app.is_file() and os.access(self.metashape_app, os.X_OK)
+
+    @property
+    def masks_available(self) -> bool:
+        if not self.sam_weights.is_file():
+            return False
+        import importlib.util
+
+        return all(importlib.util.find_spec(m) is not None for m in ("torch", "ultralytics"))
