@@ -26,3 +26,5 @@ mac/dist/
 .env.*
 *.secrets*
 ios/build/
+mac-app/build/
+mac-app/Photo3DServer.xcodeproj/

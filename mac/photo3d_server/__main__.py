@@ -50,9 +50,12 @@ def main(argv: Optional[list[str]] = None) -> int:
     queue.start()
     bonjour = None
     if not args.no_bonjour:
-        bonjour = BonjourAdvertiser(
-            settings.service_name, settings.port, {"root": str(settings.root), "version": VERSION}
-        ).start()
+        try:
+            bonjour = BonjourAdvertiser(
+                settings.service_name, settings.port, {"root": str(settings.root), "version": VERSION}
+            ).start()
+        except Exception as exc:  # noqa: BLE001 - il server deve restare utilizzabile via IP
+            print(f"  ATTENZIONE: bonjour non attivo ({exc}); usa l'indirizzo IP nell'app", flush=True)
     try:
         uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     finally:

@@ -79,7 +79,8 @@ class BonjourAdvertiser:
         properties = {**self.properties, "addrs": ",".join(ips), "port": str(self.port)}
         self._info = service_info(self.name, self.port, ips, properties)
         self._zc = Zeroconf()
-        self._zc.register_service(self._info)
+        # allow_name_change: se un altro server usa già lo stesso nome, zeroconf ne sceglie uno libero
+        self._zc.register_service(self._info, allow_name_change=True)
         return self
 
     def stop(self) -> None:

@@ -1,0 +1,181 @@
+from __future__ import annotations
+
+import io
+import zipfile
+from pathlib import Path
+from typing import Optional, Protocol
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from pydantic import BaseModel
+
+from . import VERSION
+from . import config as config_mod
+from .config import PRESET_NAMES, Settings, destinations
+from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
+
+
+class QueueProtocol(Protocol):
+    def enqueue(self, session_id: str) -> None: ...
+
+
+class NormalizedPointBody(BaseModel):
+    x: float
+    y: float
+
+
+class CreateSessionBody(BaseModel):
+    id: str
+    name: str
+    createdAt: str
+    preset: str = "medium"
+    device: str = ""
+    useMasks: bool = True
+    objectPoint: Optional[NormalizedPointBody] = None
+    objectPhoto: Optional[str] = None
+    destination: Optional[str] = None
+    subfolder: str = ""
+
+
+class FinishBody(BaseModel):
+    expectedPhotoCount: int
+
+
+def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings) -> FastAPI:
+    app = FastAPI(title="photo3d-server", version=VERSION)
+
+    def _status_or_404(session_id: str) -> dict:
+        try:
+            return storage.status(session_id)
+        except SessionNotFound:
+            raise HTTPException(status_code=404, detail="Sessione sconosciuta")
+
+    @app.get("/api/health")
+    def health() -> dict:
+        return {
+            "name": settings.service_name,
+            "version": VERSION,
+            "root": str(storage.root),
+            "metashapeAvailable": settings.metashape_available,
+            "masksAvailable": settings.masks_available,
+            "freeBytes": storage.free_bytes(),
+        }
+
+    @app.get("/api/destinations")
+    def list_destinations() -> list:
+        return destinations(storage.root)
+
+    @app.get("/api/sessions")
+    def list_sessions() -> list:
+        return storage.list()
+
+    @app.post("/api/sessions", status_code=201)
+    def create_session(body: CreateSessionBody, response: Response) -> dict:
+        if body.preset not in PRESET_NAMES:
+            raise HTTPException(status_code=422, detail=f"Preset sconosciuto: {body.preset}")
+        if body.destination is not None:
+            target = Path(body.destination).expanduser()
+            if not config_mod._is_writable(target):
+                raise HTTPException(status_code=400, detail=f"Cartella non scrivibile: {body.destination}")
+            free = __import__("shutil").disk_usage(config_mod._existing_ancestor(target)).free
+        else:
+            free = storage.free_bytes()
+        if free < settings.min_free_bytes:
+            raise HTTPException(status_code=507, detail="Spazio su disco insufficiente")
+        data, created = storage.create(
+            body.id, body.name, body.createdAt, body.preset, body.device,
+            use_masks=body.useMasks,
+            object_point=(body.objectPoint.model_dump() if body.objectPoint else None),
+            object_photo=body.objectPhoto,
+            destination=body.destination,
+            subfolder=body.subfolder,
+        )
+        if not created:
+            response.status_code = 200
+        return data
+
+    @app.get("/api/sessions/{session_id}")
+    def get_session(session_id: str) -> dict:
+        return _status_or_404(session_id)
+
+    @app.put("/api/sessions/{session_id}/photos/{filename}")
+    async def upload_photo(session_id: str, filename: str, request: Request) -> dict:
+        if not PHOTO_NAME_RE.match(filename):
+            raise HTTPException(status_code=400, detail="Nome file non valido (atteso .jpg)")
+        _status_or_404(session_id)
+        body = await request.body()
+        try:
+            size = storage.save_photo(session_id, filename, [body])
+        except InvalidPhotoName:
+            raise HTTPException(status_code=400, detail="Nome file non valido")
+        return {"filename": filename, "byteCount": size}
+
+    @app.get("/api/sessions/{session_id}/masks/{filename}")
+    def mask_preview(session_id: str, filename: str) -> Response:
+        """Anteprima della maschera (ridotta): l'app la sovrappone alla foto per far vedere cosa tiene."""
+        if not MASK_NAME_RE.match(filename):
+            raise HTTPException(status_code=400, detail="Nome file non valido")
+        _status_or_404(session_id)
+        path = storage.masks_dir(session_id) / filename
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Maschera non disponibile")
+        from PIL import Image
+
+        img = Image.open(path)
+        img.thumbnail((512, 512), Image.NEAREST)
+        buffer = io.BytesIO()
+        img.save(buffer, "PNG", optimize=True)
+        return Response(content=buffer.getvalue(), media_type="image/png",
+                        headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/sessions/{session_id}/model/{filename}")
+    def model_file(session_id: str, filename: str) -> Response:
+        """I tre file del modello, singolarmente: l'app li scarica e li apre nel visore 3D."""
+        types = {"model.obj": "text/plain", "model.mtl": "text/plain", "model.jpg": "image/jpeg"}
+        if filename not in types:
+            raise HTTPException(status_code=400, detail="File non consentito")
+        _status_or_404(session_id)
+        path = storage.metashape_dir(session_id) / filename
+        if not path.is_file():
+            raise HTTPException(status_code=404, detail="Modello non ancora disponibile")
+        return Response(content=path.read_bytes(), media_type=types[filename])
+
+    @app.get("/api/sessions/{session_id}/export.zip")
+    def export_model(session_id: str) -> Response:
+        _status_or_404(session_id)
+        ms_dir = storage.metashape_dir(session_id)
+        wanted = ["model.obj", "model.mtl", "model.jpg"]
+        present = [(name, ms_dir / name) for name in wanted if (ms_dir / name).is_file()]
+        if not present:
+            raise HTTPException(status_code=404, detail="Modello non ancora disponibile")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            for name, path in present:
+                zf.write(path, name)
+        return Response(
+            content=buffer.getvalue(),
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{session_id}.zip"'},
+        )
+
+    @app.post("/api/sessions/{session_id}/finish")
+    def finish(session_id: str, body: FinishBody) -> dict:
+        st = _status_or_404(session_id)
+        if st["status"] == "processing":
+            raise HTTPException(status_code=409, detail="Sessione già in elaborazione")
+        if st["photoCount"] == 0 or st["photoCount"] != body.expectedPhotoCount:
+            raise HTTPException(
+                status_code=409,
+                detail={"expected": body.expectedPhotoCount, "received": st["photoCount"]},
+            )
+        data = storage.update(
+            session_id,
+            status="queued",
+            expectedPhotoCount=body.expectedPhotoCount,
+            error=None,
+            progress=0.0,
+            stage=None,
+        )
+        queue.enqueue(session_id)
+        return data
+
+    return app

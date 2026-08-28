@@ -1,0 +1,117 @@
+import Foundation
+import Observation
+
+/// Avvia e ferma `photo3d-server` (il bottone dell'app) e tiene lo stato leggibile a colpo d'occhio.
+@MainActor @Observable
+final class ServerController {
+    enum Status: Equatable {
+        case stopped
+        case starting
+        case running
+        case failed(String)
+    }
+
+    private(set) var status: Status = .stopped
+    private(set) var addresses: [String] = []
+    private(set) var rootPath: String = ""
+    private(set) var metashapeOK = false
+    private(set) var log: [String] = []
+
+    var isRunning: Bool { status == .running || status == .starting }
+
+    private var process: Process?
+    private let environment: PythonEnvironment
+
+    init(environment: PythonEnvironment) {
+        self.environment = environment
+    }
+
+    func start(root: URL, port: Int, uv: URL? = nil) {
+        guard !isRunning else { return }
+        status = .starting
+        addresses = []
+        log.removeAll()
+
+        let tool = uv ?? environment.supportDirectory.appending(path: "uv")
+        let uvPath = FileManager.default.isExecutableFile(atPath: tool.path)
+            ? tool.path : "/opt/homebrew/bin/uv"
+
+        var arguments = ["run", "photo3d-server", "--root", root.path, "--port", String(port)]
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = (env["PATH"] ?? "") + ":/opt/homebrew/bin:/usr/local/bin"
+        if let weights = environment.resolvedWeightsPath() {
+            env["PHOTO3D_SAM_WEIGHTS"] = weights.path
+        }
+
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: uvPath)
+        process.arguments = arguments
+        process.currentDirectoryURL = environment.projectDirectory
+        process.environment = env
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = pipe
+        process.standardInput = FileHandle.nullDevice
+        pipe.fileHandleForReading.readabilityHandler = { handle in
+            let data = handle.availableData
+            guard !data.isEmpty else { return }
+            let text = String(decoding: data, as: UTF8.self)
+            Task { @MainActor in
+                for line in text.split(separator: "\n", omittingEmptySubsequences: false) where !line.isEmpty {
+                    self.append(String(line))
+                }
+            }
+        }
+        process.terminationHandler = { [weak self] proc in
+            Task { @MainActor in
+                guard let self else { return }
+                self.process = nil
+                AppLog.write("server terminato: codice \(proc.terminationStatus)")
+                if case .failed = self.status { return }
+                self.status = proc.terminationStatus == 0 || proc.terminationReason == .uncaughtSignal
+                    ? .stopped
+                    : .failed("Il server è uscito con codice \(proc.terminationStatus)")
+            }
+        }
+        AppLog.write("server start: \(uvPath) \(arguments.joined(separator: " "))")
+        do {
+            try process.run()
+            self.process = process
+        } catch {
+            AppLog.write("server start ERRORE: \(error.localizedDescription)")
+            status = .failed(error.localizedDescription)
+        }
+    }
+
+    func stop() {
+        process?.terminate()
+        process = nil
+        status = .stopped
+        addresses = []
+    }
+
+    private func append(_ line: String) {
+        log.append(line)
+        if log.count > 400 { log.removeFirst(log.count - 400) }
+        parse(line)
+    }
+
+    /// Legge il banner del server: cartella, indirizzi, stato di Metashape.
+    private func parse(_ line: String) {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("cartella:") {
+            rootPath = String(trimmed.dropFirst("cartella:".count)).trimmingCharacters(in: .whitespaces)
+        } else if trimmed.hasPrefix("metashape:") {
+            metashapeOK = trimmed.contains("(ok)")
+        } else if trimmed.hasPrefix("indirizzi:") {
+            addresses = String(trimmed.dropFirst("indirizzi:".count))
+                .split(separator: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+        } else if trimmed.contains("Uvicorn running") {
+            status = .running
+        } else if trimmed.contains("Address already in use") {
+            status = .failed("La porta è già occupata: cambiala o chiudi l'altro server.")
+        }
+    }
+}

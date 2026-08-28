@@ -69,7 +69,7 @@ def test_advertiser_puts_addresses_in_txt(monkeypatch):
         def __init__(self):
             self.registered = None
 
-        def register_service(self, info):
+        def register_service(self, info, **kwargs):
             self.registered = info
 
         def unregister_service(self, info):
@@ -85,3 +85,45 @@ def test_advertiser_puts_addresses_in_txt(monkeypatch):
     assert info.properties[b"root"] == b"/x"
     assert info.properties[b"port"] == b"8765"
     adv.stop()
+
+
+def test_register_allows_name_change(monkeypatch):
+    """Se il nome è già preso (due server accesi) zeroconf deve rinominare, non far cadere tutto."""
+    monkeypatch.setattr("photo3d_server.bonjour.local_ipv4_addresses", lambda primary=None: ["10.0.0.1"])
+    monkeypatch.setattr("photo3d_server.bonjour.local_ip", lambda: "10.0.0.1")
+    seen = {}
+
+    class FakeZeroconf:
+        def register_service(self, info, **kwargs):
+            seen.update(kwargs)
+            seen["info"] = info
+
+        def unregister_service(self, info):
+            pass
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr("photo3d_server.bonjour.Zeroconf", FakeZeroconf)
+    BonjourAdvertiser("Mac", 8765, {"root": "/x"}).start()
+    assert seen.get("allow_name_change") is True
+
+
+def test_server_survives_bonjour_failure(monkeypatch, tmp_path, capsys):
+    """Bonjour che non parte non deve impedire l'uso del server via indirizzo IP."""
+    from photo3d_server import __main__ as main_mod
+
+    class Boom:
+        def __init__(self, *a, **k):
+            pass
+
+        def start(self):
+            raise RuntimeError("nome già in uso")
+
+    monkeypatch.setattr(main_mod, "BonjourAdvertiser", Boom)
+    started = {}
+    monkeypatch.setattr(main_mod.uvicorn, "run", lambda app, **kw: started.update(kw))
+    monkeypatch.setattr(main_mod, "ProcessingQueue", lambda *a, **k: type("Q", (), {"start": lambda s: None, "stop": lambda s: None})())
+    assert main_mod.main(["--root", str(tmp_path), "--port", "8799"]) == 0
+    assert started.get("port") == 8799
+    assert "bonjour" in capsys.readouterr().out.lower()

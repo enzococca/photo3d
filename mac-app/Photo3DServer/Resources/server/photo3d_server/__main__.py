@@ -1,0 +1,66 @@
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Optional
+
+import uvicorn
+
+from . import VERSION
+from .api import create_app
+from .bonjour import BonjourAdvertiser, local_ip, local_ipv4_addresses
+from .config import DEFAULT_METASHAPE, DEFAULT_PORT, Settings, default_service_name, resolve_root
+from .queue import ProcessingQueue
+from .storage import SessionStorage
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="photo3d-server", description="Riceve foto da Photo3D e le elabora in Metashape")
+    p.add_argument("--root", help="cartella radice (default: SSD esterno o ~/Pictures/Photo3D; env PHOTO3D_ROOT)")
+    p.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p.add_argument("--host", default="0.0.0.0")
+    p.add_argument("--metashape", default=str(DEFAULT_METASHAPE), help="eseguibile MetashapePro")
+    p.add_argument("--name", default=None, help="nome mostrato nell'app (default: nome del Mac)")
+    p.add_argument("--no-bonjour", action="store_true", help="non annunciare il servizio in rete")
+    return p
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    args = build_parser().parse_args(argv)
+    settings = Settings(
+        root=resolve_root(args.root),
+        port=args.port,
+        metashape_app=Path(args.metashape),
+        service_name=args.name or default_service_name(),
+    )
+    storage = SessionStorage(settings.root)
+    queue = ProcessingQueue(storage, settings)
+    app = create_app(storage, queue, settings)
+
+    print(f"photo3d-server {VERSION}", flush=True)
+    print(f"  cartella:  {settings.root}", flush=True)
+    print(f"  metashape: {settings.metashape_app} ({'ok' if settings.metashape_available else 'NON TROVATO'})", flush=True)
+    addresses = local_ipv4_addresses(primary=local_ip())
+    print(f"  indirizzi: {', '.join(f'http://{ip}:{settings.port}' for ip in addresses)}", flush=True)
+    print(f"  bonjour:   {'off' if args.no_bonjour else settings.service_name}", flush=True)
+    if not settings.metashape_available:
+        print("  ATTENZIONE: Metashape non trovato, le sessioni finiranno in stato failed", file=sys.stderr, flush=True)
+
+    queue.start()
+    bonjour = None
+    if not args.no_bonjour:
+        bonjour = BonjourAdvertiser(
+            settings.service_name, settings.port, {"root": str(settings.root), "version": VERSION}
+        ).start()
+    try:
+        uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    finally:
+        if bonjour:
+            bonjour.stop()
+        queue.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

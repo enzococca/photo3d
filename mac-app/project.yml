@@ -1,0 +1,53 @@
+name: Photo3DServer
+options:
+  bundleIdPrefix: com.enzo
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: 668967U5LQ
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Photo3DServer:
+    type: application
+    platform: macOS
+    sources:
+      - path: Photo3DServer
+    info:
+      path: Photo3DServer/Info.plist
+      properties:
+        CFBundleDisplayName: Photo3D Server
+        LSMinimumSystemVersion: "14.0"
+        NSHumanReadableCopyright: ""
+        LSApplicationCategoryType: public.app-category.photography
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.enzo.photo3dserver
+        GENERATE_INFOPLIST_FILE: false
+        ENABLE_HARDENED_RUNTIME: NO
+        ENABLE_APP_SANDBOX: NO
+        COMBINE_HIDPI_IMAGES: YES
+    postBuildScripts:
+      - name: Copia il server Python nel pacchetto
+        script: |
+          set -e
+          SRC="$SRCROOT/../mac"
+          DST="$BUILT_PRODUCTS_DIR/$CONTENTS_FOLDER_PATH/Resources/server"
+          rm -rf "$DST"
+          mkdir -p "$DST"
+          rsync -a --exclude '__pycache__' --exclude '*.pyc' \
+            "$SRC/photo3d_server" "$DST/"
+          cp "$SRC/pyproject.toml" "$SRC/uv.lock" "$DST/"
+        basedOnDependencyAnalysis: false
+schemes:
+  Photo3DServer:
+    build:
+      targets:
+        Photo3DServer: all
+    run:
+      config: Debug
