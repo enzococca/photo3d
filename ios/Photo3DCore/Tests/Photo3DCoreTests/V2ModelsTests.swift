@@ -76,6 +76,21 @@ import Testing
         #expect(st.maskCoverage?["IMG_0001"] == 12.5 && st.maskFailed == ["IMG_0002"])
     }
 
+    @Test func statsWithBooleanEntriesDecodeWithoutFailing() throws {
+        // Il server scrive stats con "masked": false (bool): la decodifica non deve esplodere
+        // e i valori numerici devono sopravvivere. (Bug reale: "data couldn't be read".)
+        let json = """
+        {"id":"X","name":"V","status":"done","progress":100,"photoCount":96,"photos":{},
+         "stats":{"camerasTotal":96,"camerasAligned":96,"faces":18150,"masked":false},
+         "outputs":{"model":"/x/model.obj"}}
+        """
+        let st = try CaptureSession.makeDecoder().decode(ServerStatus.self, from: Data(json.utf8))
+        #expect(st.stats?["faces"] == 18150)
+        #expect(st.stats?["camerasAligned"] == 96)
+        #expect(st.stats?["masked"] == nil)      // il bool viene ignorato, non fa fallire tutto
+        #expect(st.outputs?["model"] == "/x/model.obj")
+    }
+
     @Test func destinationsAndExportRequests() {
         let client = ServerClient(endpoint: endpoint)
         #expect(client.destinationsRequest().url?.path == "/api/destinations")

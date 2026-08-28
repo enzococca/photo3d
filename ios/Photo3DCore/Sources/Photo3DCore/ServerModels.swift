@@ -35,6 +35,43 @@ public struct ServerStatus: Codable, Sendable, Equatable {
     public var maskCoverage: [String: Double]?
     public var maskFailed: [String]?
 
+    enum CodingKeys: String, CodingKey {
+        case id, name, status, stage, progress, photoCount, photos, error, outputs, stats,
+             directory, pointCloud, masksCovered, maskCoverage, maskFailed
+    }
+
+    /// Un numero che accetta anche ciò che numero non è (bool, testo) senza far fallire il resto:
+    /// il server può aggiungere campi di altro tipo alle statistiche.
+    struct LenientInt: Decodable {
+        let value: Int?
+        init(from decoder: Decoder) throws {
+            let c = try decoder.singleValueContainer()
+            if let i = try? c.decode(Int.self) { value = i }
+            else if let d = try? c.decode(Double.self) { value = Int(d) }
+            else { value = nil }
+        }
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        status = try c.decode(ServerSessionStatus.self, forKey: .status)
+        stage = try c.decodeIfPresent(String.self, forKey: .stage)
+        progress = try c.decodeIfPresent(Double.self, forKey: .progress) ?? 0
+        photoCount = try c.decodeIfPresent(Int.self, forKey: .photoCount) ?? 0
+        photos = try c.decodeIfPresent([String: Int].self, forKey: .photos) ?? [:]
+        error = try c.decodeIfPresent(String.self, forKey: .error)
+        outputs = try c.decodeIfPresent([String: String].self, forKey: .outputs)
+        let lenient = try c.decodeIfPresent([String: LenientInt].self, forKey: .stats)
+        stats = lenient.map { dict in dict.compactMapValues(\.value) }
+        directory = try c.decodeIfPresent(String.self, forKey: .directory)
+        pointCloud = try c.decodeIfPresent(String.self, forKey: .pointCloud)
+        masksCovered = try c.decodeIfPresent(Double.self, forKey: .masksCovered)
+        maskCoverage = try c.decodeIfPresent([String: Double].self, forKey: .maskCoverage)
+        maskFailed = try c.decodeIfPresent([String].self, forKey: .maskFailed)
+    }
+
     public init(
         id: String, name: String, status: ServerSessionStatus, stage: String? = nil, progress: Double = 0,
         photoCount: Int = 0, photos: [String: Int] = [:], error: String? = nil,
