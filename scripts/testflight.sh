@@ -1,0 +1,54 @@
+#!/bin/bash
+# Prepara e (se richiesto) carica l'app iOS su TestFlight.
+#
+#   scripts/testflight.sh              -> crea build/Photo3D.ipa
+#   scripts/testflight.sh --upload     -> crea l'ipa e lo carica su App Store Connect
+#
+# Per l'upload servono le variabili (chiave API di App Store Connect, tipo AuthKey_XXXX.p8):
+#   ASC_KEY_ID, ASC_ISSUER_ID e la chiave in ~/.appstoreconnect/private_keys/
+# In alternativa: apri Transporter.app e trascina l'ipa.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+IOS="$ROOT/ios"
+BUILD="$ROOT/build"
+ARCHIVE="$BUILD/Photo3D.xcarchive"
+UPLOAD=0
+[ "${1:-}" = "--upload" ] && UPLOAD=1
+
+command -v xcodegen >/dev/null || { echo "Manca xcodegen (brew install xcodegen)"; exit 1; }
+
+echo "==> Genero il progetto"
+(cd "$IOS" && xcodegen generate)
+
+echo "==> Numero di build: uso la data corrente"
+BUILD_NUMBER="$(date +%Y%m%d%H%M)"
+
+echo "==> Archivio (può chiedere l'accesso al portachiavi la prima volta)"
+mkdir -p "$BUILD"
+rm -rf "$ARCHIVE"
+xcodebuild -project "$IOS/Photo3D.xcodeproj" -scheme Photo3D \
+  -destination "generic/platform=iOS" -configuration Release \
+  -archivePath "$ARCHIVE" \
+  CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+  -allowProvisioningUpdates archive
+
+echo "==> Esporto l'ipa"
+rm -rf "$BUILD/export"
+xcodebuild -exportArchive -archivePath "$ARCHIVE" \
+  -exportOptionsPlist "$IOS/ExportOptions-appstore.plist" \
+  -exportPath "$BUILD/export" -allowProvisioningUpdates
+
+IPA="$(find "$BUILD/export" -name '*.ipa' | head -1)"
+echo "==> Fatto: $IPA"
+
+if [ "$UPLOAD" = "1" ]; then
+  : "${ASC_KEY_ID:?serve ASC_KEY_ID}"
+  : "${ASC_ISSUER_ID:?serve ASC_ISSUER_ID}"
+  echo "==> Carico su App Store Connect"
+  xcrun altool --upload-app -f "$IPA" -t ios \
+    --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+  echo "==> Caricato. In App Store Connect > TestFlight comparirà dopo l'elaborazione (10-30 min)."
+else
+  echo "Per caricarlo: scripts/testflight.sh --upload  (oppure trascina l'ipa in Transporter.app)"
+fi

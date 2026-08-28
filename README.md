@@ -70,11 +70,54 @@ Le foto restano anche sull'iPhone (visibili in File › Photo3D) finché non usi
 
 Test del package: `cd ios/Photo3DCore && swift test`.
 
+## Distribuzione
+
+### Server sul Mac: `Photo3D Server.app`
+
+App con finestra **e** icona nella barra dei menu: bottone **Avvia/Ferma**, semaforo di stato,
+cartella di salvataggio, indirizzi + **QR da inquadrare con l'iPhone**, e un bottone per installare
+il riconoscimento oggetto solo quando serve.
+
+```bash
+cd mac-app
+xcodegen generate
+xcodebuild -project Photo3DServer.xcodeproj -scheme Photo3DServer -configuration Release \
+  -derivedDataPath build build
+open build/Build/Products/Release/Photo3DServer.app
+```
+
+L'app si porta dietro il server Python (1,5 MB). Al primo avvio prepara da sola l'ambiente in
+`~/Library/Application Support/Photo3D` usando `uv` (lo scarica se non c'è): pochi secondi e ~35 MB.
+Il **riconoscimento oggetto (SAM2)** si installa con il bottone: ~1 GB di torch + 88 MB di modello,
+solo se lo vuoi. Diario tecnico in `~/Library/Application Support/Photo3D/app.log`.
+
+Per darla ad altri Mac senza avvisi serve un certificato **Developer ID Application** (da creare nel
+portale Apple) e la notarizzazione: non ancora fatto, per ora l'app gira sul Mac che la compila.
+
+### App iOS: TestFlight
+
+```bash
+scripts/testflight.sh            # crea build/export/Photo3D.ipa
+scripts/testflight.sh --upload   # e lo carica su App Store Connect
+```
+
+Prima volta, da fare una sola volta nel tuo account sviluppatore (non posso farlo io):
+
+1. registra il bundle id `com.enzo.photo3d` nel team 668967U5LQ;
+2. crea la scheda dell'app in App Store Connect;
+3. crea una chiave API (Utenti e accessi › Integrazioni › chiavi App Store Connect), salva il file
+   `.p8` in `~/.appstoreconnect/private_keys/` e imposta `ASC_KEY_ID` e `ASC_ISSUER_ID`.
+
+Senza chiave API puoi caricare l'ipa trascinandolo in **Transporter.app**. Poi in TestFlight inviti
+chi vuoi: installano dall'app TestFlight, senza cavo, e ricevono gli aggiornamenti da soli.
+
 ## Struttura
 
 ```
-mac/photo3d_server/   server FastAPI, coda, script Metashape
+mac/photo3d_server/   server FastAPI, coda, maschere SAM2, script Metashape
+mac-app/              app macOS che avvia il server con un bottone
 ios/Photo3DCore/      Swift Package: modelli, client HTTP (testato su Mac)
 ios/Photo3D/          app SwiftUI
-docs/superpowers/     spec e piano
+scripts/testflight.sh archivio e caricamento su TestFlight
+docs/superpowers/     spec e piani
 ```
