@@ -109,6 +109,8 @@ class SessionStorage:
         object_photo: Optional[str] = None,
         scale_bar: Optional[dict] = None,
         target_distance_mm: Optional[float] = None,
+        auto_ruler: bool = False,
+        ruler_length_mm: Optional[float] = None,
         destination: Optional[str] = None,
         subfolder: str = "",
     ) -> tuple[dict, bool]:
@@ -142,6 +144,8 @@ class SessionStorage:
                 "objectPhoto": object_photo,
                 "scaleBar": scale_bar,
                 "targetDistanceMM": target_distance_mm,
+                "autoRuler": auto_ruler,
+                "rulerLengthMM": ruler_length_mm,
                 "subfolder": sub,
                 "status": "created",
                 "stage": None,

@@ -243,7 +243,33 @@ struct SessionDetailView: View {
         }
         Button("Tocca la barra di scala su una foto") { showScaleBar = true }
             .disabled(session.photoCount == 0 || isUploading)
-        if session.localStatus == .uploaded && session.scaleBar != nil && serverStatus?.scale == nil {
+        Toggle("Trova la stecca da solo", isOn: Binding(
+            get: { store.session(id: sessionID)?.autoRuler ?? false },
+            set: { v in mutate { $0.autoRuler = v } }))
+            .disabled(isUploading)
+        if store.session(id: sessionID)?.autoRuler == true {
+            HStack {
+                Text("Lunghezza stecca (mm)")
+                Spacer()
+                TextField("130", value: Binding(
+                    get: { store.session(id: sessionID)?.rulerLengthMM ?? 130 },
+                    set: { v in mutate { $0.rulerLengthMM = v } }), format: .number)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .frame(width: 110)
+            }
+        }
+        HStack {
+            Text("Target codificati: distanza (mm)")
+            Spacer()
+            TextField("es. 250", value: Binding(
+                get: { store.session(id: sessionID)?.targetDistanceMM },
+                set: { v in mutate { $0.targetDistanceMM = v } }), format: .number)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 110)
+        }
+        if session.localStatus == .uploaded && (session.scaleBar != nil || session.autoRuler || session.targetDistanceMM != nil) && serverStatus?.scale == nil {
             Button("Applica la scala (rielabora)") { requeue(session) }
                 .disabled(client == nil)
         }
@@ -359,7 +385,8 @@ struct SessionDetailView: View {
         Task {
             do {
                 _ = try await client.finish(sessionID: session.id, expectedPhotoCount: session.photoCount,
-                                            scaleBar: session.scaleBar, targetDistanceMM: session.targetDistanceMM)
+                                            scaleBar: session.scaleBar, targetDistanceMM: session.targetDistanceMM,
+                                            autoRuler: session.autoRuler, rulerLengthMM: session.rulerLengthMM)
                 pollGeneration += 1
             } catch {
                 statusError = error.localizedDescription

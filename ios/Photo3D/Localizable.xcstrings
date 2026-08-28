@@ -1420,6 +1420,56 @@
           }
         }
       }
+    },
+    "Target codificati: distanza (mm)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coded targets: distance (mm)"
+          }
+        }
+      }
+    },
+    "es. 250": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "e.g. 250"
+          }
+        }
+      }
+    },
+    "Trova la stecca da solo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find the scale bar automatically"
+          }
+        }
+      }
+    },
+    "Lunghezza stecca (mm)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scale bar length (mm)"
+          }
+        }
+      }
+    },
+    "stecca automatica": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auto-detected bar"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

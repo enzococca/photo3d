@@ -82,6 +82,8 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
     public var subfolder: String?
     public var scaleBar: ScaleBar?
     public var targetDistanceMM: Double?
+    public var autoRuler: Bool
+    public var rulerLengthMM: Double?
 
     public init(
         id: UUID = UUID(),
@@ -96,7 +98,9 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         destination: String? = nil,
         subfolder: String? = nil,
         scaleBar: ScaleBar? = nil,
-        targetDistanceMM: Double? = nil
+        targetDistanceMM: Double? = nil,
+        autoRuler: Bool = false,
+        rulerLengthMM: Double? = nil
     ) {
         self.id = id
         self.name = name
@@ -111,11 +115,13 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         self.subfolder = subfolder
         self.scaleBar = scaleBar
         self.targetDistanceMM = targetDistanceMM
+        self.autoRuler = autoRuler
+        self.rulerLengthMM = rulerLengthMM
     }
 
     // Decodifica tollerante: le sessioni salvate prima di v2 non hanno i campi nuovi.
     enum CodingKeys: String, CodingKey {
-        case id, name, createdAt, preset, photos, localStatus, useMasks, objectPoint, objectPhoto, destination, subfolder, scaleBar, targetDistanceMM
+        case id, name, createdAt, preset, photos, localStatus, useMasks, objectPoint, objectPhoto, destination, subfolder, scaleBar, targetDistanceMM, autoRuler, rulerLengthMM
     }
 
     public init(from decoder: Decoder) throws {
@@ -133,6 +139,8 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         subfolder = try c.decodeIfPresent(String.self, forKey: .subfolder)
         scaleBar = try c.decodeIfPresent(ScaleBar.self, forKey: .scaleBar)
         targetDistanceMM = try c.decodeIfPresent(Double.self, forKey: .targetDistanceMM)
+        autoRuler = try c.decodeIfPresent(Bool.self, forKey: .autoRuler) ?? false
+        rulerLengthMM = try c.decodeIfPresent(Double.self, forKey: .rulerLengthMM)
     }
 
     public var photoCount: Int { photos.count }

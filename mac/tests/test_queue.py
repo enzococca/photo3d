@@ -237,3 +237,48 @@ def test_queue_writes_target_only_scale(storage, settings):
     import json
     scale = json.loads((Path(storage.status(SID)["directory"]) / "scale.json").read_text())
     assert scale["method"] == "targets" and scale["targetDistanceMM"] == 300
+
+
+def test_queue_auto_ruler_scans_photos(storage, settings, monkeypatch):
+    from PIL import Image
+    from pathlib import Path
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=False,
+                   auto_ruler=True, ruler_length_mm=130)
+    d = Path(storage.status(SID)["directory"])
+    for n in (1, 2, 3):
+        Image.new("RGB", (60, 40), (10, 10, 10)).save(d / "photos" / f"IMG_000{n}.jpg")
+    storage.update(SID, status="queued")
+    calls = []
+
+    def fake_find(rgb, **kw):
+        calls.append(1)
+        if len(calls) == 2:            # la seconda foto ha la stecca
+            return {"a": (10.0, 20.0), "b": (50.0, 20.0), "squares": 13}
+        return None
+
+    monkeypatch.setattr("photo3d_server.ruler.find_ruler", fake_find)
+    q = ProcessingQueue(storage, settings, runner=script_runner([]))
+    q.process(SID)
+    import json
+    scale = json.loads((d / "scale.json").read_text())
+    assert scale["method"] == "ruler" and scale["lengthMM"] == 130
+    assert scale["photo"] == "IMG_0002"
+    assert scale["a"] == [10, 20] and scale["b"] == [50, 20]
+    assert len(calls) == 2             # si ferma alla prima foto buona
+
+
+def test_tap_beats_auto_ruler(storage, settings, monkeypatch):
+    from PIL import Image
+    from pathlib import Path
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=False,
+                   scale_bar={"a": {"x": 0.1, "y": 0.1}, "b": {"x": 0.9, "y": 0.1},
+                              "photo": "IMG_0001.jpg", "lengthMM": 100},
+                   auto_ruler=True, ruler_length_mm=130)
+    d = Path(storage.status(SID)["directory"])
+    Image.new("RGB", (60, 40), (10, 10, 10)).save(d / "photos" / "IMG_0001.jpg")
+    storage.update(SID, status="queued")
+    monkeypatch.setattr("photo3d_server.ruler.find_ruler", lambda rgb, **kw: (_ for _ in ()).throw(AssertionError("non chiamare")))
+    q = ProcessingQueue(storage, settings, runner=script_runner([]))
+    q.process(SID)
+    import json
+    assert json.loads((d / "scale.json").read_text())["method"] == "tap"

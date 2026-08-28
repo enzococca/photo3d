@@ -45,7 +45,7 @@ def apply_scale(chunk, doc, ms, session_dir, out):
 
     method = info.get("method")
     try:
-        if method == "tap":
+        if method in ("tap", "ruler"):
             stem = info["photo"]
             camera = next((c for c in chunk.cameras if c.label == stem and c.transform is not None), None)
             if camera is None:
@@ -67,7 +67,7 @@ def apply_scale(chunk, doc, ms, session_dir, out):
             chunk.transform.matrix = S * chunk.transform.matrix
             out.write("INFO scala (tocco): %.1f mm -> fattore %.6f\n" % (info["lengthMM"], factor))
             doc.save()
-            return {"method": "tap", "lengthMM": float(info["lengthMM"]), "factor": factor}
+            return {"method": method, "lengthMM": float(info["lengthMM"]), "factor": factor}
 
         if method == "targets":
             distance = info.get("targetDistanceMM")

@@ -41,6 +41,8 @@ class CreateSessionBody(BaseModel):
     objectPhoto: Optional[str] = None
     scaleBar: Optional[ScaleBarBody] = None
     targetDistanceMM: Optional[float] = None
+    autoRuler: bool = False
+    rulerLengthMM: Optional[float] = None
     destination: Optional[str] = None
     subfolder: str = ""
 
@@ -49,6 +51,8 @@ class FinishBody(BaseModel):
     expectedPhotoCount: int
     scaleBar: Optional[ScaleBarBody] = None
     targetDistanceMM: Optional[float] = None
+    autoRuler: Optional[bool] = None
+    rulerLengthMM: Optional[float] = None
 
 
 def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings) -> FastAPI:
@@ -99,6 +103,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             object_photo=body.objectPhoto,
             scale_bar=(body.scaleBar.model_dump() if body.scaleBar else None),
             target_distance_mm=body.targetDistanceMM,
+            auto_ruler=body.autoRuler,
+            ruler_length_mm=body.rulerLengthMM,
             destination=body.destination,
             subfolder=body.subfolder,
         )
@@ -191,6 +197,10 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             updates["scaleBar"] = body.scaleBar.model_dump()
         if body.targetDistanceMM is not None:
             updates["targetDistanceMM"] = body.targetDistanceMM
+        if body.autoRuler is not None:
+            updates["autoRuler"] = body.autoRuler
+        if body.rulerLengthMM is not None:
+            updates["rulerLengthMM"] = body.rulerLengthMM
         data = storage.update(session_id, **updates)
         queue.enqueue(session_id)
         return data

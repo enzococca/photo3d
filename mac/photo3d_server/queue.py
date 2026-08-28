@@ -170,7 +170,8 @@ class ProcessingQueue:
         path = directory / "scale.json"
         bar = st.get("scaleBar")
         target = st.get("targetDistanceMM")
-        if not bar and not target:
+        auto = st.get("autoRuler")
+        if not bar and not target and not auto:
             path.unlink(missing_ok=True)
             return
         info: dict = {"targetDistanceMM": target}
@@ -193,10 +194,50 @@ class ProcessingQueue:
                 b = orient.point_to_raw((bar["b"]["x"], bar["b"]["y"]), o, up.size)
                 info.update({"method": "tap", "photo": stem, "a": list(a), "b": list(b),
                              "lengthMM": bar["lengthMM"]})
-        else:
+        elif target:
             info["method"] = "targets"
+        elif auto:
+            detected = self._detect_ruler(directory, st, log)
+            if detected is None:
+                log("INFO scala: stecca non trovata in nessuna foto provata")
+                path.unlink(missing_ok=True)
+                return
+            info.update(detected)
         path.write_text(json.dumps(info))
         log(f"INFO scala: preparato scale.json ({info['method']})")
+
+    def _detect_ruler(self, directory: Path, st: dict, log: Callable[[str], None]):
+        """Prova la foto di riferimento e poi un campione delle altre: basta un riscontro."""
+        try:
+            import numpy as np
+            from PIL import Image
+
+            from . import orient, ruler
+        except ImportError as exc:
+            log(f"INFO scala: rilevamento stecca non disponibile ({exc})")
+            return None
+        photos = sorted((directory / "photos").glob("*.jp*g"))
+        if not photos:
+            return None
+        ref = st.get("objectPhoto") or ""
+        ref_stem = ref.rsplit(".", 1)[0]
+        ordered = sorted(photos, key=lambda p: 0 if p.stem == ref_stem else 1)
+        step = max(1, len(ordered) // 12)
+        for photo in ordered[::step][:12]:
+            img = Image.open(photo)
+            img.load()
+            o = orient.exif_orientation(img)
+            up = img if o == 1 else orient.to_upright(img, o)
+            hit = ruler.find_ruler(np.asarray(up.convert("RGB")))
+            if not hit:
+                continue
+            W, H = up.size
+            a = orient.point_to_raw((hit["a"][0] / max(W - 1, 1), hit["a"][1] / max(H - 1, 1)), o, (W, H))
+            b = orient.point_to_raw((hit["b"][0] / max(W - 1, 1), hit["b"][1] / max(H - 1, 1)), o, (W, H))
+            length = float(st.get("rulerLengthMM") or 130.0)
+            log(f"INFO scala: stecca trovata in {photo.stem} ({hit['squares']} tacche)")
+            return {"method": "ruler", "photo": photo.stem, "a": list(a), "b": list(b), "lengthMM": length}
+        return None
 
     def _default_mask_runner(
         self,
