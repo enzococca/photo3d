@@ -14,6 +14,7 @@
 		25C9B005BF9C075E4BA9E886 /* ModelSharer.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE9523E42FB7FBB6D25C3278 /* ModelSharer.swift */; };
 		267D86F63C73C40028E38FB8 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F6266692E1350AF6D646E67 /* AppSettings.swift */; };
 		2DB90FEA037F2070A6A99DA9 /* BackgroundUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00793CB0A9D3171607A0C9C4 /* BackgroundUploader.swift */; };
+		35712A71A129B134433D77EB /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2E04891AB4BEF4D7A92A1733 /* Localizable.xcstrings */; };
 		3721F74B67731E43FD9A12A6 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1BCF641C78CFA717A71074 /* AppDelegate.swift */; };
 		45C249BEFD167EEF060C199B /* Photo3DApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2251149F62763F6CCAB91334 /* Photo3DApp.swift */; };
 		4FEA4897899CB4C9FA3A955D /* HEICConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE836222F72271F60D8830C /* HEICConverter.swift */; };
@@ -33,6 +34,7 @@
 /* Begin PBXFileReference section */
 		00793CB0A9D3171607A0C9C4 /* BackgroundUploader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundUploader.swift; sourceTree = "<group>"; };
 		2251149F62763F6CCAB91334 /* Photo3DApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Photo3DApp.swift; sourceTree = "<group>"; };
+		2E04891AB4BEF4D7A92A1733 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		2F6266692E1350AF6D646E67 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		315C646F6111A98EE1F6659C /* PhotoImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoImporter.swift; sourceTree = "<group>"; };
 		3F09789653704BC5818F9A6F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -128,6 +130,7 @@
 				5A1BCF641C78CFA717A71074 /* AppDelegate.swift */,
 				DC71C0BB6248510C5C255E34 /* Assets.xcassets */,
 				3F09789653704BC5818F9A6F /* Info.plist */,
+				2E04891AB4BEF4D7A92A1733 /* Localizable.xcstrings */,
 				2251149F62763F6CCAB91334 /* Photo3DApp.swift */,
 				DE1BD611739273C934CDC897 /* Capture */,
 				EF46E488F24B866F02FAD0AE /* Sessions */,
@@ -201,11 +204,12 @@
 			};
 			buildConfigurationList = E4FF5330C0BD77F0BD3B3192 /* Build configuration list for PBXProject "Photo3D" */;
 			compatibilityVersion = "Xcode 14.0";
-			developmentRegion = en;
+			developmentRegion = it;
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
 				en,
+				it,
 			);
 			mainGroup = 6AA2425F50B965499B4E7741;
 			minimizedProjectReferenceProxies = 1;
@@ -227,6 +231,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				ED1783B761397CF5CB3D0269 /* Assets.xcassets in Resources */,
+				35712A71A129B134433D77EB /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

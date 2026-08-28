@@ -1,6 +1,7 @@
 name: Photo3D
 options:
   bundleIdPrefix: com.enzo
+  developmentLanguage: it
   deploymentTarget:
     iOS: "17.0"
   createIntermediateGroups: true
@@ -28,6 +29,9 @@ targets:
       path: Photo3D/Info.plist
       properties:
         CFBundleDisplayName: Photo3D
+        CFBundleLocalizations:
+          - it
+          - en
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -41,6 +45,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: Photo3D usa la fotocamera per scattare le foto della sessione di fotogrammetria.
+        NSPhotoLibraryUsageDescription: Photo3D importa le foto scelte dalla libreria per la fotogrammetria.
         NSLocalNetworkUsageDescription: Photo3D cerca il Mac con photo3d-server sulla rete locale per inviare le foto.
         NSBonjourServices:
           - _photo3d._tcp

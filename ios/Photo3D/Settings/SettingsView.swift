@@ -12,7 +12,7 @@ struct SettingsView: View {
             Form {
                 Section("Server sul Mac") {
                     Picker("Ricerca", selection: $settings.serverMode) {
-                        ForEach(AppSettings.ServerMode.allCases) { Text($0.label).tag($0) }
+                        ForEach(AppSettings.ServerMode.allCases) { Text(LocalizedStringKey($0.label)).tag($0) }
                     }
                     if settings.serverMode == .manual {
                         TextField("Indirizzo IP o nome (es. 172.16.13.84)", text: $settings.manualHost)
@@ -31,9 +31,16 @@ struct SettingsView: View {
                         LabeledContent(server.displayName, value: "\(server.host):\(server.port)")
                     }
                 }
+                Section("Lingua") {
+                    Picker("Lingua", selection: $settings.language) {
+                        ForEach(AppSettings.AppLanguage.allCases) { Text($0.label).tag($0) }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                }
                 Section("Qualità predefinita") {
                     Picker("Preset", selection: $settings.defaultPreset) {
-                        ForEach(ProcessingPreset.allCases) { Text($0.label).tag($0) }
+                        ForEach(ProcessingPreset.allCases) { Text(LocalizedStringKey($0.label)).tag($0) }
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()

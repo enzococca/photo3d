@@ -12,6 +12,11 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>it</string>
+		<string>en</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>$(PRODUCT_NAME)</string>
 	<key>CFBundlePackageType</key>
@@ -37,6 +42,8 @@
 	<string>Photo3D usa la fotocamera per scattare le foto della sessione di fotogrammetria.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Photo3D cerca il Mac con photo3d-server sulla rete locale per inviare le foto.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Photo3D importa le foto scelte dalla libreria per la fotogrammetria.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

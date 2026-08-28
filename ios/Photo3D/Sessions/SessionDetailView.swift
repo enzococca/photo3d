@@ -62,7 +62,7 @@ struct SessionDetailView: View {
         List {
             Section {
                 LabeledContent("Foto", value: "\(session.photoCount)")
-                LabeledContent("Qualità", value: session.preset.label)
+                LabeledContent("Qualità") { Text(LocalizedStringKey(session.preset.label)) }
                 LabeledContent("Creata", value: session.createdAt.formatted(date: .abbreviated, time: .shortened))
             }
             if session.useMasks {
@@ -223,14 +223,14 @@ struct SessionDetailView: View {
         if session.localStatus != .uploaded {
             Text("Invia prima le foto al Mac.").foregroundStyle(.secondary)
         } else if let status = serverStatus {
-            LabeledContent("Stato", value: status.status.label)
+            LabeledContent("Stato") { Text(LocalizedStringKey(status.status.label)) }
             switch status.status {
             case .queued:
                 Text("In attesa che il Mac finisca le sessioni precedenti.").font(.footnote).foregroundStyle(.secondary)
             case .processing:
                 VStack(alignment: .leading, spacing: 6) {
                     ProgressView(value: status.progress, total: 100)
-                    Text("\(Self.stageLabel(status.stage)) — \(Int(status.progress))%")
+                    Text(LocalizedStringKey(Self.stageLabel(status.stage))) + Text(" — \(Int(status.progress))%")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             case .done:

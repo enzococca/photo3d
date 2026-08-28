@@ -73,7 +73,7 @@ struct SessionRow: View {
                 Text("·")
                 Text("\(session.photoCount) foto")
                 Spacer()
-                Text(session.localStatus.label)
+                Text(LocalizedStringKey(session.localStatus.label))
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(.thinMaterial, in: Capsule())

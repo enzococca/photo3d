@@ -22,7 +22,7 @@ struct NewSessionSheet: View {
                 }
                 Section("Qualità elaborazione") {
                     Picker("Preset", selection: $preset) {
-                        ForEach(ProcessingPreset.allCases) { Text($0.label).tag($0) }
+                        ForEach(ProcessingPreset.allCases) { Text(LocalizedStringKey($0.label)).tag($0) }
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
