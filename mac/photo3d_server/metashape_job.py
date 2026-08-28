@@ -83,24 +83,92 @@ def check_groups_bridged(chunk, groups, out):
         )
 
 
-def build_chunks_merge(doc, ms, photos, masks_dir, cfg, P, out, merge):
-    """Metodo 'chunks': un chunk per posizione, allineati da Metashape e poi fusi.
+MIN_OBJECT_POINTS = 300      # tie point sull'oggetto per posizione (unisci_lati)
+MAX_CENTROID_OFFSET = 0.5    # scarto baricentri / taglia oggetto oltre cui l'aggancio e' falso
 
-    Nei tuoi appunti alignChunks può agganciare capovolto senza dirlo: il risultato va
-    guardato. Dentro ogni posizione lo sfondo è coerente, quindi il matching di gruppo
-    lavora senza maschere (più punti); le maschere restano per la ricostruzione.
+
+def _tie_xyz(chunk):
+    """Coordinate dei tie point validi, o None se l'API non li espone (fake nei test)."""
+    tp = getattr(chunk, "tie_points", None) or getattr(chunk, "point_cloud", None)
+    pts = getattr(tp, "points", None)
+    if pts is None:
+        return None
+    out = []
+    for pt in pts:
+        try:
+            if pt.valid:
+                out.append((pt.coord.x, pt.coord.y, pt.coord.z))
+        except AttributeError:
+            return None
+    return out
+
+
+def _world_pts(ms, chunk, pts):
+    T = getattr(getattr(chunk, "transform", None), "matrix", None)
+    if T is None:
+        return pts
+    out = []
+    for a, b, c in pts:
+        q = T * ms.Vector([a, b, c, 1])
+        out.append((q.x, q.y, q.z))
+    return out
+
+
+def object_only_points(chunk, ms, masks_dir, P, out):
+    """Ricetta unisci_lati (Lagoi): camere FERME, tie point rifatti dentro le maschere.
+    Triangolare pochi punti con pose note e' facile; risolvere le pose da pochi punti no."""
+    chunk.generateMasks(
+        path=os.path.join(masks_dir, "{filename}.png"),
+        masking_mode=ms.MaskingModeFile,
+        mask_operation=ms.MaskOperationReplacement,
+    )
+    chunk.matchPhotos(
+        downscale=1,
+        generic_preselection=True,
+        reference_preselection=False,
+        filter_mask=True,
+        mask_tiepoints=True,
+        keypoint_limit=80000,
+        tiepoint_limit=0,
+        reset_matches=True,
+        progress=P("matchPhotos"),
+    )
+    done = False
+    for name in ("triangulateTiePoints", "triangulatePoints"):
+        f = getattr(chunk, name, None)
+        if f is None:
+            continue
+        try:
+            f()
+            done = True
+            break
+        except Exception as e:
+            out.write("INFO %s fallito: %s\n" % (name, e))
+    if not done:
+        chunk.alignCameras(reset_alignment=False, progress=P("alignCameras"))
+    return _tie_xyz(chunk)
+
+
+def build_chunks_merge(doc, ms, photos, masks_dir, cfg, P, out, merge):
+    """Ibrido di unisci_lati (Lagoi): LE POSE DAL CONTESTO, I PUNTI DALL'OGGETTO.
+
+    Dentro ogni posizione lo sfondo e' rigido, quindi il matching NON mascherato allinea
+    tutte le camere; poi, a camere ferme, si rifanno i tie point dentro le maschere cosi'
+    alignChunks point-based vede solo l'oggetto e non puo' agganciare il tavolo. Il chunk
+    unico mascherato ('masked') resta per oggetti ben testurizzati: su superfici scure e
+    uniformi da solo crolla (misurato: 0/170 sul Dragon Jar, 12%%-7%% nei tentativi Lagoi).
     """
     groups = sorted(merge["groups"])
+    has_masks = os.path.isdir(masks_dir)
+    chunks, group_pts = [], {}
     for prefix in groups:
         group_photos = [p_ for p_ in photos if os.path.basename(p_).startswith(prefix + "_")]
         chunk = doc.addChunk()
+        try:
+            chunk.label = "gruppo %s" % prefix
+        except Exception:
+            pass
         chunk.addPhotos(group_photos, progress=P("addPhotos"))
-        if os.path.isdir(masks_dir):
-            chunk.generateMasks(
-                path=os.path.join(masks_dir, "{filename}.png"),
-                masking_mode=ms.MaskingModeFile,
-                mask_operation=ms.MaskOperationReplacement,
-            )
         chunk.matchPhotos(
             downscale=cfg["match_downscale"],
             generic_preselection=True,
@@ -109,12 +177,90 @@ def build_chunks_merge(doc, ms, photos, masks_dir, cfg, P, out, merge):
             progress=P("matchPhotos"),
         )
         chunk.alignCameras(progress=P("alignCameras"))
+        aligned = sum(1 for c in chunk.cameras if c.transform is not None)
+        out.write("INFO gruppo %s: %d/%d camere allineate (contesto)\n" % (prefix, aligned, len(chunk.cameras)))
+        needed = min(len(chunk.cameras), max(MIN_ALIGNED_CAMERAS, int(len(chunk.cameras) * MIN_ALIGNED_FRACTION)))
+        if aligned < needed:
+            raise RuntimeError(
+                "Fusione: la posizione %s allinea solo %d foto su %d gia' da sola: "
+                "il problema non e' l'unione, ricontrolla gli scatti di quella sessione." % (prefix, aligned, len(chunk.cameras))
+            )
+        if has_masks:
+            pts = object_only_points(chunk, ms, masks_dir, P, out)
+            if pts is not None:
+                out.write("INFO gruppo %s: %d tie point sul solo oggetto\n" % (prefix, len(pts)))
+                if len(pts) < MIN_OBJECT_POINTS:
+                    raise RuntimeError(
+                        "Fusione: solo %d punti sull'oggetto nella posizione %s (minimo %d). "
+                        "L'oggetto e' troppo uniforme per agganciare le due posizioni: aggiungi "
+                        "riferimenti (etichette, gessetti) o piu' foto ravvicinate." % (len(pts), prefix, MIN_OBJECT_POINTS)
+                    )
+                group_pts[prefix] = pts
+        chunks.append(chunk)
     doc.save()
-    out.write("INFO alignChunks fra %d gruppi\n" % len(groups))
-    doc.alignChunks()
-    doc.mergeChunks()
+
+    out.write("INFO alignChunks fra %d gruppi (point-based sui punti oggetto)\n" % len(groups))
+    keys = [getattr(c, "key", None) for c in chunks]
+    attempts = []
+    if has_masks:
+        if all(k is not None for k in keys):
+            attempts.append(dict(chunks=keys, reference=keys[0], method=0, downscale=1,
+                                 generic_preselection=True, filter_mask=True, keypoint_limit=80000))
+            attempts.append(dict(chunks=keys, reference=keys[0], method=0, downscale=2,
+                                 generic_preselection=True, filter_mask=True, keypoint_limit=80000))
+        attempts.append(dict(chunks=chunks, reference=chunks[0], method=0, filter_mask=True))
+    attempts.append(dict())
+    ok = False
+    for i, kw in enumerate(attempts, 1):
+        try:
+            doc.alignChunks(**kw)
+        except Exception as e:
+            out.write("INFO alignChunks tentativo %d fallito: %s\n" % (i, e))
+            continue
+        # "na": i fake dei test non espongono transform; nel dubbio ci si fida di alignChunks
+        if all(getattr(c, "transform", "na") is not None for c in chunks[1:]):
+            ok = True
+            out.write("INFO alignChunks riuscito al tentativo %d\n" % i)
+            break
+        out.write("INFO alignChunks tentativo %d: un gruppo resta senza trasformazione\n" % i)
+    if not ok:
+        raise RuntimeError(
+            "Fusione: alignChunks non aggancia le posizioni. Servono piu' punti in comune "
+            "sull'oggetto: foto di raccordo che inquadrino le stesse zone in entrambe le posizioni."
+        )
+
+    # guardia unisci_lati: i baricenti dell'oggetto devono sovrapporsi, altrimenti si e'
+    # agganciato qualcos'altro (il tavolo, la stanza).
+    if len(group_pts) == len(groups) and len(groups) >= 2:
+        try:
+            worlds = [_world_pts(ms, c, group_pts[g]) for g, c in zip(groups, chunks)]
+            baris = [tuple(sum(pt[k] for pt in w) / len(w) for k in range(3)) for w in worlds]
+            size = max(max(pt[k] for pt in worlds[0]) - min(pt[k] for pt in worlds[0]) for k in range(3))
+            worst = 0.0
+            for b in baris[1:]:
+                d = sum((b[k] - baris[0][k]) ** 2 for k in range(3)) ** 0.5
+                worst = max(worst, d / max(size, 1e-9))
+            out.write("INFO scarto baricentri oggetto: %.2f della taglia (max %.1f)\n" % (worst, MAX_CENTROID_OFFSET))
+            if worst > MAX_CENTROID_OFFSET:
+                raise RuntimeError(
+                    "Fusione: le due posizioni non si sovrappongono dopo l'aggancio "
+                    "(scarto %.2f della taglia dell'oggetto): allineamento rifiutato." % worst
+                )
+        except RuntimeError:
+            raise
+        except Exception as e:
+            out.write("INFO guardia baricentri saltata: %s\n" % e)
+
+    try:
+        if all(k is not None for k in keys):
+            doc.mergeChunks(chunks=keys)
+        else:
+            doc.mergeChunks()
+    except Exception:
+        doc.mergeChunks()
     doc.save()
-    merged = doc.chunk
+    doc_chunks = getattr(doc, "chunks", None)
+    merged = doc_chunks[-1] if doc_chunks else doc.chunk
     return merged
 
 

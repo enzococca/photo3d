@@ -445,5 +445,10 @@ def test_merge_chunks_method_uses_align_and_merge(session_dir):
     job.run(str(session_dir), "medium", ms, out=io.StringIO())
     names = [n for n, _ in log]
     assert "alignChunks" in names and "mergeChunks" in names
-    assert names.count("matchPhotos") == 2                 # un matching per gruppo
+    match_calls = [kw for n, kw in log if n == "matchPhotos"]
+    assert len(match_calls) == 4                           # per gruppo: contesto + solo-oggetto
+    assert match_calls[0]["filter_mask"] is False          # pose dal contesto
+    assert match_calls[1]["filter_mask"] is True           # punti dall'oggetto, camere ferme
+    assert match_calls[1]["reset_matches"] is True
+    assert match_calls[1]["tiepoint_limit"] == 0
     assert names.index("buildDepthMaps") > names.index("mergeChunks")
