@@ -64,6 +64,44 @@ def make_sam_predict(weights: Path, device: Optional[str] = None, log: Callable[
     return predict
 
 
+def refine_mask(
+    rgb: np.ndarray,
+    mask: np.ndarray,
+    object_color: Optional[np.ndarray],
+    background_color: Optional[np.ndarray],
+    ratio: float = 1.3,
+    max_removed: float = 0.6,
+) -> np.ndarray:
+    """Toglie dalla maschera i pixel molto più simili allo sfondo che all'oggetto.
+
+    SAM riempie i buchi: il tavolo visto ATTRAVERSO il foro del frammento resterebbe
+    nella ricostruzione. Stesso criterio per i lembi di sfondo attaccati ai bordi.
+    Se il criterio toglierebbe più del 60%% (oggetto troppo simile allo sfondo), non tocca nulla.
+    """
+    if object_color is None or background_color is None:
+        return mask
+    px = rgb.astype(np.float32)
+    d_obj = np.linalg.norm(px - np.asarray(object_color, np.float32), axis=2)
+    d_bg = np.linalg.norm(px - np.asarray(background_color, np.float32), axis=2)
+    bg_like = d_bg * ratio < d_obj
+    refined = (mask.astype(bool) & ~bg_like).astype(np.uint8)
+    before = int(mask.astype(bool).sum())
+    if before == 0 or (before - int(refined.sum())) / before > max_removed:
+        return mask
+    return refined
+
+
+def _corner_color(rgb: np.ndarray, patch: int = 24) -> np.ndarray:
+    h, w = rgb.shape[:2]
+    corners = np.concatenate([
+        rgb[:patch, :patch].reshape(-1, 3),
+        rgb[:patch, w - patch:].reshape(-1, 3),
+        rgb[h - patch:, :patch].reshape(-1, 3),
+        rgb[h - patch:, w - patch:].reshape(-1, 3),
+    ])
+    return np.median(corners, axis=0)
+
+
 def _probe_points() -> list:
     """Griglia di sonde nella zona centrale, per ritrovare l'oggetto quando il punto lo manca."""
     return [(x, y) for y in (0.5, 0.35, 0.65) for x in (0.5, 0.3, 0.7)]
@@ -199,6 +237,7 @@ def generate_masks(
             if seg.reference_color is None:
                 seg.reference_color = _mean_color(rgb, mask)
                 seg.reference_coverage = float((mask > 0).mean())
+            mask = refine_mask(rgb, mask, seg.reference_color, _corner_color(rgb))
             new_last = _centroid(mask) or last
         Image.fromarray((mask > 0).astype(np.uint8) * 255, "L")
         up_mask = Image.fromarray((mask > 0).astype(np.uint8) * 255, "L")

@@ -12,11 +12,23 @@ from photo3d_server import metashape_job as job
 METASHAPE_PY = Path("/Applications/MetashapePro.app/Contents/Frameworks/Python.framework/Versions/3.9/bin/python3.9")
 
 
+class FakePointCloud:
+    def __init__(self, log):
+        self.log = log
+
+    def setConfidenceFilter(self, lo, hi): self.log.append(("setConfidenceFilter", {"lo": lo, "hi": hi}))
+    def removePoints(self, classes): self.log.append(("removePoints", {"n_classes": len(classes)}))
+    def resetFilters(self): self.log.append(("resetFilters", {}))
+    def compactPoints(self): self.log.append(("compactPoints", {}))
+
+
 class FakeChunk:
     def __init__(self, log):
         self.log = log
         self.cameras = []
-        self.model = SimpleNamespace(faces=[0] * 123)
+        self.model = SimpleNamespace(faces=[0] * 12345,
+                                     removeComponents=lambda size: log.append(("removeComponents", {"size": size})))
+        self.point_cloud = FakePointCloud(log)
 
     def _rec(self, name, kwargs):
         self.log.append((name, kwargs))
@@ -107,7 +119,8 @@ def test_run_pipeline_order_and_preset(session_dir):
     result = job.run(str(session_dir), "preview", fake_metashape(log), out=out)
     names = [n for n, _ in log if n != "save"]
     assert names == ["addPhotos", "matchPhotos", "alignCameras", "buildDepthMaps",
-                     "buildPointCloud", "exportPointCloud", "buildModel", "buildUV", "buildTexture", "exportModel"]
+                     "buildPointCloud", "setConfidenceFilter", "removePoints", "resetFilters", "compactPoints",
+                     "exportPointCloud", "buildModel", "removeComponents", "buildUV", "buildTexture", "exportModel"]
     kwargs = dict(log)
     assert kwargs["buildPointCloud"]["point_confidence"] is True
     assert kwargs["exportPointCloud"]["format"] == "PointCloudFormatPLY"
@@ -115,12 +128,14 @@ def test_run_pipeline_order_and_preset(session_dir):
     assert kwargs["matchPhotos"]["downscale"] == 4
     assert kwargs["buildDepthMaps"]["downscale"] == 8
     assert kwargs["buildModel"]["face_count"] == "LowFaceCount"
-    assert kwargs["buildModel"]["source_data"] == "DepthMapsData"
+    assert kwargs["buildModel"]["source_data"] == "PointCloudData"   # mesh dalla nuvola ripulita
+    assert kwargs["setConfidenceFilter"] == {"lo": 0, "hi": 1}       # via i punti con confidenza < 2
+    assert kwargs["removeComponents"]["size"] == max(1000, 12345 // 10)
     assert kwargs["buildTexture"]["texture_size"] == 2048
     assert kwargs["exportModel"]["format"] == "ModelFormatOBJ"
     assert kwargs["exportModel"]["path"].endswith("metashape/model.obj")
     assert log[0] == ("save", {"path": str(session_dir / "metashape" / "project.psx")})
-    assert result["stats"] == {"camerasTotal": 3, "camerasAligned": 3, "faces": 123, "masked": False}
+    assert result["stats"] == {"camerasTotal": 3, "camerasAligned": 3, "faces": 12345, "masked": False}
     assert result["outputs"]["model"].endswith("model.obj")
     assert result["outputs"]["pointCloud"].endswith("pointcloud.ply")
     saved = json.loads((session_dir / "metashape" / "result.json").read_text())

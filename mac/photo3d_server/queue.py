@@ -112,22 +112,29 @@ class ProcessingQueue:
 
                 st = self.storage.status(session_id)
                 if st.get("useMasks"):
-                    runner = self.mask_runner or self._default_mask_runner
-                    if self.mask_runner is None and not self.settings.masks_available:
-                        raise RuntimeError(
-                            "Maschere richieste ma SAM2/pesi non disponibili: installa l'extra 'masks' "
-                            "(uv sync --extra masks) o imposta PHOTO3D_SAM_WEIGHTS."
+                    signature = {"objectPoint": st.get("objectPoint"), "objectPhoto": st.get("objectPhoto")}
+                    masks_dir = Path(st["directory"]) / "masks"
+                    existing = len(list(masks_dir.glob("*.png"))) if masks_dir.is_dir() else 0
+                    if st.get("masksFor") == signature and existing >= st["photoCount"]:
+                        on_line("INFO maschere già pronte: riuso (%d file)" % existing)
+                    else:
+                        runner = self.mask_runner or self._default_mask_runner
+                        if self.mask_runner is None and not self.settings.masks_available:
+                            raise RuntimeError(
+                                "Maschere richieste ma SAM2/pesi non disponibili: installa l'extra 'masks' "
+                                "(uv sync --extra masks) o imposta PHOTO3D_SAM_WEIGHTS."
+                            )
+                        self.storage.update(session_id, stage="masks", progress=0.0)
+                        on_line("INFO passo maschere (SAM2)")
+                        mres = runner(st["directory"], st.get("objectPoint"), st.get("objectPhoto"), on_line)
+                        mres = mres or {}
+                        self.storage.update(
+                            session_id,
+                            masksCovered=mres.get("covered"),
+                            maskCoverage=mres.get("masks", {}),
+                            maskFailed=mres.get("failed", []),
+                            masksFor=signature,
                         )
-                    self.storage.update(session_id, stage="masks", progress=0.0)
-                    on_line("INFO passo maschere (SAM2)")
-                    mres = runner(st["directory"], st.get("objectPoint"), st.get("objectPhoto"), on_line)
-                    mres = mres or {}
-                    self.storage.update(
-                        session_id,
-                        masksCovered=mres.get("covered"),
-                        maskCoverage=mres.get("masks", {}),
-                        maskFailed=mres.get("failed", []),
-                    )
 
                 code = self.runner(argv, env, on_line)
             if code == 0:

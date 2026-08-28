@@ -1,3 +1,5 @@
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import Photo3DCore
 import SwiftUI
 
@@ -69,38 +71,28 @@ struct MaskedThumbnail: View {
     }
 }
 
-/// Trasforma una maschera bianco/nero nel solo contorno colorato (con un velo sull'oggetto).
+/// Dalla maschera bianco/nero ricava il contorno dell'oggetto.
+///
+/// Il bordo si ottiene con il **gradiente morfologico** (dilatazione meno erosione): è il vero
+/// perimetro della forma. Il tentativo precedente — rimpicciolire la maschera e sottrarla — su
+/// sagome frastagliate produceva filamenti sparsi che non seguivano l'oggetto.
 enum MaskOutline {
-    static func render(mask: UIImage, color: UIColor = .systemYellow) -> UIImage? {
+    static func render(mask: UIImage, color: UIColor = .systemYellow, edgeRadius: Double = 2) -> UIImage? {
         guard let cg = mask.cgImage else { return nil }
-        let size = CGSize(width: cg.width, height: cg.height)
-        let renderer = UIGraphicsImageRenderer(size: size, format: {
-            let f = UIGraphicsImageRendererFormat.default(); f.opaque = false; f.scale = 1; return f
-        }())
-        return renderer.image { ctx in
-            let rect = CGRect(origin: .zero, size: size)
-            // velo sull'oggetto
-            ctx.cgContext.saveGState()
-            ctx.cgContext.clip(to: rect, mask: cg)
-            color.withAlphaComponent(0.22).setFill()
-            ctx.cgContext.fill(rect)
-            ctx.cgContext.restoreGState()
-            // contorno: differenza tra la maschera e la stessa rimpicciolita
-            ctx.cgContext.saveGState()
-            ctx.cgContext.clip(to: rect, mask: cg)
-            color.setFill()
-            ctx.cgContext.fill(rect)
-            ctx.cgContext.restoreGState()
-            ctx.cgContext.setBlendMode(.destinationOut)
-            let inset = max(size.width, size.height) * 0.012
-            let inner = rect.insetBy(dx: inset, dy: inset)
-            if let scaled = cg.cropping(to: rect) {
-                ctx.cgContext.saveGState()
-                ctx.cgContext.clip(to: inner, mask: scaled)
-                UIColor.black.setFill()
-                ctx.cgContext.fill(inner)
-                ctx.cgContext.restoreGState()
-            }
-        }
+        let source = CIImage(cgImage: cg)
+        let edges = source.applyingFilter("CIMorphologyGradient", parameters: [kCIInputRadiusKey: edgeRadius])
+        let solid = CIImage(color: CIColor(color: color)).cropped(to: source.extent)
+
+        // velo sull'oggetto: rende leggibile la selezione anche in miniatura
+        let veil = solid
+            .applyingFilter("CIBlendWithMask", parameters: ["inputMaskImage": source])
+            .applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: 0.28)])
+        let line = solid.applyingFilter("CIBlendWithMask", parameters: ["inputMaskImage": edges])
+        let composed = line.composited(over: veil)
+
+        guard let out = context.createCGImage(composed, from: source.extent) else { return nil }
+        return UIImage(cgImage: out)
     }
+
+    private static let context = CIContext(options: [.useSoftwareRenderer: false])
 }

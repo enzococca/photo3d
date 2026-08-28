@@ -22,6 +22,7 @@ PRESETS: Dict[str, Dict[str, Any]] = {
     "high": {"match_downscale": 1, "depth_downscale": 2, "face_count": "HighFaceCount", "texture_size": 8192},
 }
 MIN_ALIGNED_CAMERAS = 3
+CONFIDENCE_MIN = 2
 MIN_ALIGNED_FRACTION = 0.25
 
 
@@ -148,6 +149,17 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
         progress=P("buildPointCloud"),
     )
     doc.save()
+
+    # Pulizia: via i punti visti da poche foto (lembi di sfondo ai bordi, rumore).
+    pc = getattr(chunk, "point_cloud", None)
+    if pc is not None:
+        pc.setConfidenceFilter(0, CONFIDENCE_MIN - 1)
+        pc.removePoints(list(range(128)))
+        pc.resetFilters()
+        pc.compactPoints()
+        out.write("INFO nuvola ripulita: tolta confidenza < %d\n" % CONFIDENCE_MIN)
+        doc.save()
+
     chunk.exportPointCloud(
         path=cloud_path,
         source_data=ms.PointCloudData,
@@ -158,13 +170,21 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
     )
 
     chunk.buildModel(
-        source_data=ms.DepthMapsData,
+        source_data=ms.PointCloudData,
         surface_type=ms.Arbitrary,
         face_count=getattr(ms, cfg["face_count"]),
         build_texture=False,
         progress=P("buildModel"),
     )
     doc.save()
+
+    # Via i pezzi staccati (frammenti di scala metrica, isole di sfondo).
+    if getattr(chunk, "model", None) is not None:
+        total_faces = len(chunk.model.faces)
+        min_component = max(1000, total_faces // 10)
+        chunk.model.removeComponents(min_component)
+        out.write("INFO componenti staccati rimossi (< %d facce)\n" % min_component)
+        doc.save()
 
     chunk.buildUV(mapping_mode=ms.GenericMapping, page_count=1, texture_size=cfg["texture_size"], progress=P("buildUV"))
     chunk.buildTexture(

@@ -88,3 +88,52 @@ def test_rejects_regions_far_from_reference_size(tmp_path):
     assert res["failed"] == []
     assert len(calls) >= 3                            # ha scartato il frammento e continuato a cercare
     assert res["masks"]["IMG_1"] > 5                  # ha preso l'oggetto, non il frammento
+
+
+def test_refine_removes_background_seen_through_holes(tmp_path):
+    """Il tavolo chiaro visto attraverso il foro del frammento non deve restare nella maschera."""
+    h, w = 60, 60
+    rgb = np.full((h, w, 3), 230, np.uint8)          # sfondo chiaro
+    rgb[10:50, 10:50] = 40                            # oggetto scuro
+    rgb[25:35, 25:35] = 225                           # foro: si vede il tavolo
+    mask = np.zeros((h, w), np.uint8)
+    mask[10:50, 10:50] = 1                            # SAM riempie il foro
+    out = masks.refine_mask(rgb, mask, object_color=np.array([40, 40, 40.0]),
+                            background_color=np.array([230, 230, 230.0]))
+    assert out[30, 30] == 0                           # foro rimosso
+    assert out[15, 15] == 1                           # oggetto intatto
+    assert out.sum() < mask.sum()
+
+
+def test_refine_keeps_mask_when_it_would_destroy_it(tmp_path):
+    """Se il criterio colore toglierebbe quasi tutto (oggetto simile allo sfondo), non tocca nulla."""
+    rgb = np.full((40, 40, 3), 200, np.uint8)
+    mask = np.zeros((40, 40), np.uint8); mask[5:35, 5:35] = 1
+    out = masks.refine_mask(rgb, mask, object_color=np.array([40, 40, 40.0]),
+                            background_color=np.array([200, 200, 200.0]))
+    assert (out == mask).all()
+
+
+def test_refine_noop_without_colors():
+    mask = np.ones((10, 10), np.uint8)
+    rgb = np.zeros((10, 10, 3), np.uint8)
+    assert (masks.refine_mask(rgb, mask, None, None) == mask).all()
+
+
+def test_generate_refines_hole_with_real_flow(tmp_path):
+    (tmp_path / "photos").mkdir()
+    from PIL import Image as PILImage
+    rgb = np.full((60, 60, 3), 230, np.uint8)
+    rgb[10:50, 10:50] = 40
+    rgb[25:35, 25:35] = 225
+    PILImage.fromarray(rgb).save(tmp_path / "photos" / "IMG_0.jpg")
+
+    def disk_predict(arr, pos, neg):
+        m = np.zeros(arr.shape[:2], np.uint8)
+        m[10:50, 10:50] = 1
+        return m
+
+    res = masks.generate_masks(tmp_path, {"x": 0.3, "y": 0.3}, disk_predict)
+    out = np.asarray(PILImage.open(tmp_path / "masks" / "IMG_0.png"))
+    assert out[30, 30] == 0 and out[15, 15] == 255
+    assert res["failed"] == []

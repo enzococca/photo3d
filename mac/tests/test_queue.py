@@ -178,3 +178,29 @@ def test_queue_tracks_stage_from_swallowed_progress(storage, settings):
     storage.update(SID, status="queued")
     q.process(SID)
     assert "buildTexture" in stages
+
+
+def test_masks_reused_when_point_unchanged(storage, settings, tmp_path):
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=True,
+                   object_point={"x": 0.5, "y": 0.5}, object_photo="IMG_0001.jpg")
+    storage.save_photo(SID, "IMG_0001.jpg", [b"x"])
+    storage.update(SID, status="queued")
+    calls = []
+
+    def fake_masks(session_dir, object_point, object_photo, log):
+        calls.append(1)
+        from pathlib import Path
+        (Path(session_dir) / "masks" / "IMG_0001.png").write_bytes(b"\x89PNG")
+        return {"covered": 10.0, "masks": {"IMG_0001": 10.0}, "failed": []}
+
+    q = ProcessingQueue(storage, settings, runner=script_runner([]), mask_runner=fake_masks)
+    q.process(SID)
+    assert calls == [1] and storage.status(SID)["status"] == "done"
+    # rilancio identico: le maschere NON vanno rigenerate
+    storage.update(SID, status="queued")
+    q.process(SID)
+    assert calls == [1]
+    # cambio il punto: vanno rigenerate
+    storage.update(SID, status="queued", objectPoint={"x": 0.2, "y": 0.2})
+    q.process(SID)
+    assert calls == [1, 1]
