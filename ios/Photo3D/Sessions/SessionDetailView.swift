@@ -35,9 +35,16 @@ struct SessionDetailView: View {
         store.update(s)
     }
 
-    private var medianPhotoURL: URL? {
+    private var referencePhoto: PhotoRecord? {
         guard let session, !session.photos.isEmpty else { return nil }
-        let photo = session.photos[session.photos.count / 2]
+        if let name = session.objectPhoto, let match = session.photos.first(where: { $0.filename == name }) {
+            return match
+        }
+        return session.photos[session.photos.count / 2]
+    }
+
+    private var medianPhotoURL: URL? {
+        guard let session, let photo = referencePhoto else { return nil }
         return store.photoURL(for: session, filename: photo.filename)
     }
     private var job: UploadJob? { uploader.jobs[sessionID] }
@@ -99,7 +106,12 @@ struct SessionDetailView: View {
             if let url = medianPhotoURL {
                 ObjectPointPicker(imageURL: url, point: Binding(
                     get: { store.session(id: sessionID)?.objectPoint },
-                    set: { v in mutate { $0.objectPoint = v } }))
+                    set: { [reference = referencePhoto?.filename] v in
+                        mutate {
+                            $0.objectPoint = v
+                            $0.objectPhoto = v == nil ? nil : reference
+                        }
+                    }))
             }
         }
         .sheet(isPresented: $showDestination) {

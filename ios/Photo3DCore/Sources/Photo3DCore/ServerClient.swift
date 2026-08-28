@@ -78,7 +78,8 @@ public struct ServerClient: Sendable {
         let body = CreateSessionBody(
             id: session.id.uuidString, name: session.name, createdAt: session.createdAt,
             preset: session.preset, device: device, useMasks: session.useMasks,
-            objectPoint: session.objectPoint, destination: session.destination,
+            objectPoint: session.objectPoint, objectPhoto: session.objectPhoto,
+            destination: session.destination,
             subfolder: session.subfolder
         )
         r.httpBody = try CaptureSession.makeEncoder().encode(body)
@@ -186,6 +187,7 @@ struct CreateSessionBody: Encodable {
     let device: String
     let useMasks: Bool
     let objectPoint: NormalizedPoint?
+    let objectPhoto: String?
     let destination: String?
     let subfolder: String?
 }

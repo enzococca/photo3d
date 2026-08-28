@@ -137,6 +137,11 @@ def test_create_with_masks_and_object_point(client):
     assert r.json()["useMasks"] is True and r.json()["objectPoint"] == {"x": 0.5, "y": 0.42}
 
 
+def test_create_stores_object_photo(client):
+    r = client.post("/api/sessions", json={**BODY, "objectPoint": {"x": 0.4, "y": 0.6}, "objectPhoto": "IMG_0007.jpg"})
+    assert r.status_code == 201 and r.json()["objectPhoto"] == "IMG_0007.jpg"
+
+
 def test_create_rejects_unwritable_destination(client):
     r = client.post("/api/sessions", json={**BODY, "destination": "/no/such/writable/path"})
     assert r.status_code == 400

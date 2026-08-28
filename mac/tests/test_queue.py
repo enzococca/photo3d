@@ -112,13 +112,14 @@ def test_enqueue_processes_in_background(storage, settings):
 
 
 def test_masks_step_runs_before_metashape(storage, settings):
-    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=True, object_point={"x": 0.5, "y": 0.5})
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=True,
+                   object_point={"x": 0.5, "y": 0.5}, object_photo="IMG_0001.jpg")
     storage.save_photo(SID, "IMG_0001.jpg", [b"x"])
     storage.update(SID, status="queued")
     calls = []
 
-    def fake_masks(session_dir, object_point, log):
-        calls.append((session_dir, object_point))
+    def fake_masks(session_dir, object_point, object_photo, log):
+        calls.append((session_dir, object_point, object_photo))
         log("PROGRESS masks 100")
         return {"covered": 37.5}
 
@@ -127,7 +128,7 @@ def test_masks_step_runs_before_metashape(storage, settings):
     q.process(SID)
     st = storage.status(SID)
     assert st["status"] == "done"
-    assert calls and calls[0][1] == {"x": 0.5, "y": 0.5}
+    assert calls and calls[0][1] == {"x": 0.5, "y": 0.5} and calls[0][2] == "IMG_0001.jpg"
     assert st["masksCovered"] == 37.5
 
 

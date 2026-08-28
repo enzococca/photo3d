@@ -105,6 +105,7 @@ class SessionStorage:
         *,
         use_masks: bool = True,
         object_point: Optional[dict] = None,
+        object_photo: Optional[str] = None,
         destination: Optional[str] = None,
         subfolder: str = "",
     ) -> tuple[dict, bool]:
@@ -135,6 +136,7 @@ class SessionStorage:
                 "device": device,
                 "useMasks": use_masks,
                 "objectPoint": object_point,
+                "objectPhoto": object_photo,
                 "subfolder": sub,
                 "status": "created",
                 "stage": None,

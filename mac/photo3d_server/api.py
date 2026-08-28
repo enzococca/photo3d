@@ -31,6 +31,7 @@ class CreateSessionBody(BaseModel):
     device: str = ""
     useMasks: bool = True
     objectPoint: Optional[NormalizedPointBody] = None
+    objectPhoto: Optional[str] = None
     destination: Optional[str] = None
     subfolder: str = ""
 
@@ -84,6 +85,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             body.id, body.name, body.createdAt, body.preset, body.device,
             use_masks=body.useMasks,
             object_point=(body.objectPoint.model_dump() if body.objectPoint else None),
+            object_photo=body.objectPhoto,
             destination=body.destination,
             subfolder=body.subfolder,
         )

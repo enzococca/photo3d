@@ -46,7 +46,7 @@ class ProcessingQueue:
         storage: SessionStorage,
         settings: Settings,
         runner: Optional[Runner] = None,
-        mask_runner: Optional[Callable[[str, Optional[dict], Callable[[str], None]], dict]] = None,
+        mask_runner: Optional[Callable[[str, Optional[dict], Optional[str], Callable[[str], None]], dict]] = None,
     ):
         self.storage = storage
         self.settings = settings
@@ -120,7 +120,7 @@ class ProcessingQueue:
                         )
                     self.storage.update(session_id, stage="masks", progress=0.0)
                     on_line("INFO passo maschere (SAM2)")
-                    mres = runner(st["directory"], st.get("objectPoint"), on_line)
+                    mres = runner(st["directory"], st.get("objectPoint"), st.get("objectPhoto"), on_line)
                     self.storage.update(session_id, masksCovered=(mres or {}).get("covered"))
 
                 code = self.runner(argv, env, on_line)
@@ -147,11 +147,17 @@ class ProcessingQueue:
         finally:
             self.current = None
 
-    def _default_mask_runner(self, session_dir: str, object_point: Optional[dict], log: Callable[[str], None]) -> dict:
+    def _default_mask_runner(
+        self,
+        session_dir: str,
+        object_point: Optional[dict],
+        object_photo: Optional[str],
+        log: Callable[[str], None],
+    ) -> dict:
         from . import masks
 
         predict = masks.make_sam_predict(self.settings.sam_weights, log=log)
-        return masks.generate_masks(Path(session_dir), object_point, predict, log=log)
+        return masks.generate_masks(Path(session_dir), object_point, predict, log=log, object_photo=object_photo)
 
     @staticmethod
     def _read_result(ms_dir: Path) -> dict:

@@ -62,6 +62,8 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
     public var localStatus: LocalStatus
     public var useMasks: Bool
     public var objectPoint: NormalizedPoint?
+    /// Foto su cui l'utente ha toccato l'oggetto: è il riferimento per le maschere.
+    public var objectPhoto: String?
     public var destination: String?
     public var subfolder: String?
 
@@ -74,6 +76,7 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         localStatus: LocalStatus = .capturing,
         useMasks: Bool = true,
         objectPoint: NormalizedPoint? = nil,
+        objectPhoto: String? = nil,
         destination: String? = nil,
         subfolder: String? = nil
     ) {
@@ -85,13 +88,14 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         self.localStatus = localStatus
         self.useMasks = useMasks
         self.objectPoint = objectPoint
+        self.objectPhoto = objectPhoto
         self.destination = destination
         self.subfolder = subfolder
     }
 
     // Decodifica tollerante: le sessioni salvate prima di v2 non hanno i campi nuovi.
     enum CodingKeys: String, CodingKey {
-        case id, name, createdAt, preset, photos, localStatus, useMasks, objectPoint, destination, subfolder
+        case id, name, createdAt, preset, photos, localStatus, useMasks, objectPoint, objectPhoto, destination, subfolder
     }
 
     public init(from decoder: Decoder) throws {
@@ -104,6 +108,7 @@ public struct CaptureSession: Codable, Identifiable, Hashable, Sendable {
         localStatus = try c.decodeIfPresent(LocalStatus.self, forKey: .localStatus) ?? .capturing
         useMasks = try c.decodeIfPresent(Bool.self, forKey: .useMasks) ?? true
         objectPoint = try c.decodeIfPresent(NormalizedPoint.self, forKey: .objectPoint)
+        objectPhoto = try c.decodeIfPresent(String.self, forKey: .objectPhoto)
         destination = try c.decodeIfPresent(String.self, forKey: .destination)
         subfolder = try c.decodeIfPresent(String.self, forKey: .subfolder)
     }

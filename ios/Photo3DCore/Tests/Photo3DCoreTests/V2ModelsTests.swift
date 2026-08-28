@@ -7,6 +7,7 @@ import Testing
         var s = CaptureSession(name: "Vaso", createdAt: Date(timeIntervalSince1970: 1_787_928_612), preset: .high)
         #expect(s.useMasks == true && s.objectPoint == nil)
         s.objectPoint = NormalizedPoint(x: 0.5, y: 0.4)
+        s.objectPhoto = "IMG_0007.jpg"
         s.destination = "/Volumes/SSD/Photo3D"
         s.subfolder = "Scavo A"
         let data = try CaptureSession.makeEncoder().encode(s)
@@ -49,6 +50,7 @@ import Testing
     @Test func createBodyIncludesMasksAndDestination() throws {
         var session = CaptureSession(id: sid, name: "Vaso", createdAt: Date(timeIntervalSince1970: 1_787_928_612), preset: .high)
         session.objectPoint = NormalizedPoint(x: 0.5, y: 0.4)
+        session.objectPhoto = "IMG_0007.jpg"
         session.destination = "/Volumes/SSD/Photo3D"
         session.subfolder = "Scavo A"
         let client = ServerClient(endpoint: endpoint)
@@ -59,6 +61,7 @@ import Testing
         #expect(obj?["subfolder"] as? String == "Scavo A")
         let point = obj?["objectPoint"] as? [String: Any]
         #expect(point?["x"] as? Double == 0.5)
+        #expect(obj?["objectPhoto"] as? String == "IMG_0007.jpg")
     }
 
     @Test func destinationsAndExportRequests() {
