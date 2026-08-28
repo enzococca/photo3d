@@ -51,6 +51,38 @@ def check_groups_aligned(chunk, groups, out):
             )
 
 
+MIN_BRIDGE_TRACKS = 100
+
+
+def check_groups_bridged(chunk, groups, out):
+    """Camere tutte allineate non bastano: senza track visti da ENTRAMBI i gruppi le due
+    posizioni possono galleggiare ognuna nel suo pezzo. Conteggio come in vaso_pipeline2."""
+    tie_points = getattr(chunk, "tie_points", None)
+    projections = getattr(tie_points, "projections", None)
+    if projections is None:
+        out.write("INFO track ponte: tie point non disponibili, verifica saltata\n")
+        return
+    seen = {}
+    for cam in chunk.cameras:
+        if cam.transform is None:
+            continue
+        prefix = cam.label.split("_", 1)[0]
+        try:
+            proj = projections[cam]
+        except (KeyError, TypeError):
+            continue
+        for pr in proj:
+            seen.setdefault(pr.track_id, set()).add(prefix)
+    bridged = sum(1 for gs in seen.values() if len(gs) >= 2)
+    out.write("INFO track ponte fra i gruppi: %d\n" % bridged)
+    if bridged < MIN_BRIDGE_TRACKS:
+        raise RuntimeError(
+            "Fusione: solo %d punti in comune fra le posizioni (ne servono almeno %d). "
+            "Le due meta' non si agganciano davvero: servono foto di raccordo che "
+            "inquadrino le stesse zone dell'oggetto in entrambe le posizioni." % (bridged, MIN_BRIDGE_TRACKS)
+        )
+
+
 def build_chunks_merge(doc, ms, photos, masks_dir, cfg, P, out, merge):
     """Metodo 'chunks': un chunk per posizione, allineati da Metashape e poi fusi.
 
@@ -251,13 +283,28 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
         # sfondo cambia rispetto all'oggetto e senza maschere l'aggancio avviene sul tavolo
         # (ricetta vaso_pipeline2 di Lagoi).
         merge_masked = bool(merge)
-        chunk.matchPhotos(
+        match_kwargs = dict(
             downscale=cfg["match_downscale"],
             generic_preselection=True,
             reference_preselection=False,
-            filter_mask=merge_masked,
+            filter_mask=False,
             progress=P("matchPhotos"),
         )
+        if merge_masked:
+            # Ricetta vaso_pipeline2 (Lagoi), misurata: 116/116 camere. Col filtro maschera i
+            # keypoint vivono solo sull'oggetto, quindi servono tutta la risoluzione, keypoint
+            # abbondanti e track ILLIMITATI; il preset qui non comanda (provato con downscale=2 e
+            # tiepoint_limit=4000: 8/170 camere).
+            match_kwargs.update(
+                downscale=1,
+                filter_mask=True,
+                mask_tiepoints=True,
+                keypoint_limit=60000,
+                tiepoint_limit=0,
+                guided_matching=True,
+                reset_matches=True,
+            )
+        chunk.matchPhotos(**match_kwargs)
         chunk.alignCameras(progress=P("alignCameras"))
         doc.save()
 
@@ -266,6 +313,7 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
         out.write("INFO camere allineate %d/%d\n" % (aligned, total))
         if merge:
             check_groups_aligned(chunk, merge["groups"], out)
+            check_groups_bridged(chunk, merge["groups"], out)
         needed = max(MIN_ALIGNED_CAMERAS, int(total * MIN_ALIGNED_FRACTION))
         if aligned < needed:
             raise RuntimeError(

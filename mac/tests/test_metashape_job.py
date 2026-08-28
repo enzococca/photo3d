@@ -351,7 +351,45 @@ def test_merge_masked_forces_mask_filter_in_matching(session_dir):
     job.run(str(session_dir), "medium", fake_metashape(log), out=io.StringIO())
     kwargs = dict(log)
     assert kwargs["matchPhotos"]["filter_mask"] is True    # unica eccezione alla regola
+    # ricetta vaso_pipeline2: piena risoluzione e track illimitati, qualunque sia il preset
+    assert kwargs["matchPhotos"]["downscale"] == 1
+    assert kwargs["matchPhotos"]["guided_matching"] is True
+    assert kwargs["matchPhotos"]["tiepoint_limit"] == 0
+    assert kwargs["matchPhotos"]["mask_tiepoints"] is True
     assert "generateMasks" in [n for n, _ in log]
+
+
+def test_merge_masked_fails_without_bridge_tracks(session_dir):
+    """Tutte le camere allineate ma nessun track visto da entrambi i gruppi: fermarsi."""
+    merged_session(session_dir)
+    log = []
+    ms = fake_metashape(log)
+
+    class Proj:
+        def __init__(self, track_id): self.track_id = track_id
+
+    class IslandChunk(FakeChunk):
+        def alignCameras(self, **kw):
+            super().alignCameras(**kw)
+            # ogni gruppo vede solo track propri (nessun ponte)
+            per_cam = {}
+            for i, cam in enumerate(self.cameras):
+                base = 1000 if cam.label.startswith("b_") else 0
+                per_cam[id(cam)] = [Proj(base + i), Proj(base + i + 1)]
+
+            class ProjMap:  # l'API vera indicizza per camera; il fake non e' hashabile
+                def __getitem__(_s, cam): return per_cam[id(cam)]
+
+            from types import SimpleNamespace as NS
+            self.tie_points = NS(projections=ProjMap())
+
+    class Doc(FakeDocument):
+        def addChunk(self):
+            return IslandChunk(self.log)
+
+    ms.Document = lambda: Doc(log)
+    with pytest.raises(RuntimeError, match="in comune"):
+        job.run(str(session_dir), "medium", ms, out=io.StringIO())
 
 
 def test_merge_masked_fails_if_one_group_does_not_align(session_dir):
