@@ -1,0 +1,156 @@
+import Foundation
+
+public protocol HTTPTransport: Sendable {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
+    func upload(_ request: URLRequest, fromFile fileURL: URL) async throws -> (Data, HTTPURLResponse)
+}
+
+public struct URLSessionTransport: HTTPTransport {
+    private let session: URLSession
+
+    public init(session: URLSession = .shared) {
+        self.session = session
+    }
+
+    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw ServerClientError.invalidResponse }
+        return (data, http)
+    }
+
+    public func upload(_ request: URLRequest, fromFile fileURL: URL) async throws -> (Data, HTTPURLResponse) {
+        let (data, response) = try await session.upload(for: request, fromFile: fileURL)
+        guard let http = response as? HTTPURLResponse else { throw ServerClientError.invalidResponse }
+        return (data, http)
+    }
+}
+
+public enum ServerClientError: Error, Equatable, LocalizedError, Sendable {
+    case invalidResponse
+    case httpStatus(Int, String)
+    case photoCountMismatch(expected: Int, received: Int)
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidResponse:
+            "Risposta non valida dal server"
+        case .httpStatus(let code, let detail):
+            "Errore HTTP \(code): \(detail)"
+        case .photoCountMismatch(let expected, let received):
+            "Il Mac ha ricevuto \(received) foto su \(expected)"
+        }
+    }
+}
+
+/// Client dell'API di photo3d-server. I builder di richiesta sono puri e testabili.
+public struct ServerClient: Sendable {
+    public let endpoint: ServerEndpoint
+    private let transport: any HTTPTransport
+
+    public init(endpoint: ServerEndpoint, transport: any HTTPTransport = URLSessionTransport()) {
+        self.endpoint = endpoint
+        self.transport = transport
+    }
+
+    // MARK: - Request builders
+
+    public func healthRequest() -> URLRequest {
+        request("GET", "/api/health")
+    }
+
+    public func statusRequest(sessionID: UUID) -> URLRequest {
+        request("GET", "/api/sessions/\(sessionID.uuidString)")
+    }
+
+    public func createSessionRequest(_ session: CaptureSession, device: String) throws -> URLRequest {
+        var r = request("POST", "/api/sessions")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body = CreateSessionBody(
+            id: session.id.uuidString, name: session.name, createdAt: session.createdAt,
+            preset: session.preset, device: device
+        )
+        r.httpBody = try CaptureSession.makeEncoder().encode(body)
+        return r
+    }
+
+    public func uploadPhotoRequest(sessionID: UUID, filename: String) -> URLRequest {
+        var r = request("PUT", "/api/sessions/\(sessionID.uuidString)/photos/\(filename)")
+        r.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        r.timeoutInterval = 120
+        return r
+    }
+
+    public func finishRequest(sessionID: UUID, expectedPhotoCount: Int) throws -> URLRequest {
+        var r = request("POST", "/api/sessions/\(sessionID.uuidString)/finish")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONEncoder().encode(["expectedPhotoCount": expectedPhotoCount])
+        return r
+    }
+
+    private func request(_ method: String, _ path: String) -> URLRequest {
+        var r = URLRequest(url: endpoint.baseURL.appending(path: path))
+        r.httpMethod = method
+        r.timeoutInterval = 15
+        return r
+    }
+
+    // MARK: - Calls
+
+    public func health() async throws -> ServerHealth {
+        try Self.decode(try await transport.send(healthRequest()))
+    }
+
+    public func createSession(_ session: CaptureSession, device: String) async throws -> ServerStatus {
+        try Self.decode(try await transport.send(try createSessionRequest(session, device: device)))
+    }
+
+    public func status(sessionID: UUID) async throws -> ServerStatus {
+        try Self.decode(try await transport.send(statusRequest(sessionID: sessionID)))
+    }
+
+    public func uploadPhoto(sessionID: UUID, filename: String, fileURL: URL) async throws -> PhotoRecord {
+        let request = uploadPhotoRequest(sessionID: sessionID, filename: filename)
+        return try Self.decode(try await transport.upload(request, fromFile: fileURL))
+    }
+
+    public func finish(sessionID: UUID, expectedPhotoCount: Int) async throws -> ServerStatus {
+        let (data, http) = try await transport.send(try finishRequest(sessionID: sessionID, expectedPhotoCount: expectedPhotoCount))
+        if http.statusCode == 409, let envelope = try? JSONDecoder().decode(MismatchEnvelope.self, from: data) {
+            throw ServerClientError.photoCountMismatch(expected: envelope.detail.expected, received: envelope.detail.received)
+        }
+        return try Self.decode((data, http))
+    }
+
+    // MARK: - Helpers
+
+    private static func decode<T: Decodable>(_ result: (Data, HTTPURLResponse)) throws -> T {
+        let (data, http) = result
+        guard (200..<300).contains(http.statusCode) else {
+            throw ServerClientError.httpStatus(http.statusCode, detail(from: data))
+        }
+        return try CaptureSession.makeDecoder().decode(T.self, from: data)
+    }
+
+    static func detail(from data: Data) -> String {
+        if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let detail = object["detail"] {
+            return "\(detail)"
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
+struct CreateSessionBody: Encodable {
+    let id: String
+    let name: String
+    let createdAt: Date
+    let preset: ProcessingPreset
+    let device: String
+}
+
+struct MismatchEnvelope: Decodable {
+    struct Detail: Decodable {
+        let expected: Int
+        let received: Int
+    }
+    let detail: Detail
+}

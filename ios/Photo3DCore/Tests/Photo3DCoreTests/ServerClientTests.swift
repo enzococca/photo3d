@@ -1,0 +1,111 @@
+import Foundation
+import Testing
+@testable import Photo3DCore
+
+final class MockTransport: HTTPTransport, @unchecked Sendable {
+    var requests: [URLRequest] = []
+    var uploadedFiles: [URL] = []
+    var responses: [(Int, String)] = []
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        requests.append(request)
+        return next(for: request)
+    }
+
+    func upload(_ request: URLRequest, fromFile fileURL: URL) async throws -> (Data, HTTPURLResponse) {
+        requests.append(request)
+        uploadedFiles.append(fileURL)
+        return next(for: request)
+    }
+
+    private func next(for request: URLRequest) -> (Data, HTTPURLResponse) {
+        let (code, body) = responses.isEmpty ? (200, "{}") : responses.removeFirst()
+        let http = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+        return (Data(body.utf8), http)
+    }
+}
+
+@Suite struct ServerClientTests {
+    let endpoint = ServerEndpoint(name: "Mac", host: "172.16.13.84", port: 8765)
+    let sessionID = UUID(uuidString: "0F1B2C3D-0000-4000-8000-000000000001")!
+
+    func makeClient(_ transport: MockTransport = MockTransport()) -> (ServerClient, MockTransport) {
+        (ServerClient(endpoint: endpoint, transport: transport), transport)
+    }
+
+    @Test func requestBuilders() throws {
+        let (client, _) = makeClient()
+        let health = client.healthRequest()
+        #expect(health.httpMethod == "GET")
+        #expect(health.url?.absoluteString == "http://172.16.13.84:8765/api/health")
+
+        let status = client.statusRequest(sessionID: sessionID)
+        #expect(status.url?.absoluteString == "http://172.16.13.84:8765/api/sessions/0F1B2C3D-0000-4000-8000-000000000001")
+
+        let upload = client.uploadPhotoRequest(sessionID: sessionID, filename: "IMG_0001.jpg")
+        #expect(upload.httpMethod == "PUT")
+        #expect(upload.url?.path == "/api/sessions/0F1B2C3D-0000-4000-8000-000000000001/photos/IMG_0001.jpg")
+        #expect(upload.value(forHTTPHeaderField: "Content-Type") == "image/jpeg")
+
+        let finish = try client.finishRequest(sessionID: sessionID, expectedPhotoCount: 12)
+        #expect(finish.httpMethod == "POST")
+        #expect(finish.url?.path.hasSuffix("/finish") == true)
+        let finishBody = try JSONSerialization.jsonObject(with: finish.httpBody!) as? [String: Int]
+        #expect(finishBody == ["expectedPhotoCount": 12])
+    }
+
+    @Test func createSessionRequestBody() throws {
+        let (client, _) = makeClient()
+        let session = CaptureSession(id: sessionID, name: "Vaso", createdAt: Date(timeIntervalSince1970: 1_787_928_612), preset: .high)
+        let request = try client.createSessionRequest(session, device: "iPhone 17 Pro")
+        #expect(request.httpMethod == "POST")
+        #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as? [String: String]
+        #expect(body == [
+            "id": "0F1B2C3D-0000-4000-8000-000000000001",
+            "name": "Vaso",
+            "createdAt": "2026-08-28T14:50:12Z",
+            "preset": "high",
+            "device": "iPhone 17 Pro",
+        ])
+    }
+
+    @Test func healthDecodes() async throws {
+        let (client, transport) = makeClient()
+        transport.responses = [(200, #"{"name":"MacBook","version":"0.1.0","root":"/Volumes/SSD/Photo3D","metashapeAvailable":true,"freeBytes":123}"#)]
+        let health = try await client.health()
+        #expect(health.name == "MacBook" && health.metashapeAvailable && health.root == "/Volumes/SSD/Photo3D")
+    }
+
+    @Test func uploadPhotoSendsFileAndDecodesRecord() async throws {
+        let (client, transport) = makeClient()
+        transport.responses = [(200, #"{"filename":"IMG_0001.jpg","byteCount":5}"#)]
+        let file = URL(fileURLWithPath: "/tmp/IMG_0001.jpg")
+        let record = try await client.uploadPhoto(sessionID: sessionID, filename: "IMG_0001.jpg", fileURL: file)
+        #expect(record == PhotoRecord(filename: "IMG_0001.jpg", byteCount: 5))
+        #expect(transport.uploadedFiles == [file])
+    }
+
+    @Test func httpErrorsCarryDetail() async {
+        let (client, transport) = makeClient()
+        transport.responses = [(507, #"{"detail":"Spazio su disco insufficiente"}"#)]
+        await #expect(throws: ServerClientError.httpStatus(507, "Spazio su disco insufficiente")) {
+            _ = try await client.createSession(CaptureSession(name: "x", preset: .medium), device: "d")
+        }
+    }
+
+    @Test func finishMismatchIsTypedError() async {
+        let (client, transport) = makeClient()
+        transport.responses = [(409, #"{"detail":{"expected":3,"received":2}}"#)]
+        await #expect(throws: ServerClientError.photoCountMismatch(expected: 3, received: 2)) {
+            _ = try await client.finish(sessionID: sessionID, expectedPhotoCount: 3)
+        }
+    }
+
+    @Test func finishDecodesStatus() async throws {
+        let (client, transport) = makeClient()
+        transport.responses = [(200, #"{"id":"X","name":"Vaso","status":"queued","progress":0,"photoCount":3,"photos":{}}"#)]
+        let status = try await client.finish(sessionID: sessionID, expectedPhotoCount: 3)
+        #expect(status.status == .queued)
+    }
+}
