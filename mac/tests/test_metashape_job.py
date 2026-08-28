@@ -39,7 +39,10 @@ class FakeChunk:
             cb(100.0)
 
     def addPhotos(self, filenames, **kw):
-        self.cameras = [SimpleNamespace(transform=object()) for _ in filenames]
+        import os
+        self.cameras = [SimpleNamespace(transform=object(),
+                                        label=os.path.basename(f).rsplit(".", 1)[0])
+                        for f in filenames]
         self._rec("addPhotos", {"filenames": filenames, **kw})
 
     def matchPhotos(self, **kw): self._rec("matchPhotos", kw)
@@ -330,3 +333,79 @@ def test_no_scale_json_means_unscaled(session_dir):
     log = []
     res = job.run(str(session_dir), "medium", fake_metashape(log), out=io.StringIO())
     assert res.get("scale") is None
+
+
+def merged_session(session_dir, method="masked"):
+    (session_dir / "masks").mkdir(exist_ok=True)
+    for stem in ("a_IMG_0001", "a_IMG_0002", "b_IMG_0001"):
+        (session_dir / "photos" / f"{stem}.jpg").write_bytes(b"x")
+        (session_dir / "masks" / f"{stem}.png").write_bytes(b"\x89PNG")
+    for junk in (session_dir / "photos").glob("IMG_*.jpg"):
+        junk.unlink()
+    (session_dir / "merge.json").write_text(json.dumps({"method": method, "groups": {"a": "S1", "b": "S2"}}))
+
+
+def test_merge_masked_forces_mask_filter_in_matching(session_dir):
+    merged_session(session_dir)
+    log = []
+    job.run(str(session_dir), "medium", fake_metashape(log), out=io.StringIO())
+    kwargs = dict(log)
+    assert kwargs["matchPhotos"]["filter_mask"] is True    # unica eccezione alla regola
+    assert "generateMasks" in [n for n, _ in log]
+
+
+def test_merge_masked_fails_if_one_group_does_not_align(session_dir):
+    merged_session(session_dir)
+    log = []
+    ms = fake_metashape(log)
+
+    class HalfChunk(FakeChunk):
+        def addPhotos(self, filenames, **kw):
+            self.cameras = []
+            for f in filenames:
+                import os
+                stem = os.path.basename(f).rsplit(".", 1)[0]
+                cam = SimpleNamespace(label=stem, transform=None if stem.startswith("b_") else object())
+                self.cameras.append(cam)
+            self._rec("addPhotos", {"filenames": filenames, **kw})
+
+    class Doc(FakeDocument):
+        def addChunk(self):
+            return HalfChunk(self.log)
+
+    ms.Document = lambda: Doc(log)
+    with pytest.raises(RuntimeError, match="gruppo"):
+        job.run(str(session_dir), "medium", ms, out=io.StringIO())
+
+
+def test_merge_chunks_method_uses_align_and_merge(session_dir):
+    merged_session(session_dir, method="chunks")
+    log = []
+    ms = fake_metashape(log)
+
+    class Doc(FakeDocument):
+        def __init__(self, log_):
+            super().__init__(log_)
+            self.chunks = []
+            self.chunk = None
+
+        def addChunk(self):
+            c = FakeChunk(self.log)
+            self.chunks.append(c)
+            self.chunk = c
+            return c
+
+        def alignChunks(self, **kw): self.log.append(("alignChunks", kw))
+        def mergeChunks(self, **kw):
+            self.log.append(("mergeChunks", kw))
+            merged = FakeChunk(self.log)
+            merged.label = "Merged Chunk"
+            self.chunks.append(merged)
+            self.chunk = merged
+
+    ms.Document = lambda: Doc(log)
+    job.run(str(session_dir), "medium", ms, out=io.StringIO())
+    names = [n for n, _ in log]
+    assert "alignChunks" in names and "mergeChunks" in names
+    assert names.count("matchPhotos") == 2                 # un matching per gruppo
+    assert names.index("buildDepthMaps") > names.index("mergeChunks")

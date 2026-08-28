@@ -140,3 +140,25 @@ import Testing
         #expect(st.scale?.method == "tap" && st.scale?.lengthMM == 130)
     }
 }
+
+@Suite struct MergeClientTests {
+    @Test func mergeRequestBody() throws {
+        let client = ServerClient(endpoint: ServerEndpoint(host: "1.2.3.4", port: 1))
+        let a = UUID(), b = UUID()
+        let request = try client.mergeRequest(sessions: [a, b], method: "masked", name: "Vaso unito", preset: .high)
+        #expect(request.url?.path == "/api/merge")
+        #expect(request.httpMethod == "POST")
+        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any]
+        #expect((body?["sessions"] as? [String])?.count == 2)
+        #expect(body?["method"] as? String == "masked")
+        #expect(body?["name"] as? String == "Vaso unito")
+        #expect(body?["preset"] as? String == "high")
+    }
+
+    @Test func statusDecodesMergeInfo() throws {
+        let json = #"{"id":"X","status":"queued","progress":0,"photoCount":4,"photos":{},"merge":{"method":"masked","groups":{"a":"S1","b":"S2"}}}"#
+        let st = try CaptureSession.makeDecoder().decode(ServerStatus.self, from: Data(json.utf8))
+        #expect(st.merge?.method == "masked")
+        #expect(st.merge?.groups["a"] == "S1")
+    }
+}

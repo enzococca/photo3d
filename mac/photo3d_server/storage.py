@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-PHOTO_NAME_RE = re.compile(r"^[A-Za-z0-9_.-]+\.(jpe?g|JPE?G)$")
+# niente punto iniziale: su exFAT macOS crea sidecar AppleDouble (._IMG_x.jpg) che NON sono foto
+PHOTO_NAME_RE = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(jpe?g|JPE?G)$")
 MASK_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+\.png$")
 SUMMARY_FIELDS = ("id", "name", "createdAt", "preset", "status", "progress", "stage", "error")
 
@@ -216,6 +217,45 @@ class SessionStorage:
             if self._read(self._dir(session_id))["status"] == "created":
                 self.update(session_id, status="uploading")
         return size
+
+    @staticmethod
+    def _link_or_copy(src: Path, dst: Path) -> None:
+        """Hard link dove possibile; l'exFAT (SSD esterni) non li supporta → copia."""
+        try:
+            os.link(src, dst)
+        except OSError:
+            shutil.copy2(src, dst)
+
+    def create_merged(self, source_ids: list, name: str, method: str, preset: str) -> dict[str, Any]:
+        """Sessione nuova con le foto (e maschere) delle sorgenti replicate con prefisso
+        di gruppo (a_, b_, …): hard link dove il filesystem lo consente, copia altrove.
+        merge.json guida il job."""
+        import uuid
+
+        sources = [self.status(sid) for sid in source_ids]      # SessionNotFound se manca
+        merged_id = str(uuid.uuid4()).upper()
+        data, _ = self.create(merged_id, name, now_iso(), preset, use_masks=True)
+        directory = Path(data["directory"])
+        groups: dict[str, str] = {}
+        masks_complete = True
+        for index, src in enumerate(sources):
+            prefix = chr(ord("a") + index)
+            groups[prefix] = src["id"]
+            src_dir = Path(src["directory"])
+            for photo in sorted((src_dir / "photos").iterdir()):
+                if photo.is_file() and PHOTO_NAME_RE.match(photo.name):
+                    self._link_or_copy(photo, directory / "photos" / f"{prefix}_{photo.name}")
+                    mask = src_dir / "masks" / (photo.stem + ".png")
+                    if mask.is_file():
+                        self._link_or_copy(mask, directory / "masks" / f"{prefix}_{photo.stem}.png")
+                    else:
+                        masks_complete = False
+        (directory / "merge.json").write_text(json.dumps({"method": method, "groups": groups}))
+        updates: dict[str, Any] = {"merge": {"method": method, "groups": groups}}
+        if masks_complete:
+            # le maschere sono già tutte qui: il passo SAM2 va saltato
+            updates["masksFor"] = {"objectPoint": None, "objectPhoto": None}
+        return self.update(merged_id, **updates)
 
     def list(self) -> list[dict[str, Any]]:
         with self._lock:

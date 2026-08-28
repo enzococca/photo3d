@@ -24,6 +24,68 @@ PRESETS: Dict[str, Dict[str, Any]] = {
 MIN_ALIGNED_CAMERAS = 3
 
 
+def load_merge(session_dir):
+    path = os.path.join(session_dir, "merge.json")
+    if not os.path.isfile(path):
+        return None
+    try:
+        return json.load(open(path))
+    except ValueError:
+        return None
+
+
+def check_groups_aligned(chunk, groups, out):
+    """Ogni posizione deve agganciarsi: se un gruppo resta a terra, meglio fermarsi con
+    un messaggio utile che consegnare due metà sovrapposte a caso."""
+    for prefix in sorted(groups):
+        cams = [c for c in chunk.cameras if c.label.startswith(prefix + "_")]
+        aligned = sum(1 for c in cams if c.transform is not None)
+        out.write("INFO gruppo %s: %d/%d camere allineate\n" % (prefix, aligned, len(cams)))
+        # la soglia non può superare la dimensione del gruppo (gruppi piccoli nei test o nei raccordi)
+        needed = min(len(cams), max(MIN_ALIGNED_CAMERAS, int(len(cams) * MIN_ALIGNED_FRACTION)))
+        if aligned < needed:
+            raise RuntimeError(
+                "Fusione: il gruppo %s ha solo %d camere su %d allineate. "
+                "Le due posizioni non si agganciano (superficie troppo uniforme?): "
+                "riprova con più foto di raccordo o col metodo 'Allinea i chunk'." % (prefix, aligned, len(cams))
+            )
+
+
+def build_chunks_merge(doc, ms, photos, masks_dir, cfg, P, out, merge):
+    """Metodo 'chunks': un chunk per posizione, allineati da Metashape e poi fusi.
+
+    Nei tuoi appunti alignChunks può agganciare capovolto senza dirlo: il risultato va
+    guardato. Dentro ogni posizione lo sfondo è coerente, quindi il matching di gruppo
+    lavora senza maschere (più punti); le maschere restano per la ricostruzione.
+    """
+    groups = sorted(merge["groups"])
+    for prefix in groups:
+        group_photos = [p_ for p_ in photos if os.path.basename(p_).startswith(prefix + "_")]
+        chunk = doc.addChunk()
+        chunk.addPhotos(group_photos, progress=P("addPhotos"))
+        if os.path.isdir(masks_dir):
+            chunk.generateMasks(
+                path=os.path.join(masks_dir, "{filename}.png"),
+                masking_mode=ms.MaskingModeFile,
+                mask_operation=ms.MaskOperationReplacement,
+            )
+        chunk.matchPhotos(
+            downscale=cfg["match_downscale"],
+            generic_preselection=True,
+            reference_preselection=False,
+            filter_mask=False,
+            progress=P("matchPhotos"),
+        )
+        chunk.alignCameras(progress=P("alignCameras"))
+    doc.save()
+    out.write("INFO alignChunks fra %d gruppi\n" % len(groups))
+    doc.alignChunks()
+    doc.mergeChunks()
+    doc.save()
+    merged = doc.chunk
+    return merged
+
+
 def apply_scale(chunk, doc, ms, session_dir, out):
     """Mette il modello in scala reale, se scale.json lo chiede. Mai bloccante: al peggio
     il modello resta in unità arbitrarie con un INFO nel log.
@@ -131,6 +193,8 @@ def find_photos(session_dir: str) -> List[str]:
     photos_dir = os.path.join(session_dir, "photos")
     files = []
     for name in os.listdir(photos_dir) if os.path.isdir(photos_dir) else []:
+        if name.startswith("."):
+            continue
         if name.lower().endswith((".jpg", ".jpeg")):
             files.append(os.path.join(photos_dir, name))
     return sorted(files)
@@ -152,6 +216,7 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
     cloud_path = os.path.join(ms_dir, "pointcloud.ply")
     masks_dir = os.path.join(session_dir, "masks")
     has_masks = os.path.isdir(masks_dir) and any(f.lower().endswith(".png") for f in os.listdir(masks_dir))
+    merge = load_merge(session_dir)
 
     gpus = ms.app.enumGPUDevices()
     if gpus:
@@ -162,42 +227,51 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
 
     doc = ms.Document()
     doc.save(path=project_path)
-    chunk = doc.addChunk()
 
-    chunk.addPhotos(photos, progress=P("addPhotos"))
-    doc.save()
+    if merge and merge.get("method") == "chunks":
+        chunk = build_chunks_merge(doc, ms, photos, masks_dir, cfg, P, out, merge)
+        total = len(chunk.cameras)
+        aligned = sum(1 for c in chunk.cameras if c.transform is not None)
+    else:
+        chunk = doc.addChunk()
+        chunk.addPhotos(photos, progress=P("addPhotos"))
+        doc.save()
 
-    if has_masks:
-        out.write("INFO applico maschere da %s\n" % masks_dir)
-        chunk.generateMasks(
-            path=os.path.join(masks_dir, "{filename}.png"),
-            masking_mode=ms.MaskingModeFile,
-            mask_operation=ms.MaskOperationReplacement,
+        if has_masks:
+            out.write("INFO applico maschere da %s\n" % masks_dir)
+            chunk.generateMasks(
+                path=os.path.join(masks_dir, "{filename}.png"),
+                masking_mode=ms.MaskingModeFile,
+                mask_operation=ms.MaskOperationReplacement,
+            )
+
+        # Le maschere servono a ricostruire il solo oggetto, NON a cercare i punti comuni: su
+        # oggetti scuri e lisci, filtrando anche il matching restano pochissime feature (misurato:
+        # 3/96 con filtro, 96/96 senza). UNICA eccezione: la FUSIONE di due posizioni, dove lo
+        # sfondo cambia rispetto all'oggetto e senza maschere l'aggancio avviene sul tavolo
+        # (ricetta vaso_pipeline2 di Lagoi).
+        merge_masked = bool(merge)
+        chunk.matchPhotos(
+            downscale=cfg["match_downscale"],
+            generic_preselection=True,
+            reference_preselection=False,
+            filter_mask=merge_masked,
+            progress=P("matchPhotos"),
         )
+        chunk.alignCameras(progress=P("alignCameras"))
+        doc.save()
 
-    # Le maschere servono a ricostruire il solo oggetto, NON a cercare i punti comuni: su oggetti
-    # scuri e lisci, filtrando anche il matching restano pochissime feature e l'allineamento
-    # fallisce (misurato: 3 camere su 96 con filtro, 162 su 192 senza). Lo sfondo è fermo insieme
-    # all'oggetto, quindi usarlo per allineare è corretto; viene poi escluso dalle depth maps.
-    chunk.matchPhotos(
-        downscale=cfg["match_downscale"],
-        generic_preselection=True,
-        reference_preselection=False,
-        filter_mask=False,
-        progress=P("matchPhotos"),
-    )
-    chunk.alignCameras(progress=P("alignCameras"))
-    doc.save()
-
-    total = len(chunk.cameras)
-    aligned = sum(1 for c in chunk.cameras if c.transform is not None)
-    out.write("INFO camere allineate %d/%d\n" % (aligned, total))
-    needed = max(MIN_ALIGNED_CAMERAS, int(total * MIN_ALIGNED_FRACTION))
-    if aligned < needed:
-        raise RuntimeError(
-            "Solo %d foto su %d allineate (ne servono almeno %d): scatti troppo distanti tra loro, "
-            "poca sovrapposizione o soggetto senza dettagli riconoscibili." % (aligned, total, needed)
-        )
+        total = len(chunk.cameras)
+        aligned = sum(1 for c in chunk.cameras if c.transform is not None)
+        out.write("INFO camere allineate %d/%d\n" % (aligned, total))
+        if merge:
+            check_groups_aligned(chunk, merge["groups"], out)
+        needed = max(MIN_ALIGNED_CAMERAS, int(total * MIN_ALIGNED_FRACTION))
+        if aligned < needed:
+            raise RuntimeError(
+                "Solo %d foto su %d allineate (ne servono almeno %d): scatti troppo distanti tra "
+                "loro, poca sovrapposizione o soggetto senza dettagli riconoscibili." % (aligned, total, needed)
+            )
 
     chunk.buildDepthMaps(
         downscale=cfg["depth_downscale"],

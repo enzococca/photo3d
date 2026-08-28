@@ -120,3 +120,30 @@ def test_session_on_external_destination_survives_restart(tmp_path):
     s2 = SessionStorage(tmp_path / "root")
     assert s2.status(SID)["name"] == "Vaso"
     assert str(dest) in s2.status(SID)["directory"]
+
+
+def test_appledouble_sidecars_are_not_photos(storage):
+    """Su exFAT macOS affianca ._NOME.jpg a ogni file: non sono foto e non vanno toccati."""
+    make(storage)
+    d = storage.status(SID)["directory"]
+    from pathlib import Path
+    (Path(d) / "photos" / "._IMG_0001.jpg").write_bytes(b"junk")
+    storage.save_photo(SID, "IMG_0001.jpg", [b"vera"])
+    assert list(storage.manifest(SID)) == ["IMG_0001.jpg"]
+    merged = storage.create_merged([SID], "Unita", "masked", "medium")
+    assert sorted(merged["photos"]) == ["a_IMG_0001.jpg"]
+
+
+def test_merge_copies_when_hardlinks_unsupported(storage, monkeypatch):
+    """exFAT (Errno 45): niente hard link → si copia, senza far fallire la fusione."""
+    make(storage)
+    storage.save_photo(SID, "IMG_0001.jpg", [b"contenuto"])
+
+    def no_links(src, dst, *a, **k):
+        raise OSError(45, "Operation not supported")
+
+    monkeypatch.setattr("photo3d_server.storage.os.link", no_links)
+    merged = storage.create_merged([SID], "Unita", "masked", "medium")
+    from pathlib import Path
+    copied = Path(merged["directory"]) / "photos" / "a_IMG_0001.jpg"
+    assert copied.read_bytes() == b"contenuto"

@@ -17,6 +17,7 @@
 		2DB90FEA037F2070A6A99DA9 /* BackgroundUploader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00793CB0A9D3171607A0C9C4 /* BackgroundUploader.swift */; };
 		35712A71A129B134433D77EB /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 2E04891AB4BEF4D7A92A1733 /* Localizable.xcstrings */; };
 		3721F74B67731E43FD9A12A6 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1BCF641C78CFA717A71074 /* AppDelegate.swift */; };
+		397D72563021E993953B2492 /* MergeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB40F9C2186F1008A3953F07 /* MergeSheet.swift */; };
 		45C249BEFD167EEF060C199B /* Photo3DApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2251149F62763F6CCAB91334 /* Photo3DApp.swift */; };
 		4FEA4897899CB4C9FA3A955D /* HEICConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE836222F72271F60D8830C /* HEICConverter.swift */; };
 		552790B2FE7E4729D0E8CC62 /* ScaleBarPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9E4FCD03EA50D2BDC5BF2FC /* ScaleBarPicker.swift */; };
@@ -63,6 +64,7 @@
 		D724D7F187E2A9829E316F91 /* NewSessionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewSessionSheet.swift; sourceTree = "<group>"; };
 		DC71C0BB6248510C5C255E34 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		DE9523E42FB7FBB6D25C3278 /* ModelSharer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelSharer.swift; sourceTree = "<group>"; };
+		EB40F9C2186F1008A3953F07 /* MergeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MergeSheet.swift; sourceTree = "<group>"; };
 		F2A389516A4CE0DD096E6094 /* Photo3D.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Photo3D.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -165,6 +167,7 @@
 			children = (
 				81D20CF2FA69FA755CA301B5 /* DestinationPicker.swift */,
 				2C21EEB7A31E731AD2A77794 /* MaskedThumbnail.swift */,
+				EB40F9C2186F1008A3953F07 /* MergeSheet.swift */,
 				0FEF03C488A1B69203BE9B51 /* ModelViewer.swift */,
 				D724D7F187E2A9829E316F91 /* NewSessionSheet.swift */,
 				A55605CF5C23895B6CFB053C /* ObjectPointPicker.swift */,
@@ -263,6 +266,7 @@
 				598F1E44D41E484BE867EBD8 /* DestinationPicker.swift in Sources */,
 				4FEA4897899CB4C9FA3A955D /* HEICConverter.swift in Sources */,
 				C10124AD34A43DB26D59B94E /* MaskedThumbnail.swift in Sources */,
+				397D72563021E993953B2492 /* MergeSheet.swift in Sources */,
 				25C9B005BF9C075E4BA9E886 /* ModelSharer.swift in Sources */,
 				C3F193F14E1D3B5F213D83D3 /* ModelViewer.swift in Sources */,
 				90A7F63BF1B41E4DCD5968DF /* NewSessionSheet.swift in Sources */,

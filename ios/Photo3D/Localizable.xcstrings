@@ -1470,6 +1470,116 @@
           }
         }
       }
+    },
+    "Unisci con un'altra sessione…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge with another session…"
+          }
+        }
+      }
+    },
+    "Unisci sessioni": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge sessions"
+          }
+        }
+      }
+    },
+    "Unisci con": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge with"
+          }
+        }
+      }
+    },
+    "Serve un'altra sessione già inviata al Mac.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You need another session already sent to the Mac."
+          }
+        }
+      }
+    },
+    "Metodo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Method"
+          }
+        }
+      }
+    },
+    "Maschere (consigliato)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masks (recommended)"
+          }
+        }
+      }
+    },
+    "Allinea i chunk": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Align chunks"
+          }
+        }
+      }
+    },
+    "Con le maschere le foto delle due posizioni si allineano sull'oggetto, ignorando lo sfondo che cambia.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With masks, photos from both positions align on the object, ignoring the changing background."
+          }
+        }
+      }
+    },
+    "Nome della sessione unita": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merged session name"
+          }
+        }
+      }
+    },
+    "Unisci": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge"
+          }
+        }
+      }
+    },
+    "%@ + retro": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ + back"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

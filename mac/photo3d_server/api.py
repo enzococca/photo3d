@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional, Protocol
 
 from fastapi import FastAPI, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import VERSION
 from . import config as config_mod
@@ -45,6 +45,13 @@ class CreateSessionBody(BaseModel):
     rulerLengthMM: Optional[float] = None
     destination: Optional[str] = None
     subfolder: str = ""
+
+
+class MergeBody(BaseModel):
+    sessions: list[str] = Field(min_length=2, max_length=4)
+    method: str = "masked"
+    name: str = "Sessione unita"
+    preset: str = "medium"
 
 
 class FinishBody(BaseModel):
@@ -110,6 +117,20 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         )
         if not created:
             response.status_code = 200
+        return data
+
+    @app.post("/api/merge", status_code=201)
+    def merge_sessions(body: MergeBody) -> dict:
+        if body.method not in ("masked", "chunks"):
+            raise HTTPException(status_code=422, detail="Metodo di fusione sconosciuto")
+        if body.preset not in PRESET_NAMES:
+            raise HTTPException(status_code=422, detail=f"Preset sconosciuto: {body.preset}")
+        try:
+            data = storage.create_merged(body.sessions, body.name, body.method, body.preset)
+        except SessionNotFound:
+            raise HTTPException(status_code=404, detail="Sessione sorgente sconosciuta")
+        data = storage.update(data["id"], status="queued")
+        queue.enqueue(data["id"])
         return data
 
     @app.get("/api/sessions/{session_id}")

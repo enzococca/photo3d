@@ -62,6 +62,23 @@ public struct ServerClient: Sendable {
         request("GET", "/api/sessions/\(sessionID.uuidString)")
     }
 
+    /// Fusione di più sessioni già sul Mac in una nuova ricostruzione unica.
+    public func mergeRequest(sessions: [UUID], method: String, name: String, preset: ProcessingPreset) throws -> URLRequest {
+        var r = request("POST", "/api/merge")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONSerialization.data(withJSONObject: [
+            "sessions": sessions.map(\.uuidString),
+            "method": method,
+            "name": name,
+            "preset": preset.rawValue,
+        ])
+        return r
+    }
+
+    public func merge(sessions: [UUID], method: String, name: String, preset: ProcessingPreset) async throws -> ServerStatus {
+        try Self.decode(try await transport.send(try mergeRequest(sessions: sessions, method: method, name: name, preset: preset)))
+    }
+
     public func destinationsRequest() -> URLRequest {
         request("GET", "/api/destinations")
     }

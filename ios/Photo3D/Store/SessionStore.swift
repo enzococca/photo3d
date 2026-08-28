@@ -47,6 +47,14 @@ final class SessionStore {
         return session
     }
 
+    /// Registra una sessione creata sul server (es. fusione): nessuna foto locale, solo stato.
+    func adopt(_ session: CaptureSession) throws {
+        guard self.session(id: session.id) == nil else { return }
+        try FileManager.default.createDirectory(at: photosDirectory(for: session.id), withIntermediateDirectories: true)
+        try persist(session)
+        sessions.insert(session, at: 0)
+    }
+
     func update(_ session: CaptureSession) {
         guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
         sessions[index] = session

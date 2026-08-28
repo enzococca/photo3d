@@ -239,3 +239,41 @@ def test_create_and_finish_carry_scale_settings(client, storage, queue):
     assert r.status_code == 200
     assert r.json()["scaleBar"]["lengthMM"] == 200
     assert queue.enqueued == [SID]
+
+
+def make_uploaded(client, storage, sid, name, n=2):
+    client.post("/api/sessions", json={**BODY, "id": sid, "name": name})
+    for i in range(1, n + 1):
+        client.put(f"/api/sessions/{sid}/photos/IMG_000{i}.jpg", content=b"x" * (10 + i))
+    (storage.masks_dir(sid) / "IMG_0001.png").write_bytes(b"\x89PNG")
+    (storage.masks_dir(sid) / "IMG_0002.png").write_bytes(b"\x89PNG")
+
+
+def test_merge_creates_combined_session(client, storage, queue):
+    make_uploaded(client, storage, "A" * 32, "Lato uno")
+    make_uploaded(client, storage, "B" * 32, "Lato due")
+    r = client.post("/api/merge", json={"sessions": ["A" * 32, "B" * 32], "method": "masked", "name": "Vaso unito"})
+    assert r.status_code == 201, r.text
+    st = r.json()
+    mid = st["id"]
+    assert st["name"] == "Vaso unito" and st["useMasks"] is True
+    assert st["photoCount"] == 4
+    assert sorted(st["photos"]) == ["a_IMG_0001.jpg", "a_IMG_0002.jpg", "b_IMG_0001.jpg", "b_IMG_0002.jpg"]
+    from pathlib import Path
+    d = Path(st["directory"])
+    assert (d / "merge.json").is_file()
+    import json as j
+    merge = j.loads((d / "merge.json").read_text())
+    assert merge["method"] == "masked" and set(merge["groups"]) == {"a", "b"}
+    # maschere linkate e riuso attivo
+    assert sorted(p.name for p in (d / "masks").glob("*.png")) == \
+        ["a_IMG_0001.png", "a_IMG_0002.png", "b_IMG_0001.png", "b_IMG_0002.png"]
+    assert st["masksFor"] is not None
+    # ed è già in coda
+    assert queue.enqueued == [mid]
+
+
+def test_merge_requires_two_existing_sessions(client, storage):
+    make_uploaded(client, storage, "A" * 32, "Solo uno")
+    assert client.post("/api/merge", json={"sessions": ["A" * 32, "manca"], "method": "masked"}).status_code == 404
+    assert client.post("/api/merge", json={"sessions": ["A" * 32], "method": "masked"}).status_code == 422

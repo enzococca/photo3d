@@ -24,7 +24,7 @@ def _photos(session_dir: Path) -> list[Path]:
     photos = session_dir / "photos"
     if not photos.is_dir():
         return []
-    return sorted(p for p in photos.iterdir() if p.suffix.lower() in EXT)
+    return sorted(p for p in photos.iterdir() if p.suffix.lower() in EXT and not p.name.startswith('.'))
 
 
 def make_sam_predict(weights: Path, device: Optional[str] = None, log: Callable[[str], None] = print) -> Predict:

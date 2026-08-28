@@ -21,6 +21,7 @@ struct SessionDetailView: View {
     @State private var showObjectPicker = false
     @State private var showDestination = false
     @State private var showScaleBar = false
+    @State private var showMerge = false
     @State private var sharer = ModelSharer()
     @State private var downloader = ModelDownloader()
     @State private var modelURL: URL?
@@ -144,6 +145,16 @@ struct SessionDetailView: View {
                             $0.objectPhoto = v == nil ? nil : reference
                         }
                     }))
+            }
+        }
+        .sheet(isPresented: $showMerge) {
+            MergeSheet(session: session, endpoint: endpoint) { status in
+                if let id = UUID(uuidString: status.id) {
+                    var shell = CaptureSession(id: id, name: status.name, preset: session.preset,
+                                               localStatus: .uploaded, useMasks: true)
+                    shell.destination = status.directory
+                    try? store.adopt(shell)
+                }
             }
         }
         .sheet(isPresented: $showScaleBar) {
