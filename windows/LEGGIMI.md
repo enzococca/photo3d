@@ -14,3 +14,18 @@
    `uv sync --inexact --extra masks` (scarica ~1-2 GB; con NVIDIA usa la GPU da sola).
 4. **Dove salva**: nella prima unità esterna scrivibile (D:, E:, …) in `Photo3D\`,
    altrimenti in `Immagini\Photo3D`. Cartella diversa: `photo3d-server --root PERCORSO`.
+
+## Da fuori casa (facoltativo)
+
+In rete locale non serve nulla: l'app trova il server da sola.
+Per usarlo da Internet (LTE, altra rete) ci sono due strade, **una sola basta**:
+
+* **Tunnel Cloudflare** — tasto destro su `tunnel.ps1` → *Esegui con PowerShell*:
+  scarica da solo `cloudflared`, crea il **token** se manca e stampa l'indirizzo
+  `https://….trycloudflare.com` (cambia a ogni avvio). Nell'app: Impostazioni →
+  Manuale → indirizzo + token.
+* **Tailscale** (indirizzo che non cambia) — installa Tailscale per Windows, accedi, poi:
+  `tailscale funnel 8765`. Serve comunque il token: `genera-token.ps1`.
+
+Il token si crea anche da solo con `genera-token.ps1` (poi riavvia il server): da quel
+momento il server accetta **solo** chiamate che lo portano, anche in rete locale.
