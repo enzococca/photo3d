@@ -24,7 +24,7 @@ struct SessionDetailView: View {
     @State private var showGCP = false
     @State private var showMerge = false
     @State private var sharer = ModelSharer()
-    @State private var downloader = ModelDownloader()
+    @Environment(ModelDownloadCenter.self) private var downloads
     @State private var modelURL: URL?
     @State private var shareItem: ShareItem?
 
@@ -188,8 +188,8 @@ struct SessionDetailView: View {
         }
         .sheet(item: $shareItem) { item in ShareSheet(items: [item.url]) }
         .sheet(item: $modelURL) { url in ModelViewer(url: url) }
-        .onChange(of: downloader.state) { _, state in
-            if case .ready(let url) = state { modelURL = url; downloader.reset() }
+        .onChange(of: downloads.state(for: sessionID)) { _, state in
+            if case .ready(let url) = state { modelURL = url; downloads.reset(sessionID) }
         }
         .onChange(of: sharer.state) { _, state in
             if case .ready(let url) = state { shareItem = ShareItem(url: url); sharer.reset() }
@@ -206,7 +206,8 @@ struct SessionDetailView: View {
         .task(id: PollKey(endpoint: endpoint, localStatus: session.localStatus, generation: pollGeneration)) {
             #if DEBUG
             if ProcessInfo.processInfo.environment["P3D_AUTO_VIEWER"] == "1", let endpoint, modelURL == nil {
-                downloader.fetch(sessionID: sessionID, endpoint: endpoint)
+                downloads.fetch(sessionID: sessionID, endpoint: endpoint,
+                                cacheDir: store.modelCacheDirectory(for: sessionID))
             }
             #endif
             await pollStatus()
@@ -440,7 +441,7 @@ struct SessionDetailView: View {
         guard let client else { return }
         // il modello cambierà: via la copia locale, si riscarica alla prossima apertura
         try? FileManager.default.removeItem(at: store.modelCacheDirectory(for: sessionID))
-        downloader.reset()
+        downloads.reset(sessionID)
         Task {
             do {
                 _ = try await client.finish(sessionID: session.id, expectedPhotoCount: session.photoCount,
@@ -473,9 +474,9 @@ struct SessionDetailView: View {
 
     @ViewBuilder
     private func modelButton(_ session: CaptureSession) -> some View {
-        switch downloader.state {
+        switch downloads.state(for: sessionID) {
         case .downloading(let done, let total):
-            ProgressView(value: downloader.fraction) {
+            ProgressView(value: downloads.fraction(for: sessionID)) {
                 Text("Scarico il modello… file \(min(done + 1, total)) di \(total)")
             }
         case .failed(let message):
@@ -490,8 +491,8 @@ struct SessionDetailView: View {
     private func modelTrigger() -> some View {
         Button {
             if let endpoint {
-                downloader.fetch(sessionID: sessionID, endpoint: endpoint,
-                                 cacheDir: store.modelCacheDirectory(for: sessionID))
+                downloads.fetch(sessionID: sessionID, endpoint: endpoint,
+                                cacheDir: store.modelCacheDirectory(for: sessionID))
             }
         } label: {
             Label("Vedi modello 3D", systemImage: "cube")

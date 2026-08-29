@@ -8,10 +8,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         handleEventsForBackgroundURLSession identifier: String,
         completionHandler: @escaping () -> Void
     ) {
-        guard identifier == BackgroundUploader.sessionIdentifier else {
+        switch identifier {
+        case BackgroundUploader.sessionIdentifier:
+            BackgroundUploader.shared.backgroundCompletionHandler = completionHandler
+        case ModelDownloadCenter.sessionIdentifier:
+            ModelDownloadCenter.shared.reconnect(completion: completionHandler)
+        default:
             completionHandler()
-            return
         }
-        BackgroundUploader.shared.backgroundCompletionHandler = completionHandler
     }
 }

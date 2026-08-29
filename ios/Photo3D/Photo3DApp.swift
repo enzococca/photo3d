@@ -20,6 +20,7 @@ struct Photo3DApp: App {
                 .environment(settings)
                 .environment(discovery)
                 .environment(BackgroundUploader.shared)
+                .environment(ModelDownloadCenter.shared)
                 .environment(\.locale, settings.language.locale ?? .current)
         }
     }
