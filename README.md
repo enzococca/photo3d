@@ -102,6 +102,23 @@ stampa. Stesso token del tunnel (`~/.photo3d_token`). In più, coi dispositivi n
 stesso tailnet (app Tailscale su iPhone/iPad), il Mac è raggiungibile in VPN privata
 anche senza Funnel: indirizzo `http://<ip-100.x>:8765`.
 
+## Server su Linux
+
+Il server gira su Linux ed è lì che rende di più: Metashape Pro ha la versione Linux e
+**NodeODM in Docker può usare la GPU NVIDIA** (`--gpus all`), come pure le maschere SAM2.
+
+```bash
+scripts/package-linux.sh                  # crea build/Photo3DServer-Linux.tar.gz
+# sulla macchina Linux:
+tar xzf Photo3DServer-Linux.tar.gz && cd Photo3DServer-Linux
+bash scripts/install-linux.sh
+```
+
+L'installatore copia il server in `~/photo3d`, prepara l'ambiente con `uv`, genera il token
+e registra il servizio **systemd** `photo3d` (avvio all'accensione, riavvio in caso di errore).
+Comandi: `systemctl status photo3d`, `journalctl -u photo3d -f`. I dischi esterni montati in
+`/media/<utente>`, `/run/media/<utente>` o `/mnt` sono proposti come cartelle di salvataggio.
+
 ## Motore alternativo: WebODM/ODM (gratuito)
 
 Ogni sessione può essere elaborata da **Metashape** (default) o da **OpenDroneMap** — utile

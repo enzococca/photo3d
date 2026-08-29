@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import socket
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Mapping, Optional
@@ -15,6 +16,9 @@ _METASHAPE_CANDIDATES = (
     Path("/Applications/MetashapePro.app/Contents/MacOS/MetashapePro"),          # macOS
     Path("C:/Program Files/Agisoft/Metashape Pro/metashape.exe"),                # Windows
     Path("C:/Program Files/Agisoft/Metashape/metashape.exe"),
+    Path("/opt/metashape-pro/metashape.sh"),                                     # Linux
+    Path("/usr/local/metashape-pro/metashape.sh"),
+    Path.home() / "metashape-pro" / "metashape.sh",
 )
 DEFAULT_METASHAPE = (Path(os.environ["PHOTO3D_METASHAPE"]).expanduser()
                      if os.environ.get("PHOTO3D_METASHAPE")
@@ -42,6 +46,20 @@ def external_volumes(volumes_dir: Path = Path("/Volumes"), system_dev: Optional[
         import string
         return [Path(f"{letter}:/") for letter in string.ascii_uppercase[3:]
                 if Path(f"{letter}:/").is_dir() and os.access(f"{letter}:/", os.W_OK)]
+    if sys.platform.startswith("linux") and volumes_dir == Path("/Volumes"):
+        # Linux: i dischi montati stanno in /media/<utente>, /run/media/<utente> o /mnt
+        import getpass
+
+        utente = getpass.getuser()
+        trovati: list[Path] = []
+        for radice in (Path("/media") / utente, Path(f"/run/media/{utente}"), Path("/media"), Path("/mnt")):
+            if not radice.is_dir():
+                continue
+            for voce in sorted(radice.iterdir()):
+                if voce.is_dir() and not voce.is_symlink() and os.access(voce, os.W_OK):
+                    if voce not in trovati:
+                        trovati.append(voce)
+        return trovati
     if not volumes_dir.is_dir():
         return []
     found: list[Path] = []
@@ -139,7 +157,7 @@ class Settings:
     min_free_bytes: int = MIN_FREE_BYTES
     sam_weights: Path = DEFAULT_SAM_WEIGHTS
     odm_node: str = field(default_factory=lambda: os.environ.get("PHOTO3D_ODM_NODE", DEFAULT_ODM_NODE))
-    token: Optional[str] = field(default_factory=_token_da_ambiente)
+    token: Optional[str] = field(default_factory=lambda: _token_da_ambiente())
 
     @property
     def metashape_available(self) -> bool:
