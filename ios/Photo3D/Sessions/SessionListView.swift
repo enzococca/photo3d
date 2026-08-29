@@ -7,6 +7,7 @@ struct SessionListView: View {
     @Environment(ServerDiscovery.self) private var discovery
     @State private var showNewSession = false
     @State private var showSettings = false
+    @State private var showServerBrowser = false
     @State private var path: [UUID] = []
     @State private var capturing: CaptureSession?
     @State private var importing: CaptureSession?
@@ -37,6 +38,9 @@ struct SessionListView: View {
                     Button { showSettings = true } label: { Image(systemName: "gearshape") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { showServerBrowser = true } label: { Image(systemName: "externaldrive.badge.wifi") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showNewSession = true } label: { Image(systemName: "plus") }
                 }
             }
@@ -58,6 +62,11 @@ struct SessionListView: View {
                 }
             }
             .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $showServerBrowser) {
+                ServerSessionsSheet(endpoint: settings.endpoint(discovered: discovery.servers)) { id in
+                    path = [id]
+                }
+            }
         }
         .task {
             discovery.start()

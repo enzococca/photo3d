@@ -58,6 +58,10 @@ public struct ServerClient: Sendable {
         request("GET", "/api/health")
     }
 
+    public func sessionsRequest() -> URLRequest {
+        request("GET", "/api/sessions")
+    }
+
     public func statusRequest(sessionID: UUID) -> URLRequest {
         request("GET", "/api/sessions/\(sessionID.uuidString)")
     }
@@ -193,6 +197,10 @@ public struct ServerClient: Sendable {
 
     public func createSession(_ session: CaptureSession, device: String) async throws -> ServerStatus {
         try Self.decode(try await transport.send(try createSessionRequest(session, device: device)))
+    }
+
+    public func sessions() async throws -> [ServerStatus] {
+        try Self.decode(try await transport.send(sessionsRequest()))
     }
 
     public func status(sessionID: UUID) async throws -> ServerStatus {

@@ -38,10 +38,13 @@ public struct ServerStatus: Codable, Sendable, Equatable {
     public var merge: MergeInfo?
     public var engine: String?
     public var gcpLines: Int?
+    public var preset: String?
+    public var createdAt: String?
+    public var device: String?
 
     enum CodingKeys: String, CodingKey {
         case id, name, status, stage, progress, photoCount, photos, error, outputs, stats,
-             directory, pointCloud, masksCovered, maskCoverage, maskFailed, scale, merge, engine, gcpLines
+             directory, pointCloud, masksCovered, maskCoverage, maskFailed, scale, merge, engine, gcpLines, preset, createdAt, device
     }
 
     /// Un numero che accetta anche ciò che numero non è (bool, testo) senza far fallire il resto:
@@ -78,6 +81,9 @@ public struct ServerStatus: Codable, Sendable, Equatable {
         merge = try c.decodeIfPresent(MergeInfo.self, forKey: .merge)
         engine = try c.decodeIfPresent(String.self, forKey: .engine)
         gcpLines = try c.decodeIfPresent(Int.self, forKey: .gcpLines)
+        preset = try c.decodeIfPresent(String.self, forKey: .preset)
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt)
+        device = try c.decodeIfPresent(String.self, forKey: .device)
     }
 
     public init(

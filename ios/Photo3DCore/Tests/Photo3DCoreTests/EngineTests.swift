@@ -18,6 +18,16 @@ import Testing
         #expect(body?["engine"] as? String == "odm")
     }
 
+    @Test func sessionsListDecodes() throws {
+        let json = """
+        [{"id": "0F1B2C3D-0000-4000-8000-000000000001", "name": "Muro nord", "status": "done",
+          "progress": 100, "photoCount": 42, "photos": {}, "preset": "medium",
+          "createdAt": "2026-08-29T06:00:00Z", "device": "iPad di enzo", "engine": "odm"}]
+        """
+        let rows = try JSONDecoder().decode([ServerStatus].self, from: Data(json.utf8))
+        #expect(rows.count == 1 && rows[0].device == "iPad di enzo" && rows[0].preset == "medium")
+    }
+
     @Test func gcpRequestIsPlainTextPut() {
         let client = ServerClient(endpoint: ServerEndpoint(host: "1.2.3.4", port: 1))
         let r = client.gcpRequest(sessionID: UUID(), text: "EPSG:32633\n1 2 3 4 5 a.jpg\n")

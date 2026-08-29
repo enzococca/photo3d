@@ -251,6 +251,16 @@
         }
       }
     },
+    "Chiudi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close"
+          }
+        }
+      }
+    },
     "Chiusura sessione…": {
       "localizations": {
         "en": {
@@ -407,6 +417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Metashape processing"
+          }
+        }
+      }
+    },
+    "Elaborazioni fatte da qualunque dispositivo: toccane una per averla anche qui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jobs from any device: tap one to have it here too."
           }
         }
       }
@@ -941,6 +961,16 @@
         }
       }
     },
+    "Nessuna sessione sul Mac (o server non raggiungibile).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No sessions on the Mac (or server unreachable)."
+          }
+        }
+      }
+    },
     "Nessuno": {
       "localizations": {
         "en": {
@@ -1431,6 +1461,16 @@
         }
       }
     },
+    "Sessioni sul Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sessions on the Mac"
+          }
+        }
+      }
+    },
     "Sfondo": {
       "localizations": {
         "en": {
@@ -1577,6 +1617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Find the scale bar automatically"
+          }
+        }
+      }
+    },
+    "Tutte le sessioni del Mac sono già nella tua lista.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every session on the Mac is already in your list."
           }
         }
       }
