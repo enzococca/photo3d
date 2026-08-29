@@ -107,11 +107,19 @@ def upload_all(node: str, task_uuid: str, session_dir: str) -> tuple[int, int, b
     if not photos:
         raise RuntimeError("nessuna foto in " + session_dir)
     masks_dir = Path(session_dir) / "masks"
+    # le maschere passano a ODM solo se l'utente ha ISOLATO un oggetto col tocco:
+    # su un rilievo (drone) maschere nate per sbaglio bucherebbero la superficie
+    want_masks = True
+    try:
+        sess = json.load(open(os.path.join(session_dir, "session.json")))
+        want_masks = bool(sess.get("useMasks")) and sess.get("objectPoint") is not None
+    except (OSError, ValueError):
+        pass
     n_masks = 0
     for i, photo in enumerate(photos):
         _post(node, "/task/new/upload/" + task_uuid, file_path=photo)
         mask = masks_dir / (photo.stem + ".png")
-        if mask.is_file():
+        if want_masks and mask.is_file():
             _post(node, "/task/new/upload/" + task_uuid, file_path=mask,
                   file_name=photo.stem + "_mask.png")
             n_masks += 1

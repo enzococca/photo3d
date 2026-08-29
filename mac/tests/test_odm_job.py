@@ -24,6 +24,8 @@ def make_session(tmp_path):
     (d / "photos" / "._IMG_0002.jpg").write_bytes(b"junk appledouble")
     (d / "masks" / "IMG_0001.png").write_bytes(b"maschera")
     (d / "gcp_list.txt").write_text("EPSG:32633\n100 200 300 10 20 IMG_0001.jpg\n")
+    (d / "session.json").write_text(json.dumps(
+        {"useMasks": True, "objectPoint": {"x": 0.5, "y": 0.5}}))
     return d
 
 
@@ -173,3 +175,15 @@ def test_finish_can_switch_engine(client):
     bad = client.post(f"/api/sessions/{SID}/finish",
                       json={"expectedPhotoCount": 1, "engine": "colmap"})
     assert bad.status_code == 422
+
+
+def test_odm_skips_masks_without_object_point(tmp_path, monkeypatch):
+    """Maschere nate senza tocco (o toggle spento): non vanno mai a ODM."""
+    d = make_session(tmp_path)
+    (d / "session.json").write_text(json.dumps({"useMasks": True, "objectPoint": None}))
+    node = FakeNode()
+    monkeypatch.setattr(odm_job, "_http", node.http)
+    monkeypatch.setattr(odm_job, "POLL_SECONDS", 0.0)
+    odm_job.run(str(d), "medium", "http://nodo")
+    assert "IMG_0001.jpg" in node.uploads
+    assert not any(u.endswith("_mask.png") for u in node.uploads)
