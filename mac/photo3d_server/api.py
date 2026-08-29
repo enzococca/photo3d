@@ -82,6 +82,19 @@ class FinishBody(BaseModel):
 def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings) -> FastAPI:
     app = FastAPI(title="photo3d-server", version=VERSION)
 
+    @app.middleware("http")
+    async def _controllo_token(request, call_next):
+        # col token configurato il server è pensato per stare su Internet: nessuna
+        # chiamata /api passa senza. Senza token (solo LAN) tutto resta com'era.
+        if settings.token and request.url.path.startswith("/api"):
+            atteso = f"Bearer {settings.token}"
+            dato = request.headers.get("authorization") or request.headers.get("x-photo3d-token", "")
+            if dato != atteso and dato != settings.token:
+                from fastapi.responses import JSONResponse
+
+                return JSONResponse(status_code=401, content={"detail": "Token mancante o errato"})
+        return await call_next(request)
+
     def _status_or_404(session_id: str) -> dict:
         try:
             return storage.status(session_id)

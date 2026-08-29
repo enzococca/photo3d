@@ -115,6 +115,21 @@ def default_service_name() -> str:
     return socket.gethostname().split(".")[0] or "Mac"
 
 
+def _token_da_ambiente() -> Optional[str]:
+    """Token di accesso: env PHOTO3D_TOKEN, oppure il file ~/.photo3d_token.
+    Se c'è, OGNI chiamata /api richiede Authorization: Bearer <token> — obbligatorio
+    quando il server è esposto su Internet (tunnel HTTPS); in LAN si può non usarlo."""
+    t = os.environ.get("PHOTO3D_TOKEN", "").strip()
+    if t:
+        return t
+    percorso = Path.home() / ".photo3d_token"
+    if percorso.is_file():
+        t = percorso.read_text().strip()
+        if t:
+            return t
+    return None
+
+
 @dataclass
 class Settings:
     root: Path
@@ -124,6 +139,7 @@ class Settings:
     min_free_bytes: int = MIN_FREE_BYTES
     sam_weights: Path = DEFAULT_SAM_WEIGHTS
     odm_node: str = field(default_factory=lambda: os.environ.get("PHOTO3D_ODM_NODE", DEFAULT_ODM_NODE))
+    token: Optional[str] = field(default_factory=_token_da_ambiente)
 
     @property
     def metashape_available(self) -> bool:

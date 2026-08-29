@@ -248,3 +248,17 @@ def test_metashape_applies_gcp_markers(tmp_path):
     assert info == {"markers": 2, "crs": "EPSG:32633"}
     assert chunk.updated and chunk.crs == "EPSG::32633"
     assert len(chunk.markers[0].projections) == 2      # stesso punto visto da due foto
+
+
+def test_token_protects_api(tmp_path):
+    storage = SessionStorage(tmp_path)
+    app = create_app(storage, DummyQueue(), Settings(root=tmp_path, token="segretissimo"))
+    c = TestClient(app)
+    assert c.get("/api/health").status_code == 401
+    assert c.get("/api/health", headers={"Authorization": "Bearer sbagliato"}).status_code == 401
+    assert c.get("/api/health", headers={"Authorization": "Bearer segretissimo"}).status_code == 200
+    assert c.get("/api/health", headers={"X-Photo3D-Token": "segretissimo"}).status_code == 200
+
+
+def test_no_token_keeps_api_open(client):
+    assert client.get("/api/health").status_code == 200
