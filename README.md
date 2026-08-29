@@ -93,6 +93,15 @@ Manuale → incolla l'URL del tunnel come indirizzo e il token nel campo dedicat
 L'URL cambia a ogni avvio del tunnel (indirizzo fisso = "named tunnel" con un
 dominio su Cloudflare).
 
+### Alternativa: Tailscale (URL stabile)
+
+`scripts/tailscale.sh` espone il server con **Funnel** su un indirizzo che NON cambia
+(`https://<mac>.<tailnet>.ts.net`). Una tantum: `brew install --cask tailscale`, apri
+Tailscale.app e accedi; la prima volta abilita HTTPS/Funnel dal link che il comando
+stampa. Stesso token del tunnel (`~/.photo3d_token`). In più, coi dispositivi nello
+stesso tailnet (app Tailscale su iPhone/iPad), il Mac è raggiungibile in VPN privata
+anche senza Funnel: indirizzo `http://<ip-100.x>:8765`.
+
 ## Motore alternativo: WebODM/ODM (gratuito)
 
 Ogni sessione può essere elaborata da **Metashape** (default) o da **OpenDroneMap** — utile
