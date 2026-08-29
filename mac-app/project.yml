@@ -22,6 +22,7 @@ targets:
       path: Photo3DServer/Info.plist
       properties:
         CFBundleDisplayName: Photo3D Server
+        CFBundleIconFile: AppIcon
         LSMinimumSystemVersion: "14.0"
         NSHumanReadableCopyright: ""
         LSApplicationCategoryType: public.app-category.photography

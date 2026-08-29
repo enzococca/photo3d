@@ -36,10 +36,14 @@ echo "==> Firma (hardened runtime + timestamp)"
 codesign --force --deep --options runtime --timestamp --sign "$IDENTITY" "$APP"
 codesign --verify --deep --strict "$APP"
 
-echo "==> DMG"
+echo "==> DMG (app + collegamento ad Applicazioni)"
 DMG="$ROOT/build/Photo3DServer.dmg"
 mkdir -p "$ROOT/build"; rm -f "$DMG"
-hdiutil create -volname "Photo3D Server" -srcfolder "$APP" -ov -format UDZO "$DMG" > /dev/null
+STAGE="$(mktemp -d)/Photo3D Server"
+mkdir -p "$STAGE"
+cp -R "$APP" "$STAGE/"
+ln -s /Applications "$STAGE/Applicazioni"
+hdiutil create -volname "Photo3D Server" -srcfolder "$STAGE" -ov -format UDZO "$DMG" > /dev/null
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 
 echo "==> Notarizzazione Apple (qualche minuto)…"
