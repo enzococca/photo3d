@@ -431,12 +431,12 @@
         }
       }
     },
-    "Elaborazione Metashape": {
+    "Elaborazione": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Metashape processing"
+            "value": "Processing"
           }
         }
       }

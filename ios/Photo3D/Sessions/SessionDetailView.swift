@@ -105,7 +105,7 @@ struct SessionDetailView: View {
                 Section("Scala metrica") { scaleSection(session) }
             }
             Section("Invio al Mac") { uploadSection(session) }
-            Section("Elaborazione Metashape") { processingSection(session) }
+            Section("Elaborazione") { processingSection(session) }
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 4)], spacing: 4) {
                     ForEach(session.photos, id: \.filename) { photo in
