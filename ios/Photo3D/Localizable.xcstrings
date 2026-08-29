@@ -1331,6 +1331,16 @@
         }
       }
     },
+    "Scarico il modello… file %lld di %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading the model… file %lld of %lld"
+          }
+        }
+      }
+    },
     "Scatta": {
       "localizations": {
         "en": {

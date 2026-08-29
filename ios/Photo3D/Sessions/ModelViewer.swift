@@ -103,10 +103,15 @@ final class ModelDownloader {
 
     var isBusy: Bool { if case .downloading = state { return true }; return false }
 
+    /// Avanzamento in byte del file in corso (0…1): senza, un obj da 17 MB su Wi-Fi lenta
+    /// sembrava "fermo 0 su 3" per minuti.
+    private(set) var fraction: Double = 0
+
     func fetch(sessionID: UUID, endpoint: ServerEndpoint) {
         guard !isBusy else { return }
         let names = ["model.obj", "model.mtl", "model.jpg"]
         state = .downloading(0, names.count)
+        fraction = 0
         Task {
             do {
                 let client = ServerClient(endpoint: endpoint)
@@ -115,9 +120,12 @@ final class ModelDownloader {
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 var done = 0
                 for name in names {
-                    let (tmp, response) = try await URLSession.shared.download(
-                        for: client.modelFileRequest(sessionID: sessionID, filename: name))
-                    let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    fraction = 0
+                    let (tmp, response) = try await Self.download(
+                        client.modelFileRequest(sessionID: sessionID, filename: name)) { [weak self] p in
+                        Task { @MainActor in self?.fraction = p }
+                    }
+                    let code = response.statusCode
                     if code == 404 && name != "model.obj" {
                         continue          // mtl/texture possono mancare: il modello resta visibile
                     }
@@ -138,4 +146,34 @@ final class ModelDownloader {
     }
 
     func reset() { state = .idle }
+
+    /// Download con avanzamento osservato via `task.progress` (l'API async non lo espone).
+    private static func download(_ request: URLRequest,
+                                 onProgress: @escaping @Sendable (Double) -> Void)
+        async throws -> (URL, HTTPURLResponse) {
+        try await withCheckedThrowingContinuation { cont in
+            let task = URLSession.shared.downloadTask(with: request) { tmp, response, error in
+                if let error {
+                    cont.resume(throwing: error)
+                } else if let tmp, let http = response as? HTTPURLResponse {
+                    // il file temporaneo muore col completion handler: va spostato subito
+                    let safe = FileManager.default.temporaryDirectory
+                        .appending(path: "dl-\(UUID().uuidString)")
+                    do {
+                        try FileManager.default.moveItem(at: tmp, to: safe)
+                        cont.resume(returning: (safe, http))
+                    } catch {
+                        cont.resume(throwing: error)
+                    }
+                } else {
+                    cont.resume(throwing: URLError(.badServerResponse))
+                }
+            }
+            let observation = task.progress.observe(\.fractionCompleted) { p, _ in
+                onProgress(p.fractionCompleted)
+            }
+            task.resume()
+            _ = observation   // tenuta viva dalla chiusura del task
+        }
+    }
 }

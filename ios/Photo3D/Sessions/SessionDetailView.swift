@@ -472,7 +472,9 @@ struct SessionDetailView: View {
     private func modelButton(_ session: CaptureSession) -> some View {
         switch downloader.state {
         case .downloading(let done, let total):
-            ProgressView("Scarico il modello… (\(done)/\(total))")
+            ProgressView(value: downloader.fraction) {
+                Text("Scarico il modello… file \(min(done + 1, total)) di \(total)")
+            }
         case .failed(let message):
             Text(message).font(.footnote).foregroundStyle(.red)
             modelTrigger()
