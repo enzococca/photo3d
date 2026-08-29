@@ -79,6 +79,20 @@ L'APK di debug si installa direttamente ("consenti da origini sconosciute"); cop
 `build/Photo3D-Android-debug.apk`. Serve un JDK 21 (Gradle usa il JBR di Android Studio,
 vedi `android/gradle.properties`).
 
+## Da fuori rete: tunnel HTTPS
+
+Per usare l'app lontano dal Mac (LTE, altra rete) senza aprire porte:
+
+```bash
+scripts/tunnel.sh        # stampa URL https://…trycloudflare.com + token
+```
+
+La prima volta genera `~/.photo3d_token` (poi riavvia il server, che da quel momento
+esige `Authorization: Bearer <token>` su tutta l'API). Nell'app: Impostazioni →
+Manuale → incolla l'URL del tunnel come indirizzo e il token nel campo dedicato.
+L'URL cambia a ogni avvio del tunnel (indirizzo fisso = "named tunnel" con un
+dominio su Cloudflare).
+
 ## Motore alternativo: WebODM/ODM (gratuito)
 
 Ogni sessione può essere elaborata da **Metashape** (default) o da **OpenDroneMap** — utile
