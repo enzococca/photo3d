@@ -180,3 +180,34 @@ public struct ServerEndpoint: Codable, Hashable, Sendable {
 
     public var displayName: String { name ?? "\(host):\(port)" }
 }
+
+
+/// Un punto di controllo toccato su una foto (coordinate normalizzate sulla foto raddrizzata).
+public struct GCPPoint: Codable, Sendable, Equatable, Identifiable {
+    public var photo: String
+    public var x: Double
+    public var y: Double
+    public var east: Double
+    public var north: Double
+    public var alt: Double
+    public var id: String { "\(photo)-\(x)-\(y)" }
+
+    public init(photo: String, x: Double, y: Double, east: Double, north: Double, alt: Double) {
+        self.photo = photo
+        self.x = x
+        self.y = y
+        self.east = east
+        self.north = north
+        self.alt = alt
+    }
+}
+
+public struct GCPPoints: Codable, Sendable, Equatable {
+    public var crs: String
+    public var points: [GCPPoint]
+
+    public init(crs: String = "EPSG:32633", points: [GCPPoint] = []) {
+        self.crs = crs
+        self.points = points
+    }
+}

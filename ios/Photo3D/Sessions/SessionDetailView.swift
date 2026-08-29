@@ -99,11 +99,10 @@ struct SessionDetailView: View {
                 Section("Oggetto (maschere)") { objectSection(session) }
             }
             Section("Dove salvare sul Mac") { destinationSection(session) }
-            if session.engine == "odm" {
-                Section("GCP (topografia)") { gcpSection(session) }
-            } else {
+            if session.engine != "odm" {
                 Section("Scala metrica") { scaleSection(session) }
             }
+            Section("GCP (topografia)") { gcpSection(session) }
             Section("Invio al Mac") { uploadSection(session) }
             Section("Elaborazione") { processingSection(session) }
             Section {
@@ -153,7 +152,13 @@ struct SessionDetailView: View {
             }
         }
         .sheet(isPresented: $showGCP) {
-            GCPSheet(sessionID: sessionID, client: client)
+            if let session = store.session(id: sessionID) {
+                GCPSheet(sessionID: sessionID, client: client,
+                         photos: session.photos.map {
+                             ScalePhotoItem(filename: $0.filename,
+                                            url: store.photoURL(for: session, filename: $0.filename))
+                         })
+            }
         }
         .sheet(isPresented: $showMerge) {
             MergeSheet(session: session, endpoint: endpoint) { status in

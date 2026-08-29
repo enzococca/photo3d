@@ -113,7 +113,7 @@ struct ScaleBarPicker: View {
 }
 
 /// Miniatura leggera (ImageIO, ~96px) per la striscia di scelta foto.
-private struct ScaleThumbCell: View {
+struct ScaleThumbCell: View {
     let item: ScalePhotoItem
     let isSelected: Bool
     let hasBar: Bool

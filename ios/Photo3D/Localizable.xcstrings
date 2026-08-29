@@ -71,6 +71,16 @@
         }
       }
     },
+    "Aggiungi": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add"
+          }
+        }
+      }
+    },
     "Aggiungi alla tavola": {
       "localizations": {
         "en": {
@@ -97,6 +107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Add from library"
+          }
+        }
+      }
+    },
+    "Aggiungi punto sulla foto…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add a point on a photo…"
           }
         }
       }
@@ -371,6 +391,16 @@
         }
       }
     },
+    "Coordinate del punto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Point coordinates"
+          }
+        }
+      }
+    },
     "Costruzione mesh": {
       "localizations": {
         "en": {
@@ -557,6 +587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Exporting cloud"
+          }
+        }
+      }
+    },
+    "Est / X": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "East / X"
           }
         }
       }
@@ -1121,6 +1161,16 @@
         }
       }
     },
+    "Nord / Y": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "North / Y"
+          }
+        }
+      }
+    },
     "Nuova sessione": {
       "localizations": {
         "en": {
@@ -1187,6 +1237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "To merge, send the photos to the Mac first."
+          }
+        }
+      }
+    },
+    "Pizzica per ingrandire, poi tocca il punto del riferimento a terra.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pinch to zoom, then tap the ground reference point."
           }
         }
       }
@@ -1301,6 +1361,16 @@
         }
       }
     },
+    "Quota / Z": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elevation / Z"
+          }
+        }
+      }
+    },
     "Recupero stato…": {
       "localizations": {
         "en": {
@@ -1397,6 +1467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Saves to %@ — Metashape not found!"
+          }
+        }
+      }
+    },
+    "Salva sul Mac": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save on the Mac"
           }
         }
       }
@@ -1611,6 +1691,16 @@
         }
       }
     },
+    "Sistema di riferimento": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coordinate system"
+          }
+        }
+      }
+    },
     "Solo maschere (oggetto ricco di dettagli)": {
       "localizations": {
         "en": {
@@ -1717,6 +1807,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tap two points on the model: the profile cuts along that line, as you see it."
+          }
+        }
+      }
+    },
+    "Tocca il punto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the point"
+          }
+        }
+      }
+    },
+    "Tocca il punto sulla foto dove vedi il riferimento a terra, poi scrivi le sue coordinate.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap the point on the photo where you see the ground reference, then type its coordinates."
           }
         }
       }

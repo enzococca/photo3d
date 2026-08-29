@@ -123,6 +123,17 @@ public struct ServerClient: Sendable {
         return r
     }
 
+    public func gcpPointsRequest(sessionID: UUID, body: GCPPoints) throws -> URLRequest {
+        var r = request("PUT", "/api/sessions/\(sessionID.uuidString)/gcp-points")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONEncoder().encode(body)
+        return r
+    }
+
+    public func gcpPointsGetRequest(sessionID: UUID) -> URLRequest {
+        request("GET", "/api/sessions/\(sessionID.uuidString)/gcp-points")
+    }
+
     public func gcpRequest(sessionID: UUID, text: String) -> URLRequest {
         var r = request("PUT", "/api/sessions/\(sessionID.uuidString)/gcp")
         r.setValue("text/plain", forHTTPHeaderField: "Content-Type")
