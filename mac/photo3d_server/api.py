@@ -56,6 +56,20 @@ class MergeBody(BaseModel):
     preset: str = "medium"
 
 
+class GCPPointBody(BaseModel):
+    photo: str
+    x: float
+    y: float
+    east: float
+    north: float
+    alt: float
+
+
+class GCPPointsBody(BaseModel):
+    crs: str = "EPSG:4326"
+    points: list[GCPPointBody] = []
+
+
 class FinishBody(BaseModel):
     expectedPhotoCount: int
     scaleBar: Optional[ScaleBarBody] = None
@@ -201,6 +215,42 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             media_type="application/zip",
             headers={"Content-Disposition": f'attachment; filename="{session_id}.zip"'},
         )
+
+    @app.put("/api/sessions/{session_id}/gcp-points")
+    def put_gcp_points(session_id: str, body: GCPPointsBody):
+        """Punti toccati nell'app (coordinate normalizzate sulla foto raddrizzata) →
+        gcp_list.txt in pixel RAW, lo stesso file per ODM e Metashape."""
+        st = _status_or_404(session_id)
+        directory = Path(st["directory"])
+        if not body.points:
+            (directory / "gcp_list.txt").unlink(missing_ok=True)
+            storage.update(session_id, gcpPoints=None, gcpLines=None)
+            return {"gcpLines": 0}
+        from PIL import Image
+
+        from . import orient
+
+        lines = [body.crs]
+        for pt in body.points:
+            photo_path = next(iter(directory.glob(f"photos/{pt.photo.rsplit('.', 1)[0]}.*")), None)
+            if photo_path is None:
+                raise HTTPException(status_code=422, detail=f"Foto {pt.photo} non trovata")
+            img = Image.open(photo_path)
+            img.load()
+            o = orient.exif_orientation(img)
+            up = orient.to_upright(img, o)
+            px, py = orient.point_to_raw((pt.x, pt.y), o, up.size)
+            lines.append(f"{pt.east} {pt.north} {pt.alt} {px} {py} {photo_path.name}")
+        (directory / "gcp_list.txt").write_text("\n".join(lines) + "\n")
+        storage.update(session_id, gcpPoints=body.model_dump(), gcpLines=len(body.points))
+        return {"gcpLines": len(body.points)}
+
+    @app.get("/api/sessions/{session_id}/gcp-points")
+    def get_gcp_points(session_id: str):
+        st = _status_or_404(session_id)
+        if not st.get("gcpPoints"):
+            raise HTTPException(status_code=404, detail="Nessun punto GCP")
+        return st["gcpPoints"]
 
     @app.put("/api/sessions/{session_id}/gcp")
     async def put_gcp(session_id: str, request: Request):

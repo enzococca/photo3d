@@ -264,6 +264,51 @@ def build_chunks_merge(doc, ms, photos, masks_dir, cfg, P, out, merge):
     return merged
 
 
+def apply_gcp(chunk, doc, ms, session_dir, out):
+    """Georeferenzia col gcp_list.txt (stesso file di ODM): marker con proiezioni in pixel
+    RAW + coordinate reali + updateTransform. Mai bloccante: al peggio un INFO nel log."""
+    path = os.path.join(session_dir, "gcp_list.txt")
+    if not os.path.isfile(path):
+        return None
+    try:
+        lines = [ln.strip() for ln in open(path) if ln.strip()]
+        if len(lines) < 2:
+            return None
+        crs_label = lines[0].strip()
+        markers = {}
+        for ln in lines[1:]:
+            parts = ln.split()
+            if len(parts) < 6:
+                continue
+            e, n, alt, px, py = (float(x) for x in parts[:5])
+            photo = parts[5].rsplit(".", 1)[0]
+            camera = next((c for c in chunk.cameras if c.label == photo), None)
+            if camera is None:
+                out.write("INFO GCP: foto %s non trovata nel chunk\n" % photo)
+                continue
+            key = (round(e, 4), round(n, 4), round(alt, 4))
+            if key not in markers:
+                marker = chunk.addMarker()
+                marker.label = "GCP %d" % (len(markers) + 1)
+                marker.reference.location = ms.Vector([e, n, alt])
+                marker.reference.enabled = True
+                markers[key] = marker
+            markers[key].projections[camera] = ms.Marker.Projection(ms.Vector([px, py]), True)
+        if not markers:
+            out.write("INFO GCP: nessun marker utilizzabile\n")
+            return None
+        if crs_label.upper().startswith("EPSG:"):
+            code = crs_label.split(":")[-1]
+            chunk.crs = ms.CoordinateSystem("EPSG::" + code)
+        chunk.updateTransform()
+        doc.save()
+        out.write("INFO GCP: %d marker, sistema %s, trasformazione aggiornata\n" % (len(markers), crs_label))
+        return {"markers": len(markers), "crs": crs_label}
+    except Exception as exc:  # noqa: BLE001 - la georeferenziazione non deve uccidere il job
+        out.write("INFO GCP non applicati: %s\n" % exc)
+        return None
+
+
 def apply_scale(chunk, doc, ms, session_dir, out):
     """Mette il modello in scala reale, se scale.json lo chiede. Mai bloccante: al peggio
     il modello resta in unità arbitrarie con un INFO nel log.
@@ -523,6 +568,7 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
         doc.save()
 
     scale_info = apply_scale(chunk, doc, ms, session_dir, out)
+    gcp_info = apply_gcp(chunk, doc, ms, session_dir, out)
 
     chunk.buildUV(mapping_mode=ms.GenericMapping, page_count=1, texture_size=cfg["texture_size"], progress=P("buildUV"))
     chunk.buildTexture(
@@ -553,6 +599,8 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
     }
     if scale_info:
         result["scale"] = scale_info
+    if gcp_info:
+        result["gcp"] = gcp_info
     with open(os.path.join(ms_dir, "result.json"), "w") as fh:
         json.dump(result, fh, indent=2)
     out.write("RESULT %s\n" % json.dumps(result))

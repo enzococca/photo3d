@@ -187,3 +187,64 @@ def test_odm_skips_masks_without_object_point(tmp_path, monkeypatch):
     odm_job.run(str(d), "medium", "http://nodo")
     assert "IMG_0001.jpg" in node.uploads
     assert not any(u.endswith("_mask.png") for u in node.uploads)
+
+
+def test_gcp_points_converted_to_raw_pixels(client, tmp_path):
+    _create(client, engine="odm")
+    from PIL import Image
+    import io as _io
+    buf = _io.BytesIO()
+    Image.new("RGB", (100, 50), (10, 10, 10)).save(buf, "JPEG")
+    client.put(f"/api/sessions/{SID}/photos/IMG_0001.jpg", content=buf.getvalue())
+    body = {"crs": "EPSG:32633",
+            "points": [{"photo": "IMG_0001.jpg", "x": 0.5, "y": 0.5,
+                        "east": 100.0, "north": 200.0, "alt": 3.0}]}
+    r = client.put(f"/api/sessions/{SID}/gcp-points", json=body)
+    assert r.status_code == 200 and r.json()["gcpLines"] == 1
+    st = client.get(f"/api/sessions/{SID}").json()
+    text = open(st["directory"] + "/gcp_list.txt").read().splitlines()
+    assert text[0] == "EPSG:32633"
+    e, n, alt, px, py, name = text[1].split()
+    from photo3d_server import orient
+    expected = orient.point_to_raw((0.5, 0.5), 1, (100, 50))
+    assert (float(px), float(py)) == (float(expected[0]), float(expected[1]))
+    assert name == "IMG_0001.jpg"
+    assert client.get(f"/api/sessions/{SID}/gcp-points").json()["crs"] == "EPSG:32633"
+
+
+def test_metashape_applies_gcp_markers(tmp_path):
+    from types import SimpleNamespace
+    from photo3d_server import metashape_job as job
+
+    (tmp_path / "gcp_list.txt").write_text(
+        "EPSG:32633\n100 200 3 50 25 IMG_0001.jpg\n100 200 3 60 30 IMG_0002.jpg\n101 201 4 10 10 IMG_0001.jpg\n")
+
+    class Marker:
+        def __init__(self):
+            self.projections = {}
+            self.reference = SimpleNamespace(location=None, enabled=False)
+            self.label = ""
+
+    class Cam:
+        def __init__(self, label): self.label = label
+
+    class Chunk:
+        def __init__(self):
+            self.cameras = [Cam("IMG_0001"), Cam("IMG_0002")]
+            self.markers = []
+            self.crs = None
+            self.updated = False
+        def addMarker(self):
+            m = Marker(); self.markers.append(m); return m
+        def updateTransform(self):
+            self.updated = True
+
+    ms = SimpleNamespace(Vector=lambda v: tuple(v),
+                         CoordinateSystem=lambda s: s,
+                         Marker=SimpleNamespace(Projection=lambda v, pinned: (v, pinned)))
+    chunk = Chunk()
+    out = io.StringIO()
+    info = job.apply_gcp(chunk, SimpleNamespace(save=lambda: None), ms, str(tmp_path), out)
+    assert info == {"markers": 2, "crs": "EPSG:32633"}
+    assert chunk.updated and chunk.crs == "EPSG::32633"
+    assert len(chunk.markers[0].projections) == 2      # stesso punto visto da due foto
