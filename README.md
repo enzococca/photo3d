@@ -221,6 +221,21 @@ Prima volta, da fare una sola volta nel tuo account sviluppatore (non posso farl
 Senza chiave API puoi caricare l'ipa trascinandolo in **Transporter.app**. Poi in TestFlight inviti
 chi vuoi: installano dall'app TestFlight, senza cavo, e ricevono gli aggiornamenti da soli.
 
+## Pacchetti automatici (GitHub Actions)
+
+Con il repository su GitHub, `.github/workflows/build.yml` compila su macchine vere:
+
+| Job | Risultato |
+|---|---|
+| `windows` | `photo3d-server.exe` (PyInstaller) + script PowerShell, in uno zip |
+| `linux` | eseguibile + `photo3d-server_<ver>_<arch>.deb` con servizio systemd |
+| `android` | `app-debug.apk` |
+
+Si lancia a mano (Actions → *Pacchetti* → Run workflow) oppure con un tag `v*`, che crea
+anche la **Release** con tutti i file allegati. L'eseguibile non include SAM2/torch: le
+maschere restano un extra da installare a parte. Il DMG macOS resta locale
+(`scripts/release-macapp.sh`): richiede certificato Developer ID e notarizzazione.
+
 ## Struttura
 
 ```

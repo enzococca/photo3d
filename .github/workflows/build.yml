@@ -1,0 +1,82 @@
+name: Pacchetti
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Dipendenze
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          python -m pip install ./mac
+      - name: Eseguibile
+        run: pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-server.spec
+      - name: Pacchetto
+        shell: bash
+        run: |
+          mkdir -p out/Photo3DServer
+          cp dist/photo3d-server.exe out/Photo3DServer/
+          cp windows/*.ps1 windows/LEGGIMI.md out/Photo3DServer/
+          cd out && 7z a -tzip ../Photo3DServer-Windows.zip Photo3DServer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Photo3DServer-Windows
+          path: Photo3DServer-Windows.zip
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Dipendenze
+        run: |
+          python -m pip install --upgrade pip pyinstaller
+          python -m pip install ./mac
+      - name: Eseguibile
+        run: pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-server.spec
+      - name: Pacchetto .deb
+        run: bash packaging/build-deb.sh dist/photo3d-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Photo3DServer-Linux
+          path: |
+            *.deb
+            dist/photo3d-server
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: android-actions/setup-android@v3
+      - name: APK
+        run: |
+          cd android
+          rm -f local.properties gradle.properties.bak
+          sed -i '/org.gradle.java.home/d' gradle.properties
+          ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Photo3D-Android
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  rilascio:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows, linux, android]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: artefatti }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: artefatti/**/*
