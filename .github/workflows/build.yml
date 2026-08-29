@@ -32,12 +32,14 @@ jobs:
 
   linux:
     runs-on: ubuntu-latest
+    # Si compila DENTRO Debian 12: PyInstaller lega la glibc del sistema di build,
+    # quindi un binario fatto su una distro nuova non parte su quelle piu' vecchie.
+    container: python:3.12-slim-bookworm
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
       - name: Dipendenze
         run: |
+          apt-get update -qq && apt-get install -y -qq binutils dpkg-dev
           python -m pip install --upgrade pip pyinstaller
           python -m pip install ./mac
       - name: Eseguibile

@@ -228,7 +228,7 @@ Con il repository su GitHub, `.github/workflows/build.yml` compila su macchine v
 | Job | Risultato |
 |---|---|
 | `windows` | `photo3d-server.exe` (PyInstaller) + script PowerShell, in uno zip |
-| `linux` | eseguibile + `photo3d-server_<ver>_<arch>.deb` con servizio systemd |
+| `linux` | eseguibile + `photo3d-server_<ver>_<arch>.deb` con servizio systemd (compilato dentro Debian 12 per compatibilità glibc) |
 | `android` | `app-debug.apk` |
 
 Si lancia a mano (Actions → *Pacchetti* → Run workflow) oppure con un tag `v*`, che crea

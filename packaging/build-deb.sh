@@ -1,5 +1,13 @@
 #!/bin/bash
 # Costruisce photo3d-server_<versione>_<arch>.deb attorno all'eseguibile PyInstaller.
+# ATTENZIONE: compila il binario dentro Debian 12 (python:3.12-slim-bookworm), non su
+# distro piu' nuove: PyInstaller lega la glibc di build e il pacchetto non partirebbe.
+# In locale:
+#   docker run --rm --platform linux/amd64 -v "$PWD":/src -w /src python:3.12-slim-bookworm \
+#     bash -c 'apt-get update -qq && apt-get install -y -qq binutils dpkg-dev && \
+#              pip install -q pyinstaller ./mac && \
+#              pyinstaller --noconfirm --distpath /tmp/dist packaging/photo3d-server.spec && \
+#              bash packaging/build-deb.sh /tmp/dist/photo3d-server && cp *.deb build/'
 set -euo pipefail
 BIN="${1:?serve il percorso del binario}"
 VERSIONE="${2:-1.0.0}"
