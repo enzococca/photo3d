@@ -33,7 +33,12 @@ def make_sam_predict(weights: Path, device: Optional[str] = None, log: Callable[
     import torch
 
     if device is None:
-        device = "mps" if torch.backends.mps.is_available() else "cpu"
+        if torch.backends.mps.is_available():
+            device = "mps"          # Apple Silicon
+        elif torch.cuda.is_available():
+            device = "cuda"         # Windows/Linux con NVIDIA
+        else:
+            device = "cpu"
     # i pesi si caricano dal path assoluto; ultralytics li vuole come nome nel cwd, quindi ci spostiamo
     weights = Path(weights)
     cwd = os.getcwd()

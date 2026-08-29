@@ -10,7 +10,16 @@ PRESET_NAMES = ("preview", "medium", "high")
 ENGINE_NAMES = ("metashape", "odm")
 DEFAULT_ODM_NODE = "http://127.0.0.1:3000"
 DEFAULT_PORT = 8765
-DEFAULT_METASHAPE = Path("/Applications/MetashapePro.app/Contents/MacOS/MetashapePro")
+# Metashape: percorso da PHOTO3D_METASHAPE, altrimenti il default della piattaforma.
+_METASHAPE_CANDIDATES = (
+    Path("/Applications/MetashapePro.app/Contents/MacOS/MetashapePro"),          # macOS
+    Path("C:/Program Files/Agisoft/Metashape Pro/metashape.exe"),                # Windows
+    Path("C:/Program Files/Agisoft/Metashape/metashape.exe"),
+)
+DEFAULT_METASHAPE = (Path(os.environ["PHOTO3D_METASHAPE"]).expanduser()
+                     if os.environ.get("PHOTO3D_METASHAPE")
+                     else next((p for p in _METASHAPE_CANDIDATES if p.is_file()),
+                               _METASHAPE_CANDIDATES[0]))
 DEFAULT_SAM_WEIGHTS = Path("/Volumes/extesione4T/lagoi/Lagoi2026/scripts/maschere/sam2.1_s.pt")
 FALLBACK_ROOT = Path.home() / "Pictures" / "Photo3D"
 MIN_FREE_BYTES = 2 * 1024**3
@@ -28,6 +37,11 @@ def external_volumes(volumes_dir: Path = Path("/Volumes"), system_dev: Optional[
     """Volumi montati in /Volumes diversi dal disco di sistema e scrivibili."""
     if system_dev is None:
         system_dev = _home_device()
+    if os.name == "nt":
+        # Windows: le unita' D:..Z: scrivibili fanno da "volumi esterni"
+        import string
+        return [Path(f"{letter}:/") for letter in string.ascii_uppercase[3:]
+                if Path(f"{letter}:/").is_dir() and os.access(f"{letter}:/", os.W_OK)]
     if not volumes_dir.is_dir():
         return []
     found: list[Path] = []

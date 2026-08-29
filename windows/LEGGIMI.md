@@ -1,0 +1,16 @@
+# Photo3D Server per Windows
+
+1. **Avvio**: tasto destro su `avvia-server.ps1` → *Esegui con PowerShell*.
+   Alla prima esecuzione scarica da solo Python e le dipendenze (~1 minuto).
+   Poi stampa l'indirizzo: l'app su iPhone/iPad lo trova da sola (stessa rete Wi-Fi),
+   oppure inserisci a mano IP e porta nelle Impostazioni dell'app.
+2. **Motore di elaborazione** (almeno uno):
+   - **WebODM (gratuito)**: installa Docker Desktop, poi in un terminale:
+     `docker run -d -p 3000:3000 --name nodeodm --restart unless-stopped opendronemap/nodeodm`
+   - **Agisoft Metashape Pro** (licenza): installalo nel percorso standard
+     (`C:\Program Files\Agisoft\Metashape Pro`), viene trovato da solo; percorso
+     diverso → variabile `PHOTO3D_METASHAPE`.
+3. **Maschere SAM2** (facoltative, per isolare l'oggetto): nel terminale dentro `server\`:
+   `uv sync --inexact --extra masks` (scarica ~1-2 GB; con NVIDIA usa la GPU da sola).
+4. **Dove salva**: nella prima unità esterna scrivibile (D:, E:, …) in `Photo3D\`,
+   altrimenti in `Immagini\Photo3D`. Cartella diversa: `photo3d-server --root PERCORSO`.

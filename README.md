@@ -51,6 +51,19 @@ L'upload continua in background anche a schermo bloccato; se chiudi l'app dallo 
 
 Test: `cd mac && uv run pytest -q`.
 
+## Server su Windows
+
+Il server è Python puro e gira anche su Windows (Metashape Pro per Windows o WebODM/Docker
+come motore; SAM2 usa la GPU NVIDIA se c'è, altrimenti la CPU). Pacchetto pronto:
+
+```bash
+scripts/package-windows.sh        # crea build/Photo3DServer-Windows.zip
+```
+
+Chi lo riceve: scompatta, tasto destro su `avvia-server.ps1` → *Esegui con PowerShell*
+(istruzioni complete in `LEGGIMI.md` dentro lo zip). Non ancora collaudato su una macchina
+Windows reale: alla prima prova su hardware vero, segnala cosa non torna.
+
 ## Motore alternativo: WebODM/ODM (gratuito)
 
 Ogni sessione può essere elaborata da **Metashape** (default) o da **OpenDroneMap** — utile
