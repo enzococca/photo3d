@@ -1,0 +1,3 @@
+<resources>
+    <style name="Theme.Photo3D" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

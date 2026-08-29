@@ -1,0 +1,379 @@
+package com.enzo.photo3d
+
+import android.Manifest
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { MaterialTheme { App() } }
+    }
+}
+
+@Composable
+fun App(vm: AppVM = viewModel()) {
+    val nav = rememberNavController()
+    LaunchedEffect(Unit) { vm.scoperta.avvia() }
+    NavHost(nav, startDestination = "lista") {
+        composable("lista") {
+            Lista(vm, apri = { nav.navigate("dettaglio/$it") },
+                  cattura = { nav.navigate("cattura/$it") })
+        }
+        composable("cattura/{id}") { back ->
+            Cattura(vm, back.arguments?.getString("id") ?: "") { nav.popBackStack() }
+        }
+        composable("dettaglio/{id}") { back ->
+            Dettaglio(vm, back.arguments?.getString("id") ?: "",
+                      cattura = { nav.navigate("cattura/$it") })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit) {
+    val sessioni by vm.sessioni.collectAsState()
+    val servente by vm.scoperta.servente.collectAsState()
+    var nuova by remember { mutableStateOf(false) }
+    var impostazioni by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { vm.ricarica() }
+    Scaffold(
+        topBar = {
+            TopAppBar(title = { Text("Photo3D") }, actions = {
+                IconButton(onClick = { impostazioni = true }) { Icon(Icons.Default.Settings, "Impostazioni") }
+                IconButton(onClick = { nuova = true }) { Icon(Icons.Default.Add, "Nuova") }
+            })
+        }
+    ) { pad ->
+        Column(Modifier.padding(pad)) {
+            val manuale = vm.scoperta.manuale
+            Text(
+                when {
+                    manuale != null -> "Server: ${manuale.host}:${manuale.porta} (manuale)"
+                    servente != null -> "Server: ${servente!!.nome} (${servente!!.host})"
+                    else -> "Nessun Mac trovato: stessa rete Wi‑Fi, o imposta l'indirizzo (⚙)"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
+            LazyColumn {
+                items(sessioni, key = { it.id }) { s ->
+                    ListItem(
+                        headlineContent = { Text(s.nome) },
+                        supportingContent = { Text("${s.foto.size} foto · ${s.stato} · ${s.engine}") },
+                        modifier = Modifier.clickable { apri(s.id) }
+                    )
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+    if (nuova) NuovaSessione(vm, chiudi = { nuova = false }, cattura = cattura)
+    if (impostazioni) Impostazioni(vm) { impostazioni = false }
+}
+
+@Composable
+fun Impostazioni(vm: AppVM, chiudi: () -> Unit) {
+    var host by remember { mutableStateOf(vm.scoperta.manuale?.host ?: "") }
+    var porta by remember { mutableStateOf((vm.scoperta.manuale?.porta ?: 8765).toString()) }
+    AlertDialog(
+        onDismissRequest = chiudi,
+        title = { Text("Server manuale") },
+        text = {
+            Column {
+                OutlinedTextField(host, { host = it }, label = { Text("Indirizzo (vuoto = automatico)") })
+                OutlinedTextField(porta, { porta = it.filter(Char::isDigit) }, label = { Text("Porta") })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                vm.scoperta.manuale = if (host.isBlank()) null
+                    else Servente("manuale", host.trim(), porta.toIntOrNull() ?: 8765)
+                chiudi()
+            }) { Text("Salva") }
+        },
+        dismissButton = { TextButton(onClick = chiudi) { Text("Annulla") } }
+    )
+}
+
+@Composable
+fun NuovaSessione(vm: AppVM, chiudi: () -> Unit, cattura: (String) -> Unit) {
+    var nome by remember { mutableStateOf("Oggetto") }
+    var preset by remember { mutableStateOf("medium") }
+    var engine by remember { mutableStateOf("metashape") }
+    AlertDialog(
+        onDismissRequest = chiudi,
+        title = { Text("Nuova sessione") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(nome, { nome = it }, label = { Text("Nome") })
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("preview", "medium", "high").forEach { p ->
+                        FilterChip(preset == p, onClick = { preset = p }, label = { Text(p) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(engine == "metashape", onClick = { engine = "metashape" }, label = { Text("Metashape") })
+                    FilterChip(engine == "odm", onClick = { engine = "odm" }, label = { Text("WebODM") })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val s = Sessione(nome = nome.trim().ifEmpty { "Oggetto" },
+                                 preset = preset, engine = engine,
+                                 useMasks = engine != "odm")
+                vm.archivio.salva(s)
+                vm.ricarica()
+                chiudi()
+                cattura(s.id)
+            }) { Text("Scatta") }
+        },
+        dismissButton = { TextButton(onClick = chiudi) { Text("Annulla") } }
+    )
+}
+
+@Composable
+fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current
+    var permesso by remember { mutableStateOf(
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED) }
+    val chiedi = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permesso = it }
+    LaunchedEffect(Unit) { if (!permesso) chiedi.launch(Manifest.permission.CAMERA) }
+    var contatore by remember { mutableStateOf(vm.archivio.carica(id)?.foto?.size ?: 0) }
+    val scatto = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (permesso) {
+            AndroidView(factory = { ctx ->
+                val vista = PreviewView(ctx)
+                val futuro = ProcessCameraProvider.getInstance(ctx)
+                futuro.addListener({
+                    val fornitore = futuro.get()
+                    val anteprima = androidx.camera.core.Preview.Builder().build()
+                    anteprima.surfaceProvider = vista.surfaceProvider
+                    fornitore.unbindAll()
+                    val camera = fornitore.bindToLifecycle(
+                        lifecycle, CameraSelector.DEFAULT_BACK_CAMERA, anteprima, scatto)
+                    // REQUISITO: la focale non cambia mai tra gli scatti — zoom inchiodato a 1x.
+                    camera.cameraControl.setZoomRatio(1f)
+                }, ContextCompat.getMainExecutor(ctx))
+                vista
+            }, modifier = Modifier.fillMaxSize())
+        }
+        Text("$contatore", color = Color.White, style = MaterialTheme.typography.headlineMedium,
+             modifier = Modifier.align(Alignment.TopEnd).padding(18.dp))
+        Row(Modifier.align(Alignment.BottomCenter).padding(24.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = fine) { Text("Fine", color = Color.White) }
+            FilledIconButton(onClick = {
+                val s = vm.archivio.carica(id) ?: return@FilledIconButton
+                val destinazione = vm.archivio.fileFoto(s.id, s.prossimoNome())
+                val opzioni = ImageCapture.OutputFileOptions.Builder(destinazione).build()
+                scatto.takePicture(opzioni, ContextCompat.getMainExecutor(context),
+                    object : ImageCapture.OnImageSavedCallback {
+                        override fun onImageSaved(esito: ImageCapture.OutputFileResults) {
+                            s.foto.add(destinazione.name)
+                            s.stato = "captured"
+                            vm.archivio.salva(s)
+                            contatore = s.foto.size
+                            vm.ricarica()
+                        }
+                        override fun onError(e: ImageCaptureException) {}
+                    })
+            }, modifier = Modifier.size(76.dp)) { Icon(Icons.Default.CameraAlt, "Scatta") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit) {
+    val context = LocalContext.current
+    var sessione by remember { mutableStateOf(vm.archivio.carica(id)) }
+    val invio by vm.invio.collectAsState()
+    val stato by vm.statoServer.collectAsState()
+    val errore by vm.errore.collectAsState()
+    var fotoScelta by remember { mutableStateOf<String?>(null) }
+    val importa = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia()) { uris: List<Uri> ->
+        var s = sessione ?: return@rememberLauncherForActivityResult
+        uris.forEach { uri ->
+            context.contentResolver.openInputStream(uri)?.use { flusso ->
+                val bmp = BitmapFactory.decodeStream(flusso) ?: return@use
+                val uscita = java.io.ByteArrayOutputStream()
+                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, uscita)
+                s = vm.archivio.aggiungiFoto(s, uscita.toByteArray())
+            }
+        }
+        s.stato = "captured"; vm.archivio.salva(s); sessione = s; vm.ricarica()
+    }
+    LaunchedEffect(id) { vm.segui(id) }
+    val s = sessione ?: return
+    Scaffold(topBar = { TopAppBar(title = { Text(s.nome) }) }) { pad ->
+        LazyColumn(Modifier.padding(pad).padding(horizontal = 16.dp),
+                   verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Text("${s.foto.size} foto · preset ${s.preset} · ${if (s.engine == "odm") "WebODM" else "Metashape"}")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { cattura(s.id) }) { Text("Scatta") }
+                    OutlinedButton(onClick = {
+                        importa.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) { Text("Dalla galleria") }
+                }
+            }
+            item {
+                if (s.useMasks) {
+                    Text(if (s.objectPhoto != null) "Oggetto toccato su ${s.objectPhoto}"
+                         else "Maschere attive: tocca l'oggetto su una foto (aprila qui sotto).",
+                         style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            item {
+                invio?.let { LinearProgressIndicator(progress = { it.fatte.toFloat() / it.totale.coerceAtLeast(1) }) }
+                errore?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                Button(enabled = invio == null && s.foto.isNotEmpty(),
+                       onClick = { vm.invia(s.id) }) {
+                    Text(if (s.stato == "uploaded") "Invia di nuovo" else "Invia al Mac")
+                }
+            }
+            item {
+                stato?.let { st ->
+                    Text("Server: ${st.status}${st.stage?.let { " · $it ${st.progress.toInt()}%" } ?: ""}")
+                    st.error?.let { Text(it, color = MaterialTheme.colorScheme.error,
+                                         style = MaterialTheme.typography.bodySmall) }
+                    if (st.status == "done") {
+                        Text("Camere ${st.camerasAligned ?: 0}/${st.camerasTotal ?: 0} · facce ${st.faces ?: 0}")
+                        OutlinedButton(onClick = {
+                            vm.scaricaExport(s.id) { file ->
+                                if (file == null) return@scaricaExport
+                                val uri = FileProvider.getUriForFile(context, "com.enzo.photo3d.files", file)
+                                context.startActivity(Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/zip"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }, "Condividi modello"))
+                            }
+                        }) { Text("Condividi modello (zip)") }
+                    }
+                }
+            }
+            item {
+                LazyVerticalGrid(columns = GridCells.Adaptive(90.dp),
+                                 modifier = Modifier.height(360.dp),
+                                 verticalArrangement = Arrangement.spacedBy(4.dp),
+                                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    items(s.foto) { nome ->
+                        Miniatura(vm.archivio.fileFoto(s.id, nome),
+                                  evidenziata = nome == s.objectPhoto,
+                                  tocco = { fotoScelta = nome })
+                    }
+                }
+            }
+        }
+    }
+    fotoScelta?.let { nome ->
+        ToccaOggetto(file = vm.archivio.fileFoto(s.id, nome), chiudi = { fotoScelta = null }) { x, y ->
+            s.objectPointX = x; s.objectPointY = y; s.objectPhoto = nome
+            vm.archivio.salva(s); sessione = vm.archivio.carica(id); fotoScelta = null
+        }
+    }
+}
+
+@Composable
+fun Miniatura(file: File, evidenziata: Boolean, tocco: () -> Unit) {
+    val bmp = remember(file.path) {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
+        BitmapFactory.decodeFile(file.path, opts)
+    }
+    bmp?.let {
+        Image(it.asImageBitmap(), contentDescription = null,
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.aspectRatio(1f)
+                  .background(if (evidenziata) Color.Yellow else Color.Transparent)
+                  .padding(if (evidenziata) 2.dp else 0.dp)
+                  .clickable(onClick = tocco))
+    }
+}
+
+/** Tocca l'oggetto sulla foto: coordinate normalizzate 0..1 come sull'app iOS. */
+@Composable
+fun ToccaOggetto(file: File, chiudi: () -> Unit, scelto: (Double, Double) -> Unit) {
+    val bmp = remember(file.path) { BitmapFactory.decodeFile(file.path) } ?: return
+    var misura by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    AlertDialog(
+        onDismissRequest = chiudi,
+        title = { Text("Tocca l'oggetto") },
+        text = {
+            Image(bmp.asImageBitmap(), contentDescription = null,
+                  contentScale = ContentScale.Fit,
+                  modifier = Modifier.fillMaxWidth()
+                      .onSizeChanged { misura = it }
+                      .pointerInput(Unit) {
+                          detectTapGestures { pos ->
+                              // l'immagine è in Fit: calcola l'area davvero occupata
+                              val rapportoFoto = bmp.width.toFloat() / bmp.height
+                              val rapportoVista = misura.width.toFloat() / misura.height.coerceAtLeast(1)
+                              var larghezza = misura.width.toFloat()
+                              var altezza = misura.height.toFloat()
+                              if (rapportoVista > rapportoFoto) larghezza = altezza * rapportoFoto
+                              else altezza = larghezza / rapportoFoto
+                              val sx = (misura.width - larghezza) / 2f
+                              val sy = (misura.height - altezza) / 2f
+                              val x = ((pos.x - sx) / larghezza).toDouble()
+                              val y = ((pos.y - sy) / altezza).toDouble()
+                              if (x in 0.0..1.0 && y in 0.0..1.0) scelto(x, y)
+                          }
+                      })
+        },
+        confirmButton = { TextButton(onClick = chiudi) { Text("Annulla") } }
+    )
+}

@@ -1,0 +1,81 @@
+package com.enzo.photo3d
+
+import org.json.JSONObject
+import java.io.File
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+/** Parla col server photo3d (stessa API dell'app iOS). Tutte le chiamate sono bloccanti:
+ *  vanno eseguite fuori dal main thread (Dispatchers.IO). */
+class ClientServer(host: String, porta: Int) {
+    private val base = "http://$host:$porta"
+
+    private fun apri(metodo: String, percorso: String, tipo: String? = null): HttpURLConnection {
+        val c = URL(base + percorso).openConnection() as HttpURLConnection
+        c.requestMethod = metodo
+        c.connectTimeout = 8000
+        c.readTimeout = 120000
+        tipo?.let { c.setRequestProperty("Content-Type", it) }
+        return c
+    }
+
+    private fun esegui(c: HttpURLConnection, corpo: ByteArray? = null): String {
+        try {
+            if (corpo != null) {
+                c.doOutput = true
+                c.outputStream.use { it.write(corpo) }
+            }
+            val codice = c.responseCode
+            val testo = (if (codice in 200..299) c.inputStream else c.errorStream)
+                ?.bufferedReader()?.readText() ?: ""
+            if (codice !in 200..299) throw IOException("HTTP $codice: ${testo.take(160)}")
+            return testo
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    fun salute(): JSONObject = JSONObject(esegui(apri("GET", "/api/health")))
+
+    fun creaSessione(s: Sessione, dispositivo: String) {
+        val corpo = JSONObject().apply {
+            put("id", s.id); put("name", s.nome); put("createdAt", s.creata)
+            put("preset", s.preset); put("device", dispositivo)
+            put("useMasks", s.useMasks); put("engine", s.engine)
+            if (s.objectPointX != null && s.objectPointY != null) {
+                put("objectPoint", JSONObject().put("x", s.objectPointX!!).put("y", s.objectPointY!!))
+                s.objectPhoto?.let { put("objectPhoto", it) }
+            }
+        }
+        esegui(apri("POST", "/api/sessions", "application/json"), corpo.toString().toByteArray())
+    }
+
+    fun inviaFoto(idSessione: String, nome: String, dati: ByteArray) {
+        esegui(apri("PUT", "/api/sessions/$idSessione/photos/$nome", "image/jpeg"), dati)
+    }
+
+    fun chiudi(idSessione: String, attese: Int) {
+        val corpo = JSONObject().put("expectedPhotoCount", attese)
+        esegui(apri("POST", "/api/sessions/$idSessione/finish", "application/json"),
+               corpo.toString().toByteArray())
+    }
+
+    fun stato(idSessione: String): StatoServer =
+        StatoServer.da(JSONObject(esegui(apri("GET", "/api/sessions/$idSessione"))))
+
+    /** Scarica l'export (obj+mtl+texture) in un file locale e lo restituisce. */
+    fun scaricaExport(idSessione: String, destinazione: File): File {
+        val c = apri("GET", "/api/sessions/$idSessione/export.zip")
+        try {
+            if (c.responseCode !in 200..299) throw IOException("HTTP ${c.responseCode}")
+            destinazione.parentFile?.mkdirs()
+            c.inputStream.use { ingresso ->
+                destinazione.outputStream().use { uscita -> ingresso.copyTo(uscita) }
+            }
+            return destinazione
+        } finally {
+            c.disconnect()
+        }
+    }
+}

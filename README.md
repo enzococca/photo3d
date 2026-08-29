@@ -64,6 +64,21 @@ Chi lo riceve: scompatta, tasto destro su `avvia-server.ps1` → *Esegui con Pow
 (istruzioni complete in `LEGGIMI.md` dentro lo zip). Non ancora collaudato su una macchina
 Windows reale: alla prima prova su hardware vero, segnala cosa non torna.
 
+## App Android (companion per i tester)
+
+In `android/` c'è la versione Android (Kotlin + Compose): scatto con **zoom bloccato a 1×**,
+importazione dalla galleria, scoperta del server in rete (o indirizzo manuale), scelta motore,
+tocco dell'oggetto per le maschere, invio con avanzamento, stato e condivisione del modello (zip).
+Non ha (ancora): visore 3D, profili, scala col tocco, GCP.
+
+```bash
+cd android && ./gradlew assembleDebug   # -> app/build/outputs/apk/debug/app-debug.apk
+```
+
+L'APK di debug si installa direttamente ("consenti da origini sconosciute"); copia pronta in
+`build/Photo3D-Android-debug.apk`. Serve un JDK 21 (Gradle usa il JBR di Android Studio,
+vedi `android/gradle.properties`).
+
 ## Motore alternativo: WebODM/ODM (gratuito)
 
 Ogni sessione può essere elaborata da **Metashape** (default) o da **OpenDroneMap** — utile
