@@ -1,8 +1,0 @@
-name: Prova
-on:
-  workflow_dispatch:
-jobs:
-  ciao:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo ok
