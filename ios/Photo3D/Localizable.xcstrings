@@ -41,6 +41,16 @@
         }
       }
     },
+    "(metri, se il modello è in scala)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(meters, if the model is scaled)"
+          }
+        }
+      }
+    },
     "1× bloccato": {
       "localizations": {
         "en": {
@@ -197,6 +207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Scale bar"
+          }
+        }
+      }
+    },
+    "Calcolo il profilo…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Computing the profile…"
           }
         }
       }
@@ -791,6 +811,16 @@
         }
       }
     },
+    "Lunghezza della linea": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Line length"
+          }
+        }
+      }
+    },
     "Lunghezza stecca (mm)": {
       "localizations": {
         "en": {
@@ -947,6 +977,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No Mac found on the network"
+          }
+        }
+      }
+    },
+    "Nessuna intersezione lungo questa linea.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No intersection along this line."
           }
         }
       }
@@ -1481,6 +1521,16 @@
         }
       }
     },
+    "Sezione": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Section"
+          }
+        }
+      }
+    },
     "Sfondo": {
       "localizations": {
         "en": {
@@ -1577,6 +1627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tap + to start photographing an object."
+          }
+        }
+      }
+    },
+    "Tocca due punti sul modello: il profilo taglia lungo la linea, come la vedi.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap two points on the model: the profile cuts along that line, as you see it."
           }
         }
       }

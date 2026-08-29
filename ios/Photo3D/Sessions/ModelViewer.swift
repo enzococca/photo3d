@@ -7,20 +7,27 @@ extension URL: @retroactive Identifiable {
     public var id: String { absoluteString }
 }
 
-/// Mostra il modello ricostruito (OBJ + texture) girabile con le dita.
+/// Mostra il modello ricostruito, girabile con le dita; con la modalità Profilo
+/// due tocchi tagliano una sezione 2D lungo la linea, come la vedi.
 struct ModelViewer: View {
-    let url: URL                    // cartella con model.obj/mtl/jpg già scompattati
+    let url: URL                    // model.obj nella cartella con mtl e texture
     @Environment(\.dismiss) private var dismiss
     @State private var scene: SCNScene?
     @State private var error: String?
     @State private var background = Color.white
+    @State private var pickMode = false
+    @State private var picked: [SCNVector3] = []
+    @State private var profile: ProfileData?
+    @State private var computing = false
 
     var body: some View {
         NavigationStack {
             Group {
                 if let scene {
-                    SceneView(scene: scene, options: [.allowsCameraControl, .autoenablesDefaultLighting])
-                        .background(background)
+                    SceneKitView(scene: scene, background: UIColor(background),
+                                 pickMode: pickMode) { point, forward in
+                        pickedPoint(point, forward: forward, in: scene)
+                    }
                 } else if let error {
                     ContentUnavailableView("Modello non leggibile", systemImage: "cube.transparent", description: Text(error))
                 } else {
@@ -35,13 +42,64 @@ struct ModelViewer: View {
                     ColorPicker("Sfondo", selection: $background, supportsOpacity: false)
                         .labelsHidden()
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        pickMode.toggle()
+                        if !pickMode { clearMarkers() }
+                    } label: {
+                        Image(systemName: pickMode ? "scissors.circle.fill" : "scissors")
+                    }
+                    .disabled(scene == nil)
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Fine") { dismiss() } }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if computing {
+                    ProgressView("Calcolo il profilo…").padding(8)
+                        .frame(maxWidth: .infinity).background(.thinMaterial)
+                } else if pickMode {
+                    Text("Tocca due punti sul modello: il profilo taglia lungo la linea, come la vedi.")
+                        .font(.footnote).multilineTextAlignment(.center)
+                        .padding(8).frame(maxWidth: .infinity).background(.thinMaterial)
+                }
             }
             .onChange(of: background) { _, color in
                 scene?.background.contents = UIColor(color)
             }
+            .sheet(item: $profile) { data in ProfileView(data: data) }
             .task { await load() }
         }
+    }
+
+    private func pickedPoint(_ p: SCNVector3, forward: SIMD3<Float>, in scene: SCNScene) {
+        guard picked.count < 2, !computing else { return }
+        picked.append(p)
+        let (_, radius) = scene.rootNode.boundingSphere
+        let marker = SCNNode(geometry: SCNSphere(radius: CGFloat(max(radius, 0.01)) * 0.012))
+        marker.geometry?.firstMaterial?.diffuse.contents = UIColor.systemYellow
+        marker.geometry?.firstMaterial?.emission.contents = UIColor.systemYellow
+        marker.name = "p3dMarker"
+        marker.position = p
+        scene.rootNode.addChildNode(marker)
+        guard picked.count == 2 else { return }
+        let a = SIMD3<Float>(picked[0].x, picked[0].y, picked[0].z)
+        let b = SIMD3<Float>(picked[1].x, picked[1].y, picked[1].z)
+        computing = true
+        Task.detached(priority: .userInitiated) {
+            let data = ProfileMath.section(of: scene, from: a, to: b, viewDirection: forward)
+            await MainActor.run {
+                computing = false
+                pickMode = false
+                clearMarkers()
+                profile = data
+            }
+        }
+    }
+
+    private func clearMarkers() {
+        picked = []
+        scene?.rootNode.childNodes(passingTest: { n, _ in n.name == "p3dMarker" })
+            .forEach { $0.removeFromParentNode() }
     }
 
     private func load() async {
@@ -50,6 +108,7 @@ struct ModelViewer: View {
             do {
                 let scene = try SCNScene(url: objURL, options: [.checkConsistency: false])
                 Self.fixMetashapeMaterials(in: scene, next: objURL)
+                Self.recenterAndFrame(scene)
                 return .success(scene)
             } catch {
                 return .failure(error)
@@ -62,6 +121,25 @@ struct ModelViewer: View {
         case .failure(let e):
             error = e.localizedDescription
         }
+    }
+
+    /// Il modello viene RICENTRATO nell'origine e inquadrato da una camera esplicita:
+    /// senza, un modello lontano dall'origine (es. OBJ georeferenziato di ODM) orbita
+    /// attorno a un punto che non è il suo — e sembra un'immagine statica.
+    nonisolated static func recenterAndFrame(_ scene: SCNScene) {
+        let container = SCNNode()
+        for child in scene.rootNode.childNodes { container.addChildNode(child) }
+        scene.rootNode.addChildNode(container)
+        let (center, radius) = container.boundingSphere
+        container.pivot = SCNMatrix4MakeTranslation(center.x, center.y, center.z)
+        let r = max(radius, 0.01)
+        let camera = SCNCamera()
+        camera.zNear = Double(r) / 500
+        camera.zFar = Double(r) * 50
+        let camNode = SCNNode()
+        camNode.camera = camera
+        camNode.position = SCNVector3(0, 0, r * 2.4)
+        scene.rootNode.addChildNode(camNode)
     }
 
     /// L'.mtl di Metashape (`illum 0`) viene importato con **emissione bianca piena**, che brucia
@@ -91,6 +169,53 @@ struct ModelViewer: View {
                 }
                 if let image { material.diffuse.contents = image }
             }
+        }
+    }
+}
+
+/// SCNView con controllo camera di serie e, a richiesta, tocchi che pescano punti sul modello.
+struct SceneKitView: UIViewRepresentable {
+    let scene: SCNScene
+    let background: UIColor
+    let pickMode: Bool
+    let onPick: (SCNVector3, SIMD3<Float>) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIView(context: Context) -> SCNView {
+        let view = SCNView()
+        view.scene = scene
+        view.allowsCameraControl = true
+        view.autoenablesDefaultLighting = true
+        view.backgroundColor = background
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
+        view.addGestureRecognizer(tap)
+        context.coordinator.view = view
+        return view
+    }
+
+    func updateUIView(_ view: SCNView, context: Context) {
+        if view.scene !== scene { view.scene = scene }
+        view.backgroundColor = background
+        context.coordinator.pickMode = pickMode
+        context.coordinator.onPick = onPick
+    }
+
+    final class Coordinator: NSObject {
+        weak var view: SCNView?
+        var pickMode = false
+        var onPick: (SCNVector3, SIMD3<Float>) -> Void
+
+        init(onPick: @escaping (SCNVector3, SIMD3<Float>) -> Void) { self.onPick = onPick }
+
+        @objc func tapped(_ g: UITapGestureRecognizer) {
+            guard pickMode, let view else { return }
+            let hits = view.hitTest(g.location(in: view), options: [
+                SCNHitTestOption.searchMode: SCNHitTestSearchMode.closest.rawValue,
+            ])
+            guard let hit = hits.first else { return }
+            let forward = view.pointOfView?.simdWorldFront ?? SIMD3<Float>(0, 0, -1)
+            onPick(hit.worldCoordinates, forward)
         }
     }
 }

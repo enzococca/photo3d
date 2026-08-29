@@ -66,6 +66,9 @@ struct NewSessionSheet: View {
                 }
             }
             .onAppear { preset = settings.defaultPreset }
+            .onChange(of: engine) { _, v in
+                if v == "odm" { useMasks = false }   // drone/topografia: niente maschere di default
+            }
         }
     }
 
