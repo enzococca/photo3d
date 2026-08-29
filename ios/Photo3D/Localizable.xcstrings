@@ -1371,6 +1371,16 @@
         }
       }
     },
+    "Quote": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dimensions"
+          }
+        }
+      }
+    },
     "Recupero stato…": {
       "localizations": {
         "en": {

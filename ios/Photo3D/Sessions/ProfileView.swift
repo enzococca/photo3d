@@ -8,7 +8,7 @@ struct CameraFrame {
     var forward: SIMD3<Float>
 }
 
-/// Un profilo tagliato: due modalità di taglio, misure e (per la tavola) un numero.
+/// Un profilo tagliato: due modalità, misure, estremità 3D e nome da tavola (A–A1, B–B1…).
 struct ProfileData: Identifiable {
     enum Mode: String, CaseIterable, Identifiable {
         case parallel   // piano PARALLELO allo schermo: il profilo come lo vedi (vasi)
@@ -25,12 +25,24 @@ struct ProfileData: Identifiable {
     let id = UUID()
     let segments: [Mode: [(CGPoint, CGPoint)]]
     let lineLength: Double
+    let a: SIMD3<Float>
+    let b: SIMD3<Float>
     var mode: Mode = .parallel
     var number = 1
+    var showDimensions = true
 
     var current: [(CGPoint, CGPoint)] { segments[mode] ?? [] }
 
-    /// Larghezza e altezza dell'ingombro della sezione corrente.
+    /// A, B, … Z, poi A1, B1, …: la lettera della sezione; le estremità sono X e X1.
+    var letter: String {
+        let idx = max(number - 1, 0)
+        let base = String(UnicodeScalar(65 + idx % 26)!)
+        let cycle = idx / 26
+        return cycle == 0 ? base : "\(base)\(cycle)"
+    }
+
+    var title: String { "Sezione \(letter)–\(letter)1" }
+
     var extent: (width: Double, height: Double) {
         var minX = Double.infinity, maxX = -Double.infinity
         var minY = Double.infinity, maxY = -Double.infinity
@@ -52,12 +64,9 @@ enum ProfileMath {
         let ab = b - a
         let mid = (a + b) / 2
 
-        // taglio parallelo allo schermo, passante per il punto medio dei due tocchi
         let parallel = slice(tris, origin: mid, normal: camera.forward,
                              xAxis: camera.right, yAxis: camera.up)
 
-        // taglio lungo la linea: piano con la linea e la vista; x segue la linea come
-        // disegnata (verso destra sullo schermo), y il piu' vicino possibile all'alto
         var n = simd_cross(ab, camera.forward)
         if simd_length(n) < 1e-8 { n = simd_cross(ab, camera.up) }
         if simd_length(n) < 1e-8 { n = SIMD3<Float>(0, 0, 1) }
@@ -73,7 +82,7 @@ enum ProfileMath {
         let along = slice(tris, origin: a, normal: n, xAxis: u, yAxis: v)
 
         return ProfileData(segments: [.parallel: parallel, .along: along],
-                           lineLength: Double(simd_length(ab)))
+                           lineLength: Double(simd_length(ab)), a: a, b: b)
     }
 
     nonisolated private static func slice(_ tris: [(SIMD3<Float>, SIMD3<Float>, SIMD3<Float>)],
@@ -144,7 +153,7 @@ enum ProfileMath {
     }
 }
 
-/// La sezione 2D: scelta del taglio, misure quotate, condivisione, aggiunta alla tavola.
+/// La sezione 2D: scelta del taglio, quote accendibili, condivisione, aggiunta alla tavola.
 struct ProfileView: View {
     @State var data: ProfileData
     var onAddToBoard: ((ProfileData) -> Void)?
@@ -167,23 +176,32 @@ struct ProfileView: View {
                         .background(Color.white)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                         .padding(.horizontal)
-                    let ext = data.extent
-                    HStack(spacing: 14) {
-                        measure("Larghezza", ext.width)
-                        measure("Altezza", ext.height)
-                        measure("Linea A–B", data.lineLength)
+                    if data.showDimensions {
+                        let ext = data.extent
+                        HStack(spacing: 14) {
+                            measure("Larghezza", ext.width)
+                            measure("Altezza", ext.height)
+                            measure("Linea A–B", data.lineLength)
+                        }
+                        .font(.footnote)
+                        Text("(metri, se il modello è in scala)").font(.caption2).foregroundStyle(.secondary)
                     }
-                    .font(.footnote)
-                    Text("(metri, se il modello è in scala)").font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Sezione")
+            .navigationTitle(Text(verbatim: data.title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Fine") { dismiss() } }
                 ToolbarItem(placement: .topBarLeading) {
                     if let shareImage {
                         ShareLink(item: shareImage, preview: SharePreview("Sezione", image: shareImage))
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        data.showDimensions.toggle()
+                    } label: {
+                        Image(systemName: data.showDimensions ? "ruler.fill" : "ruler")
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
@@ -195,7 +213,7 @@ struct ProfileView: View {
                     }
                 }
             }
-            .task(id: data.mode) { renderShareImage() }
+            .task(id: "\(data.mode.rawValue)-\(data.showDimensions)") { renderShareImage() }
         }
     }
 
@@ -208,11 +226,15 @@ struct ProfileView: View {
 
     @MainActor private func renderShareImage() {
         let ext = data.extent
-        let content = VStack(spacing: 6) {
+        let content = VStack(alignment: .leading, spacing: 6) {
+            Text(verbatim: data.title)
+                .font(.system(size: 30, weight: .semibold)).foregroundStyle(.black)
             ProfileCanvas(data: data).frame(width: 1600, height: 1000)
-            Text(verbatim: String(format: "L %.3f × H %.3f — linea A–B %.3f",
-                                  ext.width, ext.height, data.lineLength))
-                .font(.system(size: 28, design: .monospaced)).foregroundStyle(.black)
+            if data.showDimensions {
+                Text(verbatim: String(format: "L %.3f × H %.3f — linea %.3f",
+                                      ext.width, ext.height, data.lineLength))
+                    .font(.system(size: 28, design: .monospaced)).foregroundStyle(.black)
+            }
         }
         .padding(24)
         .background(Color.white)
@@ -222,7 +244,7 @@ struct ProfileView: View {
     }
 }
 
-/// Disegno della sezione con le quote di larghezza e altezza.
+/// Disegno della sezione, con le quote solo se richieste.
 struct ProfileCanvas: View {
     let data: ProfileData
 
@@ -247,7 +269,7 @@ struct ProfileCanvas: View {
         let scale = min((size.width - 2 * margin) / spanX, (size.height - 2 * margin) / spanY)
         func map(_ p: CGPoint) -> CGPoint {
             CGPoint(x: margin + (p.x - minX) * scale,
-                    y: size.height - margin - (p.y - minY) * scale)   // y della camera verso l'alto
+                    y: size.height - margin - (p.y - minY) * scale)
         }
         var path = Path()
         for (p, q) in segs {
@@ -256,7 +278,7 @@ struct ProfileCanvas: View {
         }
         context.stroke(path, with: .color(.black), lineWidth: 1.4)
 
-        // quote: larghezza sotto, altezza a destra
+        guard data.showDimensions else { return }
         let bl = map(CGPoint(x: minX, y: minY)), br = map(CGPoint(x: maxX, y: minY))
         let tr = map(CGPoint(x: maxX, y: maxY))
         let dimColor = GraphicsContext.Shading.color(.blue.opacity(0.65))
@@ -275,23 +297,27 @@ struct ProfileCanvas: View {
     }
 }
 
-/// La tavola: i profili raccolti, numerati, componibili e condivisibili in un'unica immagine.
+/// La tavola: sezioni nominate come sul modello (A–A1, B–B1…), quote globali on/off.
 struct BoardView: View {
     @Binding var profiles: [ProfileData]
     @Environment(\.dismiss) private var dismiss
     @State private var shareImage: Image?
+
+    private var allDims: Bool { profiles.allSatisfy(\.showDimensions) }
 
     var body: some View {
         NavigationStack {
             List {
                 ForEach(profiles) { p in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: "Profilo \(p.number)").font(.headline)
+                        Text(verbatim: p.title).font(.headline)
                         ProfileCanvas(data: p)
-                        let ext = p.extent
-                        Text(verbatim: String(format: "L %.3f × H %.3f — linea %.3f",
-                                              ext.width, ext.height, p.lineLength))
-                            .font(.caption).foregroundStyle(.secondary)
+                        if p.showDimensions {
+                            let ext = p.extent
+                            Text(verbatim: String(format: "L %.3f × H %.3f — linea %.3f",
+                                                  ext.width, ext.height, p.lineLength))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .onDelete { profiles.remove(atOffsets: $0) }
@@ -302,13 +328,21 @@ struct BoardView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { EditButton() }
                 ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        let target = !allDims
+                        for i in profiles.indices { profiles[i].showDimensions = target }
+                    } label: {
+                        Image(systemName: allDims ? "ruler.fill" : "ruler")
+                    }
+                }
+                ToolbarItem(placement: .topBarLeading) {
                     if let shareImage {
                         ShareLink(item: shareImage, preview: SharePreview("Tavola dei profili", image: shareImage))
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Fine") { dismiss() } }
             }
-            .task(id: profiles.count) { renderShareImage() }
+            .task(id: "\(profiles.count)-\(allDims)") { renderShareImage() }
         }
     }
 
@@ -317,13 +351,15 @@ struct BoardView: View {
         let content = VStack(alignment: .leading, spacing: 18) {
             ForEach(profiles) { p in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: "Profilo \(p.number)")
+                    Text(verbatim: p.title)
                         .font(.system(size: 30, weight: .semibold)).foregroundStyle(.black)
                     ProfileCanvas(data: p).frame(width: 1500, height: 900)
-                    let ext = p.extent
-                    Text(verbatim: String(format: "L %.3f × H %.3f — linea %.3f",
-                                          ext.width, ext.height, p.lineLength))
-                        .font(.system(size: 24, design: .monospaced)).foregroundStyle(.black)
+                    if p.showDimensions {
+                        let ext = p.extent
+                        Text(verbatim: String(format: "L %.3f × H %.3f — linea %.3f",
+                                              ext.width, ext.height, p.lineLength))
+                            .font(.system(size: 24, design: .monospaced)).foregroundStyle(.black)
+                    }
                 }
             }
         }

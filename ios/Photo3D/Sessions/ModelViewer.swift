@@ -77,12 +77,12 @@ struct ModelViewer: View {
             }
             .sheet(item: $profile) { data in
                 ProfileView(data: data) { done in
-                    var entry = done
-                    entry.number = board.count + 1
-                    board.append(entry)
+                    board.append(done)
+                    renumberAndMark()
                 }
             }
             .sheet(isPresented: $showBoard) { BoardView(profiles: $board) }
+            .onChange(of: board.map(\.id)) { _, _ in renumberAndMark() }
             .task { await load() }
         }
     }
@@ -110,6 +110,52 @@ struct ModelViewer: View {
                 profile = data
             }
         }
+    }
+
+    /// Rinumera le sezioni (A, B, C…) e ridisegna sul modello le linee di taglio con le
+    /// etichette alle estremità (A e A1), come in una tavola di scavo.
+    private func renumberAndMark() {
+        for i in board.indices { board[i].number = i + 1 }
+        guard let scene else { return }
+        scene.rootNode.childNodes(passingTest: { n, _ in n.name?.hasPrefix("p3dSection-") == true })
+            .forEach { $0.removeFromParentNode() }
+        let (_, radius) = scene.rootNode.boundingSphere
+        for p in board {
+            scene.rootNode.addChildNode(Self.sectionLineNode(for: p, radius: CGFloat(max(radius, 0.01))))
+        }
+    }
+
+    nonisolated static func sectionLineNode(for p: ProfileData, radius: CGFloat) -> SCNNode {
+        let group = SCNNode()
+        group.name = "p3dSection-\(p.id)"
+        let dist = simd_length(p.b - p.a)
+        let line = SCNNode(geometry: SCNCylinder(radius: radius * 0.004, height: CGFloat(dist)))
+        line.geometry?.firstMaterial?.diffuse.contents = UIColor.systemRed
+        line.geometry?.firstMaterial?.emission.contents = UIColor.systemRed
+        line.simdPosition = (p.a + p.b) / 2
+        if dist > 1e-6 {
+            line.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: simd_normalize(p.b - p.a))
+        }
+        group.addChildNode(line)
+        for (pos, label) in [(p.a, p.letter), (p.b, p.letter + "1")] {
+            let dot = SCNNode(geometry: SCNSphere(radius: radius * 0.009))
+            dot.geometry?.firstMaterial?.diffuse.contents = UIColor.systemRed
+            dot.geometry?.firstMaterial?.emission.contents = UIColor.systemRed
+            dot.simdPosition = pos
+            group.addChildNode(dot)
+            let text = SCNText(string: label, extrusionDepth: 0)
+            text.font = UIFont.boldSystemFont(ofSize: 11)
+            text.flatness = 0.3
+            text.firstMaterial?.diffuse.contents = UIColor.systemRed
+            text.firstMaterial?.emission.contents = UIColor.systemRed
+            let tn = SCNNode(geometry: text)
+            let s = Float(radius) * 0.005
+            tn.simdScale = SIMD3(s, s, s)
+            tn.simdPosition = pos + SIMD3<Float>(0, Float(radius) * 0.03, 0)
+            tn.constraints = [SCNBillboardConstraint()]
+            group.addChildNode(tn)
+        }
+        return group
     }
 
     private func clearMarkers() {
