@@ -18,6 +18,8 @@ struct ModelViewer: View {
     @State private var pickMode = false
     @State private var picked: [SCNVector3] = []
     @State private var profile: ProfileData?
+    @State private var board: [ProfileData] = []
+    @State private var showBoard = false
     @State private var computing = false
 
     var body: some View {
@@ -25,8 +27,8 @@ struct ModelViewer: View {
             Group {
                 if let scene {
                     SceneKitView(scene: scene, background: UIColor(background),
-                                 pickMode: pickMode) { point, forward in
-                        pickedPoint(point, forward: forward, in: scene)
+                                 pickMode: pickMode) { point, camera in
+                        pickedPoint(point, camera: camera, in: scene)
                     }
                 } else if let error {
                     ContentUnavailableView("Modello non leggibile", systemImage: "cube.transparent", description: Text(error))
@@ -51,6 +53,13 @@ struct ModelViewer: View {
                     }
                     .disabled(scene == nil)
                 }
+                ToolbarItem(placement: .topBarLeading) {
+                    if !board.isEmpty {
+                        Button { showBoard = true } label: {
+                            Label("Tavola", systemImage: "rectangle.grid.1x2")
+                        }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Fine") { dismiss() } }
             }
             .safeAreaInset(edge: .bottom) {
@@ -66,12 +75,19 @@ struct ModelViewer: View {
             .onChange(of: background) { _, color in
                 scene?.background.contents = UIColor(color)
             }
-            .sheet(item: $profile) { data in ProfileView(data: data) }
+            .sheet(item: $profile) { data in
+                ProfileView(data: data) { done in
+                    var entry = done
+                    entry.number = board.count + 1
+                    board.append(entry)
+                }
+            }
+            .sheet(isPresented: $showBoard) { BoardView(profiles: $board) }
             .task { await load() }
         }
     }
 
-    private func pickedPoint(_ p: SCNVector3, forward: SIMD3<Float>, in scene: SCNScene) {
+    private func pickedPoint(_ p: SCNVector3, camera: CameraFrame, in scene: SCNScene) {
         guard picked.count < 2, !computing else { return }
         picked.append(p)
         let (_, radius) = scene.rootNode.boundingSphere
@@ -86,7 +102,7 @@ struct ModelViewer: View {
         let b = SIMD3<Float>(picked[1].x, picked[1].y, picked[1].z)
         computing = true
         Task.detached(priority: .userInitiated) {
-            let data = ProfileMath.section(of: scene, from: a, to: b, viewDirection: forward)
+            let data = ProfileMath.section(of: scene, from: a, to: b, camera: camera)
             await MainActor.run {
                 computing = false
                 pickMode = false
@@ -178,7 +194,7 @@ struct SceneKitView: UIViewRepresentable {
     let scene: SCNScene
     let background: UIColor
     let pickMode: Bool
-    let onPick: (SCNVector3, SIMD3<Float>) -> Void
+    let onPick: (SCNVector3, CameraFrame) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
 
@@ -204,9 +220,9 @@ struct SceneKitView: UIViewRepresentable {
     final class Coordinator: NSObject {
         weak var view: SCNView?
         var pickMode = false
-        var onPick: (SCNVector3, SIMD3<Float>) -> Void
+        var onPick: (SCNVector3, CameraFrame) -> Void
 
-        init(onPick: @escaping (SCNVector3, SIMD3<Float>) -> Void) { self.onPick = onPick }
+        init(onPick: @escaping (SCNVector3, CameraFrame) -> Void) { self.onPick = onPick }
 
         @objc func tapped(_ g: UITapGestureRecognizer) {
             guard pickMode, let view else { return }
@@ -214,8 +230,11 @@ struct SceneKitView: UIViewRepresentable {
                 SCNHitTestOption.searchMode: SCNHitTestSearchMode.closest.rawValue,
             ])
             guard let hit = hits.first else { return }
-            let forward = view.pointOfView?.simdWorldFront ?? SIMD3<Float>(0, 0, -1)
-            onPick(hit.worldCoordinates, forward)
+            let pov = view.pointOfView
+            let frame = CameraFrame(right: pov?.simdWorldRight ?? SIMD3<Float>(1, 0, 0),
+                                    up: pov?.simdWorldUp ?? SIMD3<Float>(0, 1, 0),
+                                    forward: pov?.simdWorldFront ?? SIMD3<Float>(0, 0, -1))
+            onPick(hit.worldCoordinates, frame)
         }
     }
 }
