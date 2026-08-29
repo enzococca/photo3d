@@ -5,6 +5,7 @@ struct Photo3DServerApp: App {
     @State private var environment = PythonEnvironment()
     @State private var settings = ServerSettings()
     @State private var server: ServerController
+    @State private var access = AccessController()
 
     init() {
         let env = PythonEnvironment()
@@ -18,6 +19,7 @@ struct Photo3DServerApp: App {
                 .environment(environment)
                 .environment(server)
                 .environment(settings)
+                .environment(access)
                 .task { await bootstrap() }
         }
         .defaultSize(width: 560, height: 620)
@@ -27,6 +29,7 @@ struct Photo3DServerApp: App {
                 .environment(environment)
                 .environment(server)
                 .environment(settings)
+                .environment(access)
         }
     }
 

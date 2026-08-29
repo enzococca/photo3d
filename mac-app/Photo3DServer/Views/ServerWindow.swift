@@ -17,6 +17,7 @@ struct ServerWindowContent: View {
     @Environment(PythonEnvironment.self) private var environment
     @Environment(ServerController.self) private var server
     @Environment(ServerSettings.self) private var settings
+    @Environment(AccessController.self) private var access
     @State private var showLog = false
 
     var body: some View {
@@ -27,6 +28,8 @@ struct ServerWindowContent: View {
             folderSection
             Divider()
             masksSection
+            Divider()
+            accessoSection
             Divider()
             logSection
         }
@@ -72,11 +75,93 @@ struct ServerWindowContent: View {
                 }
             }
             Spacer()
-            if let first = server.addresses.first {
+            if let indirizzo = access.indirizzoPubblico ?? server.addresses.first {
                 VStack(spacing: 6) {
-                    QRCodeView(text: first)
-                    Text("Inquadra dall'iPhone").font(.caption2).foregroundStyle(.secondary)
+                    QRCodeView(text: QRCodeView.testo(indirizzo: indirizzo, token: access.token))
+                    Text(access.indirizzoPubblico != nil ? "Inquadra: indirizzo pubblico e token"
+                                                         : (access.tokenAttivo ? "Inquadra: indirizzo e token" : "Inquadra dall'iPhone"))
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
+            }
+        }
+    }
+
+    // MARK: - Accesso da fuori casa
+
+    @ViewBuilder
+    private var accessoSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Accesso da fuori casa").font(.headline)
+
+            HStack {
+                if Self.isSnapshot {
+                    Label("Chiedi una parola d'ordine", systemImage: "checkmark.square.fill")
+                } else {
+                    Toggle("Chiedi una parola d'ordine (token)", isOn: Binding(
+                        get: { access.tokenAttivo },
+                        set: { access.impostaToken(attivo: $0) }))
+                        .toggleStyle(.checkbox)
+                }
+                Spacer()
+                if server.isRunning {
+                    Text("riavvia il server per applicarla")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+
+            if access.tokenAttivo {
+                HStack(spacing: 8) {
+                    Text(access.token)
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                        .lineLimit(1).truncationMode(.middle)
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(access.token, forType: .string)
+                    } label: { Image(systemName: "doc.on.doc") }
+                        .buttonStyle(.borderless)
+                        .help("Copia la parola d'ordine")
+                }
+            }
+
+            HStack(spacing: 10) {
+                Picker("", selection: Binding(get: { access.servizio }, set: { access.servizio = $0 })) {
+                    ForEach(AccessController.Servizio.allCases) { Text($0.nome).tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 240)
+                .disabled(access.indirizzoPubblico != nil)
+
+                switch access.stato {
+                case .fermo, .errore:
+                    Button("Apri al pubblico") { access.avvia(porta: settings.port) }
+                        .disabled(!server.isRunning)
+                case .avvio:
+                    ProgressView().controlSize(.small)
+                    Text("collegamento…").font(.caption).foregroundStyle(.secondary)
+                case .attivo:
+                    Button("Chiudi") { access.ferma() }
+                }
+                Spacer()
+            }
+
+            if let url = access.indirizzoPubblico {
+                HStack(spacing: 8) {
+                    Image(systemName: "lock.fill").foregroundStyle(.green)
+                    Text(url).font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(url, forType: .string)
+                    } label: { Image(systemName: "doc.on.doc") }
+                        .buttonStyle(.borderless)
+                        .help("Copia l'indirizzo")
+                }
+            } else if case .errore(let messaggio) = access.stato {
+                Text(messaggio).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            } else if !server.isRunning {
+                Text("Avvia prima il server.").font(.caption).foregroundStyle(.secondary)
             }
         }
     }

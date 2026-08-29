@@ -1,7 +1,8 @@
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
-/// QR dell'indirizzo del server: sull'iPhone basta inquadrarlo per avere host e porta.
+/// QR dell'indirizzo del server: sull'iPhone basta inquadrarlo per avere host, porta
+/// e — se impostato — la parola d'ordine, così non va copiata a mano.
 struct QRCodeView: View {
     let text: String
     var side: CGFloat = 140
@@ -17,6 +18,14 @@ struct QRCodeView: View {
         .frame(width: side, height: side)
         .background(.white)
         .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    /// Il testo che finisce nel QR: indirizzo e, se c'è, token come parametro `t`.
+    static func testo(indirizzo: String, token: String) -> String {
+        guard !token.isEmpty else { return indirizzo }
+        let separatore = indirizzo.contains("?") ? "&" : "?"
+        let ripulito = token.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? token
+        return indirizzo + separatore + "t=" + ripulito
     }
 
     static func make(_ text: String) -> NSImage? {

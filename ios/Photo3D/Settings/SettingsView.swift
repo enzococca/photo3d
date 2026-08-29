@@ -70,6 +70,7 @@ struct SettingsView: View {
                         if let server = ScannedServer.parse(code) {
                             settings.manualHost = server.host
                             settings.manualPort = server.port
+                            if let token = server.token { settings.serverToken = token }
                             settings.serverMode = .manual
                         }
                         showScanner = false
