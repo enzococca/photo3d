@@ -117,7 +117,9 @@ class ProcessingQueue:
 
                 st = self.storage.status(session_id)
                 self._write_scale_file(st, on_line)
-                if st.get("useMasks"):
+                if st.get("useMasks") and not st.get("objectPoint"):
+                    on_line("INFO maschere: nessun punto oggetto toccato, passo saltato")
+                if st.get("useMasks") and st.get("objectPoint"):
                     signature = {"objectPoint": st.get("objectPoint"), "objectPhoto": st.get("objectPhoto")}
                     masks_dir = Path(st["directory"]) / "masks"
                     existing = len(list(masks_dir.glob("*.png"))) if masks_dir.is_dir() else 0

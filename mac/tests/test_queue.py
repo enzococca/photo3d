@@ -133,7 +133,7 @@ def test_masks_step_runs_before_metashape(storage, settings):
 
 
 def test_masks_required_but_unavailable_fails(storage, settings):
-    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=True)
+    storage.create(SID, "Vaso", "2026-08-28T14:30:12Z", "high", use_masks=True, object_point={"x": 0.5, "y": 0.5})
     storage.save_photo(SID, "IMG_0001.jpg", [b"x"])
     storage.update(SID, status="queued")
     settings.sam_weights = settings.root / "manca.pt"  # non disponibile
