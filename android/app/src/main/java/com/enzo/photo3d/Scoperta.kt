@@ -17,6 +17,10 @@ class Scoperta(private val context: Context) {
     private var nsd: NsdManager? = null
     private var ascoltatore: NsdManager.DiscoveryListener? = null
 
+    var token: String
+        get() = prefs.getString("token", "") ?: ""
+        set(value) { prefs.edit().putString("token", value.trim()).apply() }
+
     var manuale: Servente?
         get() {
             val host = prefs.getString("host", null) ?: return null

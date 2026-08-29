@@ -122,6 +122,7 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit) {
 fun Impostazioni(vm: AppVM, chiudi: () -> Unit) {
     var host by remember { mutableStateOf(vm.scoperta.manuale?.host ?: "") }
     var porta by remember { mutableStateOf((vm.scoperta.manuale?.porta ?: 8765).toString()) }
+    var token by remember { mutableStateOf(vm.scoperta.token) }
     AlertDialog(
         onDismissRequest = chiudi,
         title = { Text("Server manuale") },
@@ -129,12 +130,14 @@ fun Impostazioni(vm: AppVM, chiudi: () -> Unit) {
             Column {
                 OutlinedTextField(host, { host = it }, label = { Text("Indirizzo (vuoto = automatico)") })
                 OutlinedTextField(porta, { porta = it.filter(Char::isDigit) }, label = { Text("Porta") })
+                OutlinedTextField(token, { token = it }, label = { Text("Token (solo tunnel)") })
             }
         },
         confirmButton = {
             TextButton(onClick = {
                 vm.scoperta.manuale = if (host.isBlank()) null
                     else Servente("manuale", host.trim(), porta.toIntOrNull() ?: 8765)
+                vm.scoperta.token = token
                 chiudi()
             }) { Text("Salva") }
         },

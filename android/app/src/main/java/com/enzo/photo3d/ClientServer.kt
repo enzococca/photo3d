@@ -8,8 +8,9 @@ import java.net.URL
 
 /** Parla col server photo3d (stessa API dell'app iOS). Tutte le chiamate sono bloccanti:
  *  vanno eseguite fuori dal main thread (Dispatchers.IO). */
-class ClientServer(host: String, porta: Int) {
-    private val base = "http://$host:$porta"
+class ClientServer(host: String, porta: Int, private val token: String? = null) {
+    // host può essere l'URL completo del tunnel HTTPS
+    private val base = if (host.contains("://")) host.trimEnd('/') else "http://$host:$porta"
 
     private fun apri(metodo: String, percorso: String, tipo: String? = null): HttpURLConnection {
         val c = URL(base + percorso).openConnection() as HttpURLConnection
@@ -17,6 +18,7 @@ class ClientServer(host: String, porta: Int) {
         c.connectTimeout = 8000
         c.readTimeout = 120000
         tipo?.let { c.setRequestProperty("Content-Type", it) }
+        token?.takeIf { it.isNotBlank() }?.let { c.setRequestProperty("Authorization", "Bearer $it") }
         return c
     }
 

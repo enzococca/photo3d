@@ -25,7 +25,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     fun ricarica() { sessioni.value = archivio.elenca() }
 
     private fun client(): ClientServer? =
-        scoperta.attuale()?.let { ClientServer(it.host, it.porta) }
+        scoperta.attuale()?.let { ClientServer(it.host, it.porta, scoperta.token) }
 
     fun invia(id: String) {
         val s = archivio.carica(id) ?: return
