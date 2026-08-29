@@ -2,6 +2,9 @@
 
 Fotogrammetria con iPhone/iPad + Mac + Agisoft Metashape Pro.
 
+**[📖 Guida di campo: installazione e uso passo passo](docs/GUIDA.md)** — per chi usa Photo3D senza doverne conoscere le viscere.
+
+
 1. **App iOS `Photo3D`** — crei una sessione, scatti le foto attorno all'oggetto (zoom bloccato a 1×), le invii al Mac.
 2. **Server Mac `photo3d-server`** — riceve le foto, le salva (SSD esterno o Mac), le elabora in Metashape e ti mostra lo stato nell'app.
 
