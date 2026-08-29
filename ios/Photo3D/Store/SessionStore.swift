@@ -32,6 +32,8 @@ final class SessionStore {
 
     func directory(for id: UUID) -> URL { rootURL.appending(path: id.uuidString) }
     func photosDirectory(for id: UUID) -> URL { directory(for: id).appending(path: "photos") }
+    /// Copia locale del modello scaricato: resta finché la sessione non viene rielaborata o cancellata.
+    func modelCacheDirectory(for id: UUID) -> URL { directory(for: id).appending(path: "model") }
     func photoURL(for session: CaptureSession, filename: String) -> URL {
         photosDirectory(for: session.id).appending(path: filename)
     }

@@ -438,6 +438,9 @@ struct SessionDetailView: View {
 
     private func requeue(_ session: CaptureSession) {
         guard let client else { return }
+        // il modello cambierà: via la copia locale, si riscarica alla prossima apertura
+        try? FileManager.default.removeItem(at: store.modelCacheDirectory(for: sessionID))
+        downloader.reset()
         Task {
             do {
                 _ = try await client.finish(sessionID: session.id, expectedPhotoCount: session.photoCount,
@@ -486,7 +489,10 @@ struct SessionDetailView: View {
     @ViewBuilder
     private func modelTrigger() -> some View {
         Button {
-            if let endpoint { downloader.fetch(sessionID: sessionID, endpoint: endpoint) }
+            if let endpoint {
+                downloader.fetch(sessionID: sessionID, endpoint: endpoint,
+                                 cacheDir: store.modelCacheDirectory(for: sessionID))
+            }
         } label: {
             Label("Vedi modello 3D", systemImage: "cube")
         }

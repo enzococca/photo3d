@@ -107,15 +107,22 @@ final class ModelDownloader {
     /// sembrava "fermo 0 su 3" per minuti.
     private(set) var fraction: Double = 0
 
-    func fetch(sessionID: UUID, endpoint: ServerEndpoint) {
+    func fetch(sessionID: UUID, endpoint: ServerEndpoint, cacheDir: URL? = nil) {
         guard !isBusy else { return }
+        if let cacheDir {
+            let cached = cacheDir.appending(path: "model.obj")
+            if FileManager.default.fileExists(atPath: cached.path) {
+                state = .ready(cached)      // già scaricato: niente rete
+                return
+            }
+        }
         let names = ["model.obj", "model.mtl", "model.jpg"]
         state = .downloading(0, names.count)
         fraction = 0
         Task {
             do {
                 let client = ServerClient(endpoint: endpoint)
-                let dir = FileManager.default.temporaryDirectory.appending(path: "model-\(sessionID.uuidString)")
+                let dir = cacheDir ?? FileManager.default.temporaryDirectory.appending(path: "model-\(sessionID.uuidString)")
                 try? FileManager.default.removeItem(at: dir)
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
                 var done = 0
