@@ -28,6 +28,16 @@ import Testing
         #expect(rows.count == 1 && rows[0].device == "iPad di enzo" && rows[0].preset == "medium")
     }
 
+    @Test func tunnelURLAndTokenTravelOnRequests() {
+        let tunnel = ServerEndpoint(host: "https://xyz.trycloudflare.com/", port: 443)
+        #expect(tunnel.baseURL.absoluteString == "https://xyz.trycloudflare.com")
+        ServerClient.defaultToken = "segreto"
+        defer { ServerClient.defaultToken = nil }
+        let r = ServerClient(endpoint: tunnel).statusRequest(sessionID: UUID())
+        #expect(r.url?.scheme == "https")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer segreto")
+    }
+
     @Test func gcpRequestIsPlainTextPut() {
         let client = ServerClient(endpoint: ServerEndpoint(host: "1.2.3.4", port: 1))
         let r = client.gcpRequest(sessionID: UUID(), text: "EPSG:32633\n1 2 3 4 5 a.jpg\n")

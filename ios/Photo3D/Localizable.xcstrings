@@ -671,6 +671,16 @@
         }
       }
     },
+    "IP oppure URL del tunnel (https://…)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IP or tunnel URL (https://…)"
+          }
+        }
+      }
+    },
     "Il Mac non ha ancora ricevuto tutte le foto: usa «Invia di nuovo».": {
       "localizations": {
         "en": {
@@ -747,16 +757,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Paste the control points (ODM gcp_list.txt format) to georeference the survey."
-          }
-        }
-      }
-    },
-    "Indirizzo IP o nome (es. 172.16.13.84)": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "IP address or name (e.g. 172.16.13.84)"
           }
         }
       }
@@ -1877,6 +1877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove background (SAM2 masks)"
+          }
+        }
+      }
+    },
+    "Token di accesso (solo col tunnel)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Access token (tunnel only)"
           }
         }
       }

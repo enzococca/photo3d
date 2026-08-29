@@ -193,10 +193,17 @@ public struct ServerClient: Sendable {
         return .success(())
     }
 
+    /// Token del server (tunnel HTTPS): impostato una volta dalle Impostazioni,
+    /// viaggia su ogni richiesta, comprese quelle in background.
+    nonisolated(unsafe) public static var defaultToken: String?
+
     private func request(_ method: String, _ path: String) -> URLRequest {
         var r = URLRequest(url: endpoint.baseURL.appending(path: path))
         r.httpMethod = method
         r.timeoutInterval = 15
+        if let token = Self.defaultToken, !token.isEmpty {
+            r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         return r
     }
 

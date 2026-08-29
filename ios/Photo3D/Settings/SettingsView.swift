@@ -21,12 +21,15 @@ struct SettingsView: View {
                         } label: {
                             Label("Scansiona il QR dal Mac", systemImage: "qrcode.viewfinder")
                         }
-                        TextField("Indirizzo IP o nome (es. 172.16.13.84)", text: $settings.manualHost)
+                        TextField("IP oppure URL del tunnel (https://…)", text: $settings.manualHost)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .keyboardType(.URL)
                         TextField("Porta", value: $settings.manualPort, format: .number.grouping(.never))
                             .keyboardType(.numberPad)
+                        TextField("Token di accesso (solo col tunnel)", text: $settings.serverToken)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
                     }
                 }
                 Section("Server trovati in rete") {

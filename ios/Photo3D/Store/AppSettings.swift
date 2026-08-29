@@ -30,11 +30,18 @@ final class AppSettings {
         static let port = "manualPort"
         static let preset = "defaultPreset"
         static let language = "appLanguage"
+        static let token = "serverToken"
     }
 
     var serverMode: ServerMode { didSet { defaults.set(serverMode.rawValue, forKey: Keys.mode) } }
     var manualHost: String { didSet { defaults.set(manualHost, forKey: Keys.host) } }
     var manualPort: Int { didSet { defaults.set(manualPort, forKey: Keys.port) } }
+    var serverToken: String {
+        didSet {
+            defaults.set(serverToken, forKey: Keys.token)
+            ServerClient.defaultToken = serverToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
     var defaultPreset: ProcessingPreset { didSet { defaults.set(defaultPreset.rawValue, forKey: Keys.preset) } }
     var language: AppLanguage {
         didSet {
@@ -53,13 +60,19 @@ final class AppSettings {
         manualHost = defaults.string(forKey: Keys.host) ?? ""
         let port = defaults.integer(forKey: Keys.port)
         manualPort = port == 0 ? 8765 : port
+        serverToken = defaults.string(forKey: Keys.token) ?? ""
         defaultPreset = ProcessingPreset(rawValue: defaults.string(forKey: Keys.preset) ?? "") ?? .medium
         language = AppLanguage(rawValue: defaults.string(forKey: Keys.language) ?? "") ?? .system
+        ServerClient.defaultToken = serverToken.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var manualEndpoint: ServerEndpoint? {
         let host = manualHost.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !host.isEmpty, (1...65535).contains(manualPort) else { return nil }
+        guard !host.isEmpty else { return nil }
+        if host.contains("://") {           // URL completo del tunnel: la porta non serve
+            return ServerEndpoint(name: nil, host: host, port: 443)
+        }
+        guard (1...65535).contains(manualPort) else { return nil }
         return ServerEndpoint(name: nil, host: host, port: manualPort)
     }
 

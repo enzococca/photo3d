@@ -174,6 +174,12 @@ public struct ServerEndpoint: Codable, Hashable, Sendable {
     }
 
     public var baseURL: URL {
+        // host può essere un URL completo (tunnel HTTPS: "https://xyz.trycloudflare.com")
+        if host.contains("://") {
+            var pulito = host
+            while pulito.hasSuffix("/") { pulito.removeLast() }
+            if let url = URL(string: pulito) { return url }
+        }
         let h = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
         return URL(string: "http://\(h):\(port)")!
     }
