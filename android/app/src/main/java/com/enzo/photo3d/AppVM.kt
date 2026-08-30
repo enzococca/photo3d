@@ -15,6 +15,7 @@ data class AvanzamentoInvio(val fatte: Int, val totale: Int)
 
 class AppVM(app: Application) : AndroidViewModel(app) {
     val archivio = Archivio(app)
+    val drone = DroneManager(app)
     val scoperta = Scoperta(app)
 
     val sessioni = MutableStateFlow(archivio.elenca())
@@ -23,6 +24,23 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val errore = MutableStateFlow<String?>(null)
 
     fun ricarica() { sessioni.value = archivio.elenca() }
+
+    /** Le foto scaricate dal drone entrano nella sessione come le altre. */
+    fun importaDalDrone(idSessione: String, al: (Int) -> Unit) {
+        val sessione = archivio.carica(idSessione) ?: return al(0)
+        val temporanea = java.io.File(getApplication<Application>().cacheDir, "drone").apply { mkdirs() }
+        temporanea.listFiles()?.forEach { it.delete() }
+        drone.scaricaFoto(temporanea) { quante ->
+            var aggiunte = 0
+            temporanea.listFiles()?.sortedBy { it.name }?.forEach { file ->
+                runCatching { archivio.aggiungiFoto(sessione, file.readBytes()); aggiunte++ }
+                file.delete()
+            }
+            if (aggiunte > 0) { sessione.stato = "captured"; archivio.salva(sessione) }
+            ricarica()
+            al(aggiunte)
+        }
+    }
 
     private fun client(): ClientServer? =
         scoperta.attuale()?.let { ClientServer(it.host, it.porta, scoperta.token) }

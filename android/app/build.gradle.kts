@@ -1,4 +1,5 @@
 import java.text.SimpleDateFormat
+import java.util.Properties
 import java.util.Date
 import java.util.Locale
 
@@ -8,6 +9,13 @@ plugins {
 }
 
 fun dataBuild(): String = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ITALY).format(Date())
+
+/** La chiave DJI sta in local.properties (fuori da git): senza, l'app funziona lo stesso
+ *  e la parte drone resta spenta. */
+val chiaveDji: String = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}.getProperty("djiAppKey", "")
 
 android {
     namespace = "com.enzo.photo3d"
@@ -20,6 +28,10 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "DATA_BUILD", "\"${dataBuild()}\"")
+        buildConfigField("Boolean", "DRONE", "${chiaveDji.isNotEmpty()}")
+        manifestPlaceholders["djiApiKey"] = chiaveDji
+        ndk { abiFilters += listOf("arm64-v8a") }   // il pacchetto DJI è nativo
+        multiDexEnabled = true
     }
 
     buildTypes {
@@ -27,6 +39,18 @@ android {
     }
 
     buildFeatures { compose = true; buildConfig = true }
+    packaging {
+        resources {
+            excludes += setOf("META-INF/rxjava.properties", "META-INF/proguard/*",
+                              "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES")
+            pickFirsts += setOf("**/libc++_shared.so", "**/libdjivideo.so", "**/libSDKRelativeJNI.so",
+                                "**/libFlyForbid.so", "**/libduml_vision_bokeh.so", "**/libyuv2.so",
+                                "**/libGroudStation.so", "**/libFRCorkscrew.so", "**/libUpgradeVerify.so",
+                                "**/libFR.so", "**/libDJIFlySafeCore.so", "**/libdjifs_jni.so",
+                                "**/libsfjni.so", "**/libDJICommonJNI.so", "**/libDJICSDKCommon.so",
+                                "**/libDJIUpgradeCore.so", "**/libDJIUpgradeJNI.so")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -49,4 +73,8 @@ dependencies {
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.mlkit.barcode)
+    // Pilotaggio DJI (solo Android): l'SDK è enorme, entra solo se serve
+    implementation(libs.dji.aircraft)
+    compileOnly(libs.dji.aircraft.provided)
+    runtimeOnly(libs.dji.network)
 }

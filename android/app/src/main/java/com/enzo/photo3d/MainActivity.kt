@@ -69,9 +69,13 @@ fun App(vm: AppVM = viewModel()) {
         composable("cattura/{id}") { back ->
             Cattura(vm, back.arguments?.getString("id") ?: "") { nav.popBackStack() }
         }
+        composable("drone/{id}") { back ->
+            SchermataDrone(vm, back.arguments?.getString("id") ?: "") { nav.popBackStack() }
+        }
         composable("dettaglio/{id}") { back ->
             Dettaglio(vm, back.arguments?.getString("id") ?: "",
-                      cattura = { nav.navigate("cattura/$it") })
+                      cattura = { nav.navigate("cattura/$it") },
+                      apriDrone = { nav.navigate("drone/$it") })
         }
     }
 }
@@ -255,7 +259,7 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit) {
+fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (String) -> Unit = {}) {
     val context = LocalContext.current
     var sessione by remember { mutableStateOf(vm.archivio.carica(id)) }
     val invio by vm.invio.collectAsState()
@@ -287,6 +291,9 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit) {
                     OutlinedButton(onClick = {
                         importa.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }) { Text("Dalla galleria") }
+                    if (BuildConfig.DRONE) {
+                        OutlinedButton(onClick = { apriDrone(s.id) }) { Text("Drone") }
+                    }
                 }
             }
             item {

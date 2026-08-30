@@ -1,0 +1,357 @@
+package com.enzo.photo3d
+
+import android.app.Application
+import android.content.Context
+import com.dji.wpmzsdk.common.data.Template
+import com.dji.wpmzsdk.manager.WPMZManager
+import dji.sdk.keyvalue.key.FlightControllerKey
+import dji.sdk.keyvalue.key.KeyTools
+import dji.sdk.keyvalue.key.ProductKey
+import dji.sdk.keyvalue.value.camera.MediaFileType
+import dji.sdk.wpmz.value.mission.*
+import dji.v5.common.callback.CommonCallbacks
+import dji.v5.common.error.IDJIError
+import dji.v5.common.register.DJISDKInitEvent
+import dji.v5.manager.KeyManager
+import dji.v5.manager.SDKManager
+import dji.v5.manager.aircraft.waypoint3.WaypointMissionManager
+import dji.v5.manager.datacenter.MediaDataCenter
+import dji.v5.manager.datacenter.media.MediaFile
+import dji.v5.manager.datacenter.media.MediaFileDownloadListener
+import dji.v5.manager.datacenter.media.PullMediaFileListParam
+import dji.v5.manager.interfaces.SDKManagerCallback
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.PI
+
+/** Stato del collegamento col drone, raccontato in italiano semplice. */
+sealed interface StatoDrone {
+    data object NonConfigurato : StatoDrone           // manca la chiave DJI nella build
+    data object Registrazione : StatoDrone
+    data class Errore(val messaggio: String) : StatoDrone
+    data object InAttesa : StatoDrone                 // SDK pronto, telecomando non collegato
+    data class Collegato(val modello: String, val batteria: Int?) : StatoDrone
+}
+
+/** Un punto del piano di volo. */
+data class PuntoVolo(val lat: Double, val lon: Double)
+
+/**
+ * Piano di volo a griglia per la fotogrammetria.
+ *
+ * Da area, altezza e sovrapposizioni ricava le strisciate e i punti di scatto. Le formule
+ * partono dalla camera: con una focale equivalente e un sensore noti, l'impronta a terra
+ * (footprint) dipende solo dalla quota; da lì passo fra le foto e distanza fra le strisciate.
+ */
+data class PianoVolo(
+    val nome: String,
+    val centro: PuntoVolo,
+    val latoMetri: Double = 60.0,        // area quadrata attorno al centro
+    val altezzaMetri: Double = 40.0,
+    val sovrapposizioneAvanti: Double = 0.80,
+    val sovrapposizioneLato: Double = 0.65,
+    val velocita: Double = 4.0,
+    // DJI Mini 4 Pro: 1/1.3", larghezza sensore ~9,6 mm, focale equivalente 24 mm (fattore 3,75)
+    val larghezzaSensoreMm: Double = 9.6,
+    val focaleMm: Double = 6.4,
+) {
+    /** Quanti metri di terreno entrano nel lato lungo della foto, alla quota scelta. */
+    val improntaMetri: Double get() = larghezzaSensoreMm / focaleMm * altezzaMetri
+
+    val passoFoto: Double get() = improntaMetri * (1 - sovrapposizioneAvanti)
+    val passoStrisciata: Double get() = improntaMetri * (1 - sovrapposizioneLato)
+
+    /** Griglia a serpentina: le strisciate si percorrono a andata e ritorno. */
+    fun punti(): List<PuntoVolo> {
+        val metriPerGradoLat = 111_320.0
+        val metriPerGradoLon = 111_320.0 * cos(centro.lat * PI / 180.0)
+        val mezzo = latoMetri / 2
+        val strisciate = max(2, (latoMetri / max(passoStrisciata, 1.0)).toInt() + 1)
+        val perStrisciata = max(2, (latoMetri / max(passoFoto, 1.0)).toInt() + 1)
+        val punti = mutableListOf<PuntoVolo>()
+        for (s in 0 until strisciate) {
+            val x = -mezzo + latoMetri * s / (strisciate - 1).toDouble()
+            val range = (0 until perStrisciata).let { if (s % 2 == 0) it.toList() else it.reversed().toList() }
+            for (p in range) {
+                val y = -mezzo + latoMetri * p / (perStrisciata - 1).toDouble()
+                punti += PuntoVolo(
+                    lat = centro.lat + y / metriPerGradoLat,
+                    lon = centro.lon + x / metriPerGradoLon,
+                )
+            }
+        }
+        return punti
+    }
+
+    /** Stima grossolana della durata, utile per sapere se basta una batteria. */
+    fun minutiStimati(): Int {
+        val punti = punti()
+        val metriPerGradoLat = 111_320.0
+        val metriPerGradoLon = 111_320.0 * cos(centro.lat * PI / 180.0)
+        var metri = 0.0
+        for (i in 1 until punti.size) {
+            val dx = (punti[i].lon - punti[i - 1].lon) * metriPerGradoLon
+            val dy = (punti[i].lat - punti[i - 1].lat) * metriPerGradoLat
+            metri += kotlin.math.sqrt(dx * dx + dy * dy)
+        }
+        return ((metri / max(velocita, 0.5)) / 60).toInt() + 1
+    }
+}
+
+/**
+ * Collegamento col drone DJI (solo Android, Mobile SDK v5).
+ *
+ * Il telefono si collega **al telecomando** con un cavo USB: da lì l'SDK vede il drone.
+ * Qui c'è quello che serve alla fotogrammetria: riconoscere il drone, mandargli un piano
+ * di volo a griglia con scatto a intervallo, e scaricare le foto dalla scheda dentro una
+ * sessione — senza lettore di schede e senza passare dal rullino.
+ */
+class DroneManager(private val app: Application) {
+    private val _stato = MutableStateFlow<StatoDrone>(StatoDrone.NonConfigurato)
+    val stato: StateFlow<StatoDrone> = _stato
+
+    private val _scarico = MutableStateFlow<Pair<Int, Int>?>(null)     // scaricate, totali
+    val scarico: StateFlow<Pair<Int, Int>?> = _scarico
+
+    private val _missione = MutableStateFlow<String?>(null)            // messaggio d'avanzamento
+    val missione: StateFlow<String?> = _missione
+
+    private var registrato = false
+    private var nomeMissione: String? = null
+
+    // ---------- registrazione e collegamento
+
+    fun avvia() {
+        if (!BuildConfig.DRONE) { _stato.value = StatoDrone.NonConfigurato; return }
+        if (registrato) return
+        _stato.value = StatoDrone.Registrazione
+        SDKManager.getInstance().init(app, object : SDKManagerCallback {
+            override fun onRegisterSuccess() {
+                registrato = true
+                runCatching { WPMZManager.getInstance().init(app) }
+                _stato.value = StatoDrone.InAttesa
+            }
+            override fun onRegisterFailure(errore: IDJIError?) {
+                _stato.value = StatoDrone.Errore(
+                    "Registrazione DJI non riuscita: ${errore?.description() ?: "errore sconosciuto"}")
+            }
+            override fun onProductConnect(prodotto: Int) = aggiornaProdotto()
+            override fun onProductDisconnect(prodotto: Int) { _stato.value = StatoDrone.InAttesa }
+            override fun onProductChanged(prodotto: Int) = aggiornaProdotto()
+            override fun onInitProcess(evento: DJISDKInitEvent?, totale: Int) {}
+            override fun onDatabaseDownloadProgress(fatto: Long, totale: Long) {}
+        })
+    }
+
+    private fun aggiornaProdotto() {
+        val nome = runCatching {
+            KeyManager.getInstance().getValue(KeyTools.createKey(ProductKey.KeyProductType))?.name
+        }.getOrNull() ?: "drone DJI"
+        val batteria = runCatching {
+            KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyBatteryPowerPercent))
+        }.getOrNull()
+        _stato.value = StatoDrone.Collegato(nome, batteria)
+    }
+
+    /** Posizione attuale del drone: fa da centro al piano di volo. */
+    fun posizione(): PuntoVolo? = runCatching {
+        val p = KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation))
+        if (p == null || (p.latitude == 0.0 && p.longitude == 0.0)) null
+        else PuntoVolo(p.latitude, p.longitude)
+    }.getOrNull()
+
+    // ---------- piano di volo
+
+    /** Costruisce il file di missione (KMZ) dal piano e lo carica sul drone. */
+    fun preparaMissione(piano: PianoVolo, al: (Boolean, String) -> Unit) {
+        val cartella = File(app.cacheDir, "missioni").apply { mkdirs() }
+        val kmz = File(cartella, "${piano.nome}.kmz")
+        val esito = runCatching { generaKmz(piano, kmz) }
+        if (esito.isFailure) {
+            al(false, "Piano non generato: ${esito.exceptionOrNull()?.message}")
+            return
+        }
+        _missione.value = "Invio del piano al drone…"
+        WaypointMissionManager.getInstance().pushKMZFileToAircraft(
+            kmz.absolutePath,
+            object : CommonCallbacks.CompletionCallbackWithProgress<Double> {
+                override fun onProgressUpdate(percentuale: Double) {
+                    _missione.value = "Invio del piano: ${(percentuale * 100).toInt()}%"
+                }
+                override fun onSuccess() {
+                    nomeMissione = kmz.nameWithoutExtension
+                    _missione.value = "Piano caricato: pronto al decollo"
+                    al(true, "Piano caricato sul drone")
+                }
+                override fun onFailure(errore: IDJIError) {
+                    _missione.value = null
+                    al(false, "Invio fallito: ${errore.description()}")
+                }
+            })
+    }
+
+    /** Avvia la missione caricata (il drone decolla e vola la griglia). */
+    fun avviaMissione(al: (Boolean, String) -> Unit) {
+        val nome = nomeMissione ?: run { al(false, "Prima prepara il piano di volo"); return }
+        WaypointMissionManager.getInstance().startMission(nome, object : CommonCallbacks.CompletionCallback {
+            override fun onSuccess() {
+                _missione.value = "Missione in corso"
+                al(true, "Missione avviata")
+            }
+            override fun onFailure(errore: IDJIError) {
+                al(false, "Avvio non riuscito: ${errore.description()}")
+            }
+        })
+    }
+
+    fun fermaMissione(al: (Boolean, String) -> Unit) {
+        val nome = nomeMissione ?: run { al(false, "Nessuna missione in corso"); return }
+        WaypointMissionManager.getInstance().stopMission(nome, object : CommonCallbacks.CompletionCallback {
+            override fun onSuccess() { _missione.value = null; al(true, "Missione fermata") }
+            override fun onFailure(errore: IDJIError) { al(false, errore.description()) }
+        })
+    }
+
+    /** Il KMZ con i punti della griglia: quota costante, muso avanti, gimbal a picco. */
+    private fun generaKmz(piano: PianoVolo, destinazione: File) {
+        val missione = WaylineMission().apply {
+            createTime = System.currentTimeMillis().toDouble()
+            updateTime = System.currentTimeMillis().toDouble()
+            author = "Photo3D"
+        }
+        val configurazione = WaylineMissionConfig().apply {
+            flyToWaylineMode = WaylineFlyToWaylineMode.SAFELY
+            finishAction = WaylineFinishedAction.GO_HOME
+            exitOnRCLostBehavior = WaylineExitOnRCLostBehavior.EXCUTE_RC_LOST_ACTION
+            exitOnRCLostType = WaylineExitOnRCLostAction.GO_BACK
+            globalTransitionalSpeed = piano.velocita
+            securityTakeOffHeight = piano.altezzaMetri
+            isSecurityTakeOffHeightSet = true
+            droneInfo = WaylineDroneInfo()
+            payloadInfo = arrayListOf(WaylinePayloadInfo())
+        }
+        val puntiEsecuzione = piano.punti().mapIndexed { indice, punto ->
+            WaylineExecuteWaypoint().apply {
+                waypointIndex = indice
+                location = WaylineLocationCoordinate2D(punto.lat, punto.lon)
+                executeHeight = piano.altezzaMetri
+                speed = piano.velocita
+                useStraightLine = true
+                yawParam = WaylineWaypointYawParam().apply {
+                    yawMode = WaylineWaypointYawMode.FOLLOW_WAYLINE
+                    yawPathMode = WaylineWaypointYawPathMode.FOLLOW_BAD_ARC
+                }
+                gimbalHeadingParam = WaylineWaypointGimbalHeadingParam().apply {
+                    headingMode = WaylineWaypointGimbalHeadingMode.FOLLOW_WAYLINE
+                    pitchAngle = -90.0
+                }
+            }
+        }
+        val punti = piano.punti().mapIndexed { indice, punto ->
+            WaylineWaypoint().apply {
+                waypointIndex = indice
+                location = WaylineLocationCoordinate2D(punto.lat, punto.lon)
+                height = piano.altezzaMetri
+                ellipsoidHeight = piano.altezzaMetri
+                useGlobalFlightHeight = true
+                speed = piano.velocita
+                useGlobalAutoFlightSpeed = true
+                useGlobalTurnParam = true
+                yawParam = WaylineWaypointYawParam().apply {
+                    yawMode = WaylineWaypointYawMode.FOLLOW_WAYLINE
+                    yawPathMode = WaylineWaypointYawPathMode.FOLLOW_BAD_ARC
+                }
+                isWaylineWaypointYawParamSet = true
+                gimbalHeadingParam = WaylineWaypointGimbalHeadingParam().apply {
+                    headingMode = WaylineWaypointGimbalHeadingMode.FOLLOW_WAYLINE
+                    pitchAngle = -90.0            // fotocamera a picco: è la posa da mappatura
+                }
+                isWaylineWaypointGimbalHeadingParamSet = true
+            }
+        }
+        val linea = Wayline().apply {
+            waylineId = 0
+            templateId = 0
+            distance = 0.0
+            duration = (piano.minutiStimati() * 60).toDouble()
+            autoFlightSpeed = piano.velocita
+            mode = WaylineExecuteAltitudeMode.RELATIVE_TO_START_POINT
+            coordinateMode = WaylineExecuteCoordinateMode.WGS84
+            waypoints = ArrayList(puntiEsecuzione)
+        }
+        val modello = Template().apply {
+            templateId = 0
+            transitionalSpeed = piano.velocita
+            coordinateParam = WaylineCoordinateParam().apply {
+                coordinateMode = WaylineCoordinateMode.WGS84
+                altitudeMode = WaylineAltitudeMode.RELATIVE_TO_START_POINT
+                positioningType = WaylinePositioningType.GPS
+            }
+            payloadParam = arrayListOf()
+            autoFlightSpeed = piano.velocita
+            useGlobalTransitionalSpeed = true
+            waypointInfo = WaylineTemplateWaypointInfo().apply {
+                waypoints = ArrayList(punti)
+            }
+        }
+        destinazione.parentFile?.mkdirs()
+        WPMZManager.getInstance().generateKMZFile(
+            destinazione.absolutePath, missione, configurazione, modello)
+        if (!destinazione.exists()) throw IllegalStateException("il file della missione non è stato creato")
+    }
+
+    // ---------- foto dalla scheda del drone
+
+    fun scaricaFoto(destinazione: File, al: (Int) -> Unit) {
+        val gestore = MediaDataCenter.getInstance().mediaManager
+        gestore.pullMediaFileListFromCamera(
+            PullMediaFileListParam.Builder().build(),
+            object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() {
+                    val elenco = gestore.mediaFileListData.data
+                        .filter { it.fileType == MediaFileType.JPEG }
+                    scarica(elenco, destinazione, al)
+                }
+                override fun onFailure(errore: IDJIError) {
+                    _stato.value = StatoDrone.Errore("Lettura della scheda fallita: ${errore.description()}")
+                    al(0)
+                }
+            })
+    }
+
+    private fun scarica(elenco: List<MediaFile>, destinazione: File, al: (Int) -> Unit) {
+        destinazione.mkdirs()
+        if (elenco.isEmpty()) { al(0); return }
+        _scarico.value = 0 to elenco.size
+        var completate = 0
+        var riuscite = 0
+        elenco.forEach { file ->
+            val uscita = File(destinazione, file.fileName)
+            val flusso = uscita.outputStream()
+            file.pullOriginalMediaFileFromCamera(0, object : MediaFileDownloadListener {
+                override fun onStart() {}
+                override fun onProgress(totale: Long, fatto: Long) {}
+                override fun onRealtimeDataUpdate(dati: ByteArray?, posizione: Long) {
+                    dati?.let { runCatching { flusso.write(it) } }
+                }
+                override fun onFinish() {
+                    runCatching { flusso.close() }
+                    completate++; riuscite++
+                    _scarico.value = completate to elenco.size
+                    if (completate == elenco.size) { _scarico.value = null; al(riuscite) }
+                }
+                override fun onFailure(errore: IDJIError?) {
+                    runCatching { flusso.close() }
+                    uscita.delete()
+                    completate++
+                    _scarico.value = completate to elenco.size
+                    if (completate == elenco.size) { _scarico.value = null; al(riuscite) }
+                }
+            })
+        }
+    }
+}
