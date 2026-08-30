@@ -18,6 +18,7 @@ struct SessionDetailView: View {
     @State private var confirmDelete = false
     @State private var pollGeneration = 0
     @State private var showImporter = false
+    @State private var showFileImporter = false
     @State private var showObjectPicker = false
     @State private var showDestination = false
     @State private var showScaleBar = false
@@ -126,6 +127,10 @@ struct SessionDetailView: View {
             Section {
                 Button("Scatta altre foto") { capturing = true }
                     .disabled(isUploading)
+                Button("Aggiungi dalla libreria") { showImporter = true }
+                    .disabled(isUploading)
+                Button("Aggiungi da File o scheda SD") { showFileImporter = true }
+                    .disabled(isUploading)
                 Button("Elimina dal dispositivo", role: .destructive) { confirmDelete = true }
                     .disabled(isUploading)
             }
@@ -137,6 +142,16 @@ struct SessionDetailView: View {
             PhotoImporter { datas in
                 for data in datas { _ = try? store.addPhoto(to: sessionID, data: data) }
                 mutate { if $0.localStatus == .capturing { $0.localStatus = .captured } }
+            }
+        }
+        .sheet(isPresented: $showFileImporter) {
+            FileImporter { datas in
+                var aggiunte = 0
+                for data in datas where (try? store.addPhoto(to: sessionID, data: data)) != nil { aggiunte += 1 }
+                if aggiunte > 0, var s = store.session(id: sessionID) {
+                    s.localStatus = .captured
+                    store.update(s)
+                }
             }
         }
         .sheet(isPresented: $showObjectPicker) {

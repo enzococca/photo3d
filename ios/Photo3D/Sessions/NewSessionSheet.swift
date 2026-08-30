@@ -1,7 +1,7 @@
 import Photo3DCore
 import SwiftUI
 
-enum NewSessionStart { case capture, library }
+enum NewSessionStart { case capture, library, files }
 
 struct NewSessionSheet: View {
     var onCreated: (CaptureSession, NewSessionStart) -> Void
@@ -61,6 +61,7 @@ struct NewSessionSheet: View {
                     Menu {
                         Button { create(.capture) } label: { Label("Scatta foto", systemImage: "camera") }
                         Button { create(.library) } label: { Label("Dalla libreria", systemImage: "photo.on.rectangle") }
+                        Button { create(.files) } label: { Label("Da File o scheda SD", systemImage: "folder") }
                     } label: { Text("Avanti") }
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                 }

@@ -11,6 +11,7 @@ struct SessionListView: View {
     @State private var path: [UUID] = []
     @State private var capturing: CaptureSession?
     @State private var importing: CaptureSession?
+    @State private var importingFiles: CaptureSession?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -49,6 +50,7 @@ struct SessionListView: View {
                     switch start {
                     case .capture: capturing = session
                     case .library: importing = session
+                    case .files: importingFiles = session
                     }
                 }
             }
@@ -57,6 +59,12 @@ struct SessionListView: View {
             }
             .sheet(item: $importing) { session in
                 PhotoImporter { datas in
+                    for data in datas { _ = try? store.addPhoto(to: session.id, data: data) }
+                    if var s = store.session(id: session.id) { s.localStatus = .captured; store.update(s) }
+                }
+            }
+            .sheet(item: $importingFiles) { session in
+                FileImporter { datas in
                     for data in datas { _ = try? store.addPhoto(to: session.id, data: data) }
                     if var s = store.session(id: session.id) { s.localStatus = .captured; store.update(s) }
                 }

@@ -101,6 +101,16 @@
         }
       }
     },
+    "Aggiungi da File o scheda SD": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add from Files or SD card"
+          }
+        }
+      }
+    },
     "Aggiungi dalla libreria": {
       "localizations": {
         "en": {
@@ -427,6 +437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Created on Mac"
+          }
+        }
+      }
+    },
+    "Da File o scheda SD": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From Files or SD card"
           }
         }
       }
