@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -120,6 +121,7 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit) {
 
 @Composable
 fun Impostazioni(vm: AppVM, chiudi: () -> Unit) {
+    var scanner by remember { mutableStateOf(false) }
     var host by remember { mutableStateOf(vm.scoperta.manuale?.host ?: "") }
     var porta by remember { mutableStateOf((vm.scoperta.manuale?.porta ?: 8765).toString()) }
     var token by remember { mutableStateOf(vm.scoperta.token) }
@@ -131,6 +133,7 @@ fun Impostazioni(vm: AppVM, chiudi: () -> Unit) {
                 OutlinedTextField(host, { host = it }, label = { Text("Indirizzo (vuoto = automatico)") })
                 OutlinedTextField(porta, { porta = it.filter(Char::isDigit) }, label = { Text("Porta") })
                 OutlinedTextField(token, { token = it }, label = { Text("Token (solo tunnel)") })
+                TextButton(onClick = { scanner = true }) { Text("Inquadra il QR del server") }
             }
         },
         confirmButton = {
@@ -143,6 +146,20 @@ fun Impostazioni(vm: AppVM, chiudi: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = chiudi) { Text("Annulla") } }
     )
+    if (scanner) {
+        Dialog(onDismissRequest = { scanner = false }) {
+            Surface(shape = MaterialTheme.shapes.large) {
+                Box(Modifier.height(520.dp)) {
+                    ScansionaQR(chiudi = { scanner = false }) { letto ->
+                        host = letto.host
+                        porta = letto.porta.toString()
+                        letto.token?.let { token = it }
+                        scanner = false
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
