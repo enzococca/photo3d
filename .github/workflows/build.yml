@@ -51,7 +51,10 @@ jobs:
           pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-server.spec
           pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-desktop.spec
       - name: Pacchetto .deb
-        run: bash packaging/build-deb.sh dist/photo3d-server "dist/Photo3D Server"
+        run: |
+          VERSIONE="${GITHUB_REF_NAME#v}"
+          case "$VERSIONE" in *.*.*) ;; *) VERSIONE=1.0.0 ;; esac
+          bash packaging/build-deb.sh dist/photo3d-server "dist/Photo3D Server" "$VERSIONE"
       - uses: actions/upload-artifact@v4
         with:
           name: Photo3DServer-Linux
