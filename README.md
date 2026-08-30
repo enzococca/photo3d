@@ -224,6 +224,16 @@ Prima volta, da fare una sola volta nel tuo account sviluppatore (non posso farl
 Senza chiave API puoi caricare l'ipa trascinandolo in **Transporter.app**. Poi in TestFlight inviti
 chi vuoi: installano dall'app TestFlight, senza cavo, e ricevono gli aggiornamenti da soli.
 
+## Rilasciare una versione
+
+```bash
+scripts/rilascia.sh v1.2.0 "cosa cambia"
+```
+
+Un comando solo: spinge il tag, aspetta che GitHub compili exe, deb e APK, poi costruisce
+**firma e notarizza il DMG macOS** su questo Mac e lo allega alla Release. Il DMG non può
+uscire dalla CI (serve il certificato Developer ID locale), quindi passa sempre da qui.
+
 ## Pacchetti automatici (GitHub Actions)
 
 Con il repository su GitHub, `.github/workflows/build.yml` compila su macchine vere:
