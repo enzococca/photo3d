@@ -9,6 +9,7 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <application
+        android:name=".Photo3DApp"
         android:label="Photo3D"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"

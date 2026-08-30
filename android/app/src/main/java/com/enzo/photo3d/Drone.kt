@@ -41,6 +41,47 @@ sealed interface StatoDrone {
 data class PuntoVolo(val lat: Double, val lon: Double)
 
 /**
+ * La camera del drone, quel tanto che basta alla griglia: larghezza del sensore e focale
+ * reale danno l'impronta a terra, da cui passo di scatto e distanza fra le strisciate.
+ * I valori sono quelli dichiarati da DJI; se il tuo drone monta un'ottica diversa puoi
+ * correggerli a mano nella schermata.
+ */
+data class ProfiloCamera(
+    val nome: String,
+    val larghezzaSensoreMm: Double,
+    val focaleMm: Double,
+) {
+    companion object {
+        // I modelli coperti dal Mobile SDK v5 (l'unico che permette a un'app di pilotare).
+        val TUTTI = listOf(
+            ProfiloCamera("Mini 3 / Mini 3 Pro", 9.6, 6.4),          // 1/1.3", 24 mm equiv.
+            ProfiloCamera("Mini 4 Pro", 9.6, 6.4),                   // 1/1.3", 24 mm equiv.
+            ProfiloCamera("Mavic 3E / 3M (grandangolo)", 17.3, 12.3), // 4/3", 24 mm equiv.
+            ProfiloCamera("Mavic 3T (grandangolo)", 6.4, 4.4),        // 1/2", 24 mm equiv.
+            ProfiloCamera("Matrice 30 / 30T (grandangolo)", 6.4, 4.4),
+            ProfiloCamera("Matrice 4E / 4T", 17.3, 12.3),
+            ProfiloCamera("Matrice 300 / 350 + P1 (35 mm)", 35.9, 35.0),
+            ProfiloCamera("Altro drone (valori a mano)", 9.6, 6.4),
+        )
+
+        /** Sceglie il profilo dal modello annunciato dal drone collegato. */
+        fun perModello(modello: String?): ProfiloCamera {
+            val m = (modello ?: "").uppercase()
+            return when {
+                m.contains("MINI_4") || m.contains("MINI 4") -> TUTTI[1]
+                m.contains("MINI_3") || m.contains("MINI 3") -> TUTTI[0]
+                m.contains("M3E") || m.contains("MAVIC_3_ENTERPRISE") || m.contains("M3M") -> TUTTI[2]
+                m.contains("M3T") || m.contains("THERMAL") -> TUTTI[3]
+                m.contains("M30") -> TUTTI[4]
+                m.contains("M4E") || m.contains("M4T") || m.contains("MATRICE_4") -> TUTTI[5]
+                m.contains("M300") || m.contains("M350") -> TUTTI[6]
+                else -> TUTTI[1]
+            }
+        }
+    }
+}
+
+/**
  * Piano di volo a griglia per la fotogrammetria.
  *
  * Da area, altezza e sovrapposizioni ricava le strisciate e i punti di scatto. Le formule
@@ -55,12 +96,10 @@ data class PianoVolo(
     val sovrapposizioneAvanti: Double = 0.80,
     val sovrapposizioneLato: Double = 0.65,
     val velocita: Double = 4.0,
-    // DJI Mini 4 Pro: 1/1.3", larghezza sensore ~9,6 mm, focale equivalente 24 mm (fattore 3,75)
-    val larghezzaSensoreMm: Double = 9.6,
-    val focaleMm: Double = 6.4,
+    val camera: ProfiloCamera = ProfiloCamera.TUTTI[1],
 ) {
     /** Quanti metri di terreno entrano nel lato lungo della foto, alla quota scelta. */
-    val improntaMetri: Double get() = larghezzaSensoreMm / focaleMm * altezzaMetri
+    val improntaMetri: Double get() = camera.larghezzaSensoreMm / camera.focaleMm * altezzaMetri
 
     val passoFoto: Double get() = improntaMetri * (1 - sovrapposizioneAvanti)
     val passoStrisciata: Double get() = improntaMetri * (1 - sovrapposizioneLato)
@@ -157,11 +196,26 @@ class DroneManager(private val app: Application) {
         _stato.value = StatoDrone.Collegato(nome, batteria)
     }
 
-    /** Posizione attuale del drone: fa da centro al piano di volo. */
-    fun posizione(): PuntoVolo? = runCatching {
+    /** Centro del piano di volo: la posizione del drone se c'è, altrimenti quella del
+     *  telefono — così la griglia si può preparare anche prima di accendere il drone. */
+    fun posizione(): PuntoVolo? = posizioneDrone() ?: posizioneTelefono()
+
+    fun posizioneDrone(): PuntoVolo? = runCatching {
         val p = KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation))
         if (p == null || (p.latitude == 0.0 && p.longitude == 0.0)) null
         else PuntoVolo(p.latitude, p.longitude)
+    }.getOrNull()
+
+    fun posizioneTelefono(): PuntoVolo? = runCatching {
+        val gestore = app.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
+        val fornitori = listOf(
+            android.location.LocationManager.GPS_PROVIDER,
+            android.location.LocationManager.NETWORK_PROVIDER,
+        )
+        fornitori.asSequence()
+            .mapNotNull { runCatching { gestore.getLastKnownLocation(it) }.getOrNull() }
+            .firstOrNull()
+            ?.let { PuntoVolo(it.latitude, it.longitude) }
     }.getOrNull()
 
     // ---------- piano di volo

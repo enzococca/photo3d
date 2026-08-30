@@ -25,6 +25,13 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var avanti by remember { mutableStateOf("80") }
     var lateraleSovrapp by remember { mutableStateOf("65") }
     var occupato by remember { mutableStateOf(false) }
+    var camera by remember { mutableStateOf(ProfiloCamera.TUTTI[1]) }
+    var menuCamera by remember { mutableStateOf(false) }
+
+    // quando il drone si presenta, il profilo giusto si sceglie da solo
+    LaunchedEffect(stato) {
+        (stato as? StatoDrone.Collegato)?.let { camera = ProfiloCamera.perModello(it.modello) }
+    }
 
     LaunchedEffect(Unit) { vm.drone.avvia() }
 
@@ -37,6 +44,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             altezzaMetri = altezza.toDoubleOrNull() ?: 40.0,
             sovrapposizioneAvanti = (avanti.toDoubleOrNull() ?: 80.0) / 100,
             sovrapposizioneLato = (lateraleSovrapp.toDoubleOrNull() ?: 65.0) / 100,
+            camera = camera,
         )
     }
 
@@ -62,13 +70,28 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
             HorizontalDivider()
             Text("Piano di volo", style = MaterialTheme.typography.titleMedium)
-            Text("La griglia viene centrata sulla posizione attuale del drone.",
+            Text(if (vm.drone.posizioneDrone() != null)
+                     "La griglia è centrata sulla posizione del drone."
+                 else "Drone senza GPS: la griglia usa la posizione del telefono, così puoi già preparare il volo.",
                  style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(lato, { lato = it.filter(Char::isDigit) },
                                   label = { Text("Lato area (m)") }, modifier = Modifier.weight(1f))
                 OutlinedTextField(altezza, { altezza = it.filter(Char::isDigit) },
                                   label = { Text("Quota (m)") }, modifier = Modifier.weight(1f))
+            }
+            ExposedDropdownMenuBox(expanded = menuCamera, onExpandedChange = { menuCamera = it }) {
+                OutlinedTextField(
+                    value = camera.nome, onValueChange = {}, readOnly = true,
+                    label = { Text("Drone / camera") },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuCamera) },
+                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth())
+                ExposedDropdownMenu(expanded = menuCamera, onDismissRequest = { menuCamera = false }) {
+                    ProfiloCamera.TUTTI.forEach { profilo ->
+                        DropdownMenuItem(text = { Text(profilo.nome) },
+                                         onClick = { camera = profilo; menuCamera = false })
+                    }
+                }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(avanti, { avanti = it.filter(Char::isDigit) },
@@ -80,7 +103,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 Text("≈ ${p.punti().size} scatti · ${p.minutiStimati()} minuti di volo · " +
                      "impronta a terra ${"%.0f".format(p.improntaMetri)} m",
                      style = MaterialTheme.typography.bodySmall)
-            } ?: Text("Posizione del drone non ancora disponibile.",
+            } ?: Text("Serve una posizione: accendi il GPS del telefono o aspetta l'aggancio del drone.",
                       style = MaterialTheme.typography.bodySmall)
 
             missione?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -88,7 +111,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = stato is StatoDrone.Collegato && !occupato, onClick = {
                     val p = piano()
-                    if (p == null) { messaggio = "Serve la posizione del drone (GPS agganciato)"; return@Button }
+                    if (p == null) { messaggio = "Serve una posizione: GPS del telefono o del drone"; return@Button }
                     occupato = true
                     vm.drone.preparaMissione(p) { ok, testo -> occupato = false; messaggio = testo }
                 }) { Text("Prepara il volo") }
