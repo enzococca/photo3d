@@ -16,12 +16,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip pyinstaller
           python -m pip install ./mac
-      - name: Eseguibile
-        run: pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-server.spec
+      - name: Eseguibili (server e finestra)
+        run: |
+          pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-server.spec
+          pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-desktop.spec
       - name: Pacchetto
         shell: bash
         run: |
           mkdir -p out/Photo3DServer
+          cp "dist/Photo3D Server.exe" out/Photo3DServer/
           cp dist/photo3d-server.exe out/Photo3DServer/
           cp windows/*.ps1 windows/LEGGIMI.md out/Photo3DServer/
           cd out && 7z a -tzip ../Photo3DServer-Windows.zip Photo3DServer
@@ -42,10 +45,13 @@ jobs:
           apt-get update -qq && apt-get install -y -qq binutils dpkg-dev
           python -m pip install --upgrade pip pyinstaller
           python -m pip install ./mac
-      - name: Eseguibile
-        run: pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-server.spec
+      - name: Eseguibili (server e finestra)
+        run: |
+          apt-get install -y -qq python3-tk
+          pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-server.spec
+          pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-desktop.spec
       - name: Pacchetto .deb
-        run: bash packaging/build-deb.sh dist/photo3d-server
+        run: bash packaging/build-deb.sh dist/photo3d-server "dist/Photo3D Server"
       - uses: actions/upload-artifact@v4
         with:
           name: Photo3DServer-Linux

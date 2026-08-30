@@ -10,11 +10,25 @@
 #              bash packaging/build-deb.sh /tmp/dist/photo3d-server && cp *.deb build/'
 set -euo pipefail
 BIN="${1:?serve il percorso del binario}"
-VERSIONE="${2:-1.0.0}"
+FINESTRA="${2:-}"
+VERSIONE="${3:-1.0.0}"
 ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
 STAGE="$(mktemp -d)/photo3d"
 mkdir -p "$STAGE/DEBIAN" "$STAGE/usr/bin" "$STAGE/lib/systemd/system"
 install -m 755 "$BIN" "$STAGE/usr/bin/photo3d-server"
+if [ -n "$FINESTRA" ] && [ -f "$FINESTRA" ]; then
+  install -m 755 "$FINESTRA" "$STAGE/usr/bin/photo3d-desktop"
+  mkdir -p "$STAGE/usr/share/applications"
+  cat > "$STAGE/usr/share/applications/photo3d.desktop" <<'DESK'
+[Desktop Entry]
+Type=Application
+Name=Photo3D Server
+Comment=Server di fotogrammetria Photo3D
+Exec=/usr/bin/photo3d-desktop
+Terminal=false
+Categories=Graphics;Science;
+DESK
+fi
 cat > "$STAGE/DEBIAN/control" <<CTRL
 Package: photo3d-server
 Version: $VERSIONE
@@ -47,7 +61,9 @@ cat > "$STAGE/DEBIAN/postinst" <<'POST'
 #!/bin/sh
 set -e
 systemctl daemon-reload || true
-echo "Photo3D installato. Avvio:  sudo systemctl enable --now photo3d"
+echo "Photo3D installato."
+echo "  Finestra:  cerca «Photo3D Server» tra le applicazioni (o photo3d-desktop)"
+echo "  Servizio:  sudo systemctl enable --now photo3d"
 echo "Motore gratuito: docker run -d -p 3000:3000 --name nodeodm --restart unless-stopped --gpus all opendronemap/nodeodm"
 POST
 chmod 755 "$STAGE/DEBIAN/postinst"

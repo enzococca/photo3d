@@ -1,6 +1,11 @@
 # Photo3D Server per Windows
 
-1. **Avvio**: tasto destro su `avvia-server.ps1` → *Esegui con PowerShell*.
+1. **Avvio con la finestra** (consigliato): doppio click su **Photo3D Server.exe**.
+   Ha i bottoni per avviare il server, scegliere la cartella, creare la parola d'ordine,
+   aprire il collegamento da fuori casa e il QR da inquadrare con l'app.
+
+   Senza finestra (solo terminale): `photo3d-server.exe`, oppure tasto destro su
+   `avvia-server.ps1` → *Esegui con PowerShell*.
    Alla prima esecuzione scarica da solo Python e le dipendenze (~1 minuto).
    Poi stampa l'indirizzo: l'app su iPhone/iPad lo trova da sola (stessa rete Wi-Fi),
    oppure inserisci a mano IP e porta nelle Impostazioni dell'app.

@@ -1,0 +1,345 @@
+"""Finestra di controllo per Windows e Linux: gli stessi bottoni dell'app Mac.
+
+Avvio/arresto del server, cartella di salvataggio, parola d'ordine (token), collegamento
+pubblico (Cloudflare o Tailscale) e QR da inquadrare con l'app. Tkinter fa parte di Python:
+nessuna dipendenza in più, e PyInstaller la porta dentro l'eseguibile.
+"""
+from __future__ import annotations
+
+import io
+import os
+import platform
+import queue
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import tkinter as tk
+import uuid
+from pathlib import Path
+from tkinter import filedialog, messagebox, ttk
+
+from .config import DEFAULT_PORT, Settings, resolve_root
+
+URL_PUBBLICO = re.compile(r"https://[\w.-]+\.(?:trycloudflare\.com|ts\.net)")
+FILE_TOKEN = Path.home() / ".photo3d_token"
+
+
+def indirizzi_locali() -> list[str]:
+    """Gli IPv4 del computer, quelli che l'app può usare in rete locale."""
+    trovati: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            trovati.append(s.getsockname()[0])
+    except OSError:
+        pass
+    for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+        ip = info[4][0]
+        if not ip.startswith("127.") and ip not in trovati:
+            trovati.append(ip)
+    return trovati
+
+
+def eseguibile(nomi: list[str]) -> str | None:
+    for nome in nomi:
+        percorso = shutil.which(nome)
+        if percorso:
+            return percorso
+    return None
+
+
+class Finestra:
+    def __init__(self) -> None:
+        self.radice = tk.Tk()
+        self.radice.title("Photo3D Server")
+        self.radice.minsize(620, 620)
+
+        self.cartella = tk.StringVar(value=str(resolve_root()))
+        self.porta = tk.IntVar(value=DEFAULT_PORT)
+        self.stato = tk.StringVar(value="Server spento")
+        self.token = tk.StringVar(value=self._leggi_token())
+        self.usa_token = tk.BooleanVar(value=bool(self.token.get()))
+        self.servizio = tk.StringVar(value="Cloudflare (subito)")
+        self.indirizzo_pubblico = tk.StringVar(value="")
+
+        self._server_thread: threading.Thread | None = None
+        self._uvicorn = None
+        self._tunnel: subprocess.Popen | None = None
+        self._righe: queue.Queue[str] = queue.Queue()
+        self._foto_qr = None
+
+        self._costruisci()
+        self.radice.after(300, self._pompa)
+        self.radice.protocol("WM_DELETE_WINDOW", self._chiudi)
+
+    # ---------- interfaccia
+
+    def _costruisci(self) -> None:
+        pad = {"padx": 12, "pady": 6}
+        testa = ttk.Frame(self.radice)
+        testa.pack(fill="x", **pad)
+        ttk.Label(testa, textvariable=self.stato, font=("", 15, "bold")).pack(side="left")
+        self.bottone = ttk.Button(testa, text="Avvia", command=self._interruttore)
+        self.bottone.pack(side="right")
+
+        cartelle = ttk.LabelFrame(self.radice, text="Dove salvare le foto")
+        cartelle.pack(fill="x", **pad)
+        riga = ttk.Frame(cartelle)
+        riga.pack(fill="x", padx=8, pady=6)
+        ttk.Entry(riga, textvariable=self.cartella).pack(side="left", fill="x", expand=True)
+        ttk.Button(riga, text="Cambia…", command=self._scegli_cartella).pack(side="left", padx=6)
+        riga2 = ttk.Frame(cartelle)
+        riga2.pack(fill="x", padx=8, pady=(0, 8))
+        ttk.Label(riga2, text="Porta").pack(side="left")
+        ttk.Entry(riga2, textvariable=self.porta, width=8).pack(side="left", padx=6)
+        self.etichetta_indirizzi = ttk.Label(riga2, text="")
+        self.etichetta_indirizzi.pack(side="left", padx=12)
+
+        accesso = ttk.LabelFrame(self.radice, text="Accesso da fuori casa")
+        accesso.pack(fill="x", **pad)
+        r1 = ttk.Frame(accesso)
+        r1.pack(fill="x", padx=8, pady=6)
+        ttk.Checkbutton(r1, text="Chiedi una parola d'ordine (token)",
+                        variable=self.usa_token, command=self._cambia_token).pack(side="left")
+        ttk.Entry(r1, textvariable=self.token, state="readonly").pack(side="left", fill="x",
+                                                                     expand=True, padx=8)
+        ttk.Button(r1, text="Copia", command=lambda: self._copia(self.token.get())).pack(side="left")
+        r2 = ttk.Frame(accesso)
+        r2.pack(fill="x", padx=8, pady=(0, 8))
+        ttk.Combobox(r2, textvariable=self.servizio, state="readonly", width=26,
+                     values=["Cloudflare (subito)", "Tailscale (indirizzo fisso)"]).pack(side="left")
+        self.bottone_tunnel = ttk.Button(r2, text="Apri al pubblico", command=self._interruttore_tunnel)
+        self.bottone_tunnel.pack(side="left", padx=8)
+        ttk.Entry(r2, textvariable=self.indirizzo_pubblico, state="readonly").pack(
+            side="left", fill="x", expand=True)
+        ttk.Button(r2, text="Copia", command=lambda: self._copia(self.indirizzo_pubblico.get())).pack(side="left")
+
+        centro = ttk.Frame(self.radice)
+        centro.pack(fill="both", expand=True, **pad)
+        self.etichetta_qr = ttk.Label(centro)
+        self.etichetta_qr.pack(side="left", padx=(0, 12))
+        self.diario = tk.Text(centro, height=12, wrap="none")
+        self.diario.pack(side="left", fill="both", expand=True)
+        self.diario.configure(state="disabled")
+
+        self._aggiorna_indirizzi()
+
+    # ---------- token
+
+    def _leggi_token(self) -> str:
+        try:
+            return FILE_TOKEN.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+
+    def _cambia_token(self) -> None:
+        if self.usa_token.get():
+            if not self.token.get():
+                nuovo = str(uuid.uuid4())
+                FILE_TOKEN.write_text(nuovo, encoding="utf-8")
+                try:
+                    os.chmod(FILE_TOKEN, 0o600)
+                except OSError:
+                    pass
+                self.token.set(nuovo)
+        else:
+            FILE_TOKEN.unlink(missing_ok=True)
+            self.token.set("")
+        self._scrivi("Parola d'ordine %s: riavvia il server perché valga."
+                     % ("attivata" if self.usa_token.get() else "rimossa"))
+        self._aggiorna_qr()
+
+    # ---------- server
+
+    def _interruttore(self) -> None:
+        if self._uvicorn is None:
+            self._avvia()
+        else:
+            self._ferma()
+
+    def _avvia(self) -> None:
+        import uvicorn
+
+        from .api import create_app
+        from .queue import ProcessingQueue
+        from .storage import SessionStorage
+
+        radice = Path(self.cartella.get()).expanduser()
+        radice.mkdir(parents=True, exist_ok=True)
+        impostazioni = Settings(root=radice, port=int(self.porta.get()))
+        archivio = SessionStorage(radice)
+        coda = ProcessingQueue(archivio, impostazioni)
+        coda.start()
+        app = create_app(archivio, coda, impostazioni)
+        configurazione = uvicorn.Config(app, host="0.0.0.0", port=impostazioni.port, log_level="warning")
+        self._uvicorn = uvicorn.Server(configurazione)
+
+        def gira() -> None:
+            self._uvicorn.run()
+            self._righe.put("__server_fermo__")
+
+        self._server_thread = threading.Thread(target=gira, daemon=True)
+        self._server_thread.start()
+        self.stato.set("Server acceso")
+        self.bottone.configure(text="Ferma")
+        self._scrivi("Server avviato sulla porta %d, cartella %s" % (impostazioni.port, radice))
+        if impostazioni.token:
+            self._scrivi("Le richieste devono portare la parola d'ordine.")
+        self._aggiorna_indirizzi()
+        self._aggiorna_qr()
+
+    def _ferma(self) -> None:
+        if self._uvicorn is not None:
+            self._uvicorn.should_exit = True
+            self._uvicorn = None
+        self.stato.set("Server spento")
+        self.bottone.configure(text="Avvia")
+        self._scrivi("Server fermato.")
+
+    # ---------- tunnel
+
+    def _interruttore_tunnel(self) -> None:
+        if self._tunnel is None:
+            self._avvia_tunnel()
+        else:
+            self._ferma_tunnel()
+
+    def _avvia_tunnel(self) -> None:
+        if self._uvicorn is None:
+            messagebox.showinfo("Photo3D", "Avvia prima il server.")
+            return
+        if not self.usa_token.get():
+            self.usa_token.set(True)
+            self._cambia_token()      # su Internet non si esce senza lucchetto
+        porta = int(self.porta.get())
+        if self.servizio.get().startswith("Cloudflare"):
+            exe = eseguibile(["cloudflared", "cloudflared.exe"])
+            if not exe:
+                messagebox.showwarning("Photo3D", "Manca cloudflared: scaricalo da\n"
+                                                  "https://github.com/cloudflare/cloudflared/releases")
+                return
+            argomenti = [exe, "tunnel", "--url", "http://localhost:%d" % porta, "--no-autoupdate"]
+        else:
+            exe = eseguibile(["tailscale", "tailscale.exe"])
+            if not exe:
+                messagebox.showwarning("Photo3D", "Installa Tailscale e accedi col tuo account.")
+                return
+            argomenti = [exe, "funnel", str(porta)]
+
+        creazione = subprocess.CREATE_NO_WINDOW if platform.system() == "Windows" else 0
+        self._tunnel = subprocess.Popen(argomenti, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        text=True, bufsize=1, creationflags=creazione)
+        self.bottone_tunnel.configure(text="Chiudi")
+        self._scrivi("Collegamento pubblico in corso…")
+
+        def leggi() -> None:
+            for riga in self._tunnel.stdout:      # type: ignore[union-attr]
+                self._righe.put(riga.rstrip())
+            self._righe.put("__tunnel_chiuso__")
+
+        threading.Thread(target=leggi, daemon=True).start()
+
+    def _ferma_tunnel(self) -> None:
+        if self._tunnel is not None:
+            self._tunnel.terminate()
+            self._tunnel = None
+        self.indirizzo_pubblico.set("")
+        self.bottone_tunnel.configure(text="Apri al pubblico")
+        self._scrivi("Collegamento pubblico chiuso.")
+        self._aggiorna_qr()
+
+    # ---------- QR e diario
+
+    def _aggiorna_indirizzi(self) -> None:
+        indirizzi = ", ".join("%s:%d" % (ip, int(self.porta.get())) for ip in indirizzi_locali())
+        self.etichetta_indirizzi.configure(text=indirizzi or "nessuna rete")
+
+    def _testo_qr(self) -> str:
+        base = self.indirizzo_pubblico.get()
+        if not base:
+            ip = next(iter(indirizzi_locali()), "127.0.0.1")
+            base = "http://%s:%d" % (ip, int(self.porta.get()))
+        token = self.token.get()
+        if token:
+            base += ("&" if "?" in base else "?") + "t=" + token
+        return base
+
+    def _aggiorna_qr(self) -> None:
+        try:
+            import qrcode
+            from PIL import ImageTk
+        except ImportError:
+            self.etichetta_qr.configure(text="(QR non disponibile)")
+            return
+        immagine = qrcode.make(self._testo_qr()).resize((190, 190))
+        buffer = io.BytesIO()
+        immagine.save(buffer, format="PNG")
+        buffer.seek(0)
+        from PIL import Image
+
+        self._foto_qr = ImageTk.PhotoImage(Image.open(buffer))
+        self.etichetta_qr.configure(image=self._foto_qr, text="")
+
+    def _scrivi(self, riga: str) -> None:
+        self.diario.configure(state="normal")
+        self.diario.insert("end", riga + "\n")
+        self.diario.see("end")
+        self.diario.configure(state="disabled")
+
+    def _pompa(self) -> None:
+        while True:
+            try:
+                riga = self._righe.get_nowait()
+            except queue.Empty:
+                break
+            if riga == "__server_fermo__":
+                self.stato.set("Server spento")
+                self.bottone.configure(text="Avvia")
+                continue
+            if riga == "__tunnel_chiuso__":
+                self._ferma_tunnel()
+                continue
+            self._scrivi(riga)
+            trovato = URL_PUBBLICO.search(riga)
+            if trovato and not self.indirizzo_pubblico.get():
+                self.indirizzo_pubblico.set(trovato.group(0))
+                self._scrivi("Indirizzo pubblico pronto: inquadra il QR dall'app.")
+                self._aggiorna_qr()
+        self.radice.after(300, self._pompa)
+
+    def _copia(self, testo: str) -> None:
+        if not testo:
+            return
+        self.radice.clipboard_clear()
+        self.radice.clipboard_append(testo)
+
+    def _scegli_cartella(self) -> None:
+        scelta = filedialog.askdirectory(initialdir=self.cartella.get())
+        if scelta:
+            self.cartella.set(scelta)
+            self._scrivi("Cartella: %s" % scelta)
+
+    def _chiudi(self) -> None:
+        self._ferma_tunnel()
+        self._ferma()
+        self.radice.destroy()
+
+    def avvia(self) -> None:
+        self.radice.mainloop()
+
+
+def main() -> int:
+    try:
+        Finestra().avvia()
+    except tk.TclError as errore:
+        print("Interfaccia grafica non disponibile: %s" % errore, file=sys.stderr)
+        print("Avvia il server da riga di comando con: photo3d-server", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

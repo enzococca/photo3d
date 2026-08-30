@@ -8,10 +8,12 @@ dependencies = [
     "uvicorn>=0.30",
     "zeroconf>=0.132",
     "pillow>=10",
+    "qrcode>=7.4",
 ]
 
 [project.scripts]
 photo3d-server = "photo3d_server.__main__:main"
+photo3d-desktop = "photo3d_server.desktop:main"
 
 [project.optional-dependencies]
 masks = ["torch>=2.2", "torchvision>=0.17", "ultralytics>=8.3", "pillow>=10", "numpy>=1.26", "opencv-python>=4.9"]
