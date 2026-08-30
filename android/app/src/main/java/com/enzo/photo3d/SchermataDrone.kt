@@ -36,6 +36,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var centro by remember { mutableStateOf<PuntoVolo?>(null) }
     var seguiMappa by remember { mutableStateOf(true) }
     var satellite by remember { mutableStateOf(true) }
+    var disegno by remember { mutableStateOf(false) }
+    var vertici by remember { mutableStateOf<List<PuntoVolo>>(emptyList()) }
     // i testi mostrati dentro i callback vanno letti qui: stringResource vive solo nelle viste
     val testoServePosizione = stringResource(R.string.serve_pos_breve)
     val testoNessunaFoto = stringResource(R.string.nessuna_foto)
@@ -78,6 +80,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             sovrapposizioneLato = (lateraleSovrapp.toDoubleOrNull() ?: 65.0) / 100,
             camera = camera,
             orientamentoGradi = orientamento.toDouble(),
+            poligono = if (vertici.size >= 3) vertici else emptyList(),
         )
     }
 
@@ -110,8 +113,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                      style = MaterialTheme.typography.bodySmall)
             }
             Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(8.dp))) {
-                MappaVolo(piano = piano(), seguiCentroMappa = seguiMappa, satellite = satellite,
-                          modifier = Modifier.fillMaxSize()) { nuovo -> centro = nuovo }
+                MappaVolo(piano = piano(), seguiCentroMappa = seguiMappa && !disegno,
+                          satellite = satellite, disegno = disegno, vertici = vertici,
+                          modifier = Modifier.fillMaxSize(),
+                          verticeAggiunto = { v -> vertici = vertici + v }) { nuovo -> centro = nuovo }
                 FilterChip(selected = satellite, onClick = { satellite = !satellite },
                            label = { Text(if (satellite) stringResource(R.string.satellite) else stringResource(R.string.mappa)) },
                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
@@ -120,15 +125,44 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 Text(stringResource(R.string.attribuzione),
                      style = MaterialTheme.typography.labelSmall)
             }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (!disegno) {
+                    OutlinedButton(onClick = { disegno = true; vertici = emptyList() }) {
+                        Text(stringResource(R.string.disegna_area))
+                    }
+                    if (vertici.size >= 3) {
+                        TextButton(onClick = { vertici = emptyList() }) {
+                            Text(stringResource(R.string.cancella_area))
+                        }
+                    }
+                } else {
+                    Text(stringResource(R.string.tocca_vertici, vertici.size),
+                         style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { vertici = vertici.dropLast(1) },
+                               enabled = vertici.isNotEmpty()) {
+                        Text(stringResource(R.string.annulla_punto))
+                    }
+                    Button(onClick = { disegno = false }, enabled = vertici.size >= 3) {
+                        Text(stringResource(R.string.fine))
+                    }
+                }
+            }
+            if (vertici.size >= 3) {
+                Text(stringResource(R.string.area_disegnata), style = MaterialTheme.typography.bodySmall)
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = seguiMappa, onCheckedChange = { seguiMappa = it })
                 Text(stringResource(R.string.segui_mappa), style = MaterialTheme.typography.bodySmall)
             }
-            Text(stringResource(R.string.area_lato, lato.toIntOrNull() ?: 60),
-                 style = MaterialTheme.typography.bodySmall)
-            Slider(value = (lato.toFloatOrNull() ?: 60f).coerceIn(20f, 300f),
-                   onValueChange = { lato = it.toInt().toString() },
-                   valueRange = 20f..300f)
+            if (vertici.size < 3) {
+                Text(stringResource(R.string.area_lato, lato.toIntOrNull() ?: 60),
+                     style = MaterialTheme.typography.bodySmall)
+                Slider(value = (lato.toFloatOrNull() ?: 60f).coerceIn(20f, 300f),
+                       onValueChange = { lato = it.toInt().toString() },
+                       valueRange = 20f..300f)
+            }
             Text(stringResource(R.string.direzione_strisciate, orientamento.toInt()),
                  style = MaterialTheme.typography.bodySmall)
             Slider(value = orientamento, onValueChange = { orientamento = it }, valueRange = 0f..90f)

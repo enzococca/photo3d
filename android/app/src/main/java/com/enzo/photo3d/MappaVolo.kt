@@ -12,7 +12,9 @@ import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.MapTileIndex
+import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
@@ -39,7 +41,10 @@ fun MappaVolo(
     piano: PianoVolo?,
     seguiCentroMappa: Boolean,
     satellite: Boolean = true,
+    disegno: Boolean = false,
+    vertici: List<PuntoVolo> = emptyList(),
     modifier: Modifier = Modifier,
+    verticeAggiunto: (PuntoVolo) -> Unit = {},
     centroSpostato: (PuntoVolo) -> Unit,
 ) {
     val context = LocalContext.current
@@ -56,6 +61,34 @@ fun MappaVolo(
         if (vista.tileProvider.tileSource.name() != sorgente.name()) vista.setTileSource(sorgente)
         // il piano si ridisegna a ogni modifica (area, quota, sovrapposizioni, rotazione)
         vista.overlays.clear()
+
+        // mentre si disegna, ogni tocco sulla mappa aggiunge un vertice
+        if (disegno) {
+            vista.overlays.add(MapEventsOverlay(object : MapEventsReceiver {
+                override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
+                    p?.let { verticeAggiunto(PuntoVolo(it.latitude, it.longitude)) }
+                    return true
+                }
+                override fun longPressHelper(p: GeoPoint?): Boolean = false
+            }))
+            if (vertici.isNotEmpty()) {
+                val tracciato = Polyline().apply {
+                    setPoints(vertici.map { GeoPoint(it.lat, it.lon) } +
+                              if (vertici.size > 2) listOf(GeoPoint(vertici[0].lat, vertici[0].lon)) else emptyList())
+                    outlinePaint.color = Color.argb(230, 255, 193, 7)
+                    outlinePaint.strokeWidth = 5f
+                }
+                vista.overlays.add(tracciato)
+                vertici.forEach { v ->
+                    vista.overlays.add(Marker(vista).apply {
+                        position = GeoPoint(v.lat, v.lon)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        icon = PallinoScatto(vista.context, Color.argb(240, 255, 193, 7))
+                        setInfoWindow(null)
+                    })
+                }
+            }
+        }
         piano?.let { p ->
             val perimetro = Polygon().apply {
                 points = p.perimetro().map { GeoPoint(it.lat, it.lon) } +
@@ -129,10 +162,13 @@ private fun creaMappa(context: Context): MapView {
 }
 
 /** Pallino rosso per il punto di scatto. */
-private class PallinoScatto(context: Context) : android.graphics.drawable.Drawable() {
+private class PallinoScatto(
+    context: Context,
+    colore: Int = Color.argb(230, 244, 67, 54),
+) : android.graphics.drawable.Drawable() {
     private val pittura = android.graphics.Paint().apply {
         isAntiAlias = true
-        color = Color.argb(230, 244, 67, 54)
+        color = colore
         style = android.graphics.Paint.Style.FILL
     }
     private val bordo = android.graphics.Paint().apply {

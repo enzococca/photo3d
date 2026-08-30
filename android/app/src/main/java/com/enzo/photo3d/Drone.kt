@@ -37,6 +37,8 @@ sealed interface StatoDrone {
     data class Collegato(val modello: String, val batteria: Int?) : StatoDrone
 }
 
+private data class Quadrupla(val a: Double, val b: Double, val c: Double, val d: Double)
+
 /** Un punto del piano di volo. */
 data class PuntoVolo(val lat: Double, val lon: Double)
 
@@ -99,6 +101,8 @@ data class PianoVolo(
     val camera: ProfiloCamera = ProfiloCamera.TUTTI[1],
     /** Direzione delle strisciate, in gradi: 0 = nord-sud. Si allinea al lato lungo dell'area. */
     val orientamentoGradi: Double = 0.0,
+    /** Area disegnata a mano: se c'è, comanda lei al posto del quadrato attorno al centro. */
+    val poligono: List<PuntoVolo> = emptyList(),
 ) {
     /** Quanti metri di terreno entrano nel lato lungo della foto, alla quota scelta. */
     val improntaMetri: Double get() = camera.larghezzaSensoreMm / camera.focaleMm * altezzaMetri
@@ -106,23 +110,46 @@ data class PianoVolo(
     val passoFoto: Double get() = improntaMetri * (1 - sovrapposizioneAvanti)
     val passoStrisciata: Double get() = improntaMetri * (1 - sovrapposizioneLato)
 
-    /** Griglia a serpentina: le strisciate si percorrono a andata e ritorno. */
+    /** Griglia a serpentina: le strisciate si percorrono a andata e ritorno.
+     *  Con un'area disegnata a mano la griglia copre il suo rettangolo e tiene solo
+     *  i punti che cadono dentro il poligono. */
     fun punti(): List<PuntoVolo> {
         val metriPerGradoLat = 111_320.0
         val metriPerGradoLon = 111_320.0 * cos(centro.lat * PI / 180.0)
-        val mezzo = latoMetri / 2
-        val strisciate = max(2, (latoMetri / max(passoStrisciata, 1.0)).toInt() + 1)
-        val perStrisciata = max(2, (latoMetri / max(passoFoto, 1.0)).toInt() + 1)
-        val punti = mutableListOf<PuntoVolo>()
         val angolo = orientamentoGradi * PI / 180.0
+
+        // coordinate locali in metri, rispetto al centro
+        fun locali(p: PuntoVolo): Pair<Double, Double> =
+            (p.lon - centro.lon) * metriPerGradoLon to (p.lat - centro.lat) * metriPerGradoLat
+
+        val bordo = poligono.map(::locali)
+        val (minX, maxX, minY, maxY) = if (bordo.size >= 3) {
+            Quadrupla(bordo.minOf { it.first }, bordo.maxOf { it.first },
+                      bordo.minOf { it.second }, bordo.maxOf { it.second })
+        } else {
+            val m = latoMetri / 2
+            Quadrupla(-m, m, -m, m)
+        }
+
+        val larghezza = maxX - minX
+        val altezza = maxY - minY
+        val strisciate = max(2, (larghezza / max(passoStrisciata, 1.0)).toInt() + 1)
+        val perStrisciata = max(2, (altezza / max(passoFoto, 1.0)).toInt() + 1)
+
+        val punti = mutableListOf<PuntoVolo>()
         for (s in 0 until strisciate) {
-            val x = -mezzo + latoMetri * s / (strisciate - 1).toDouble()
+            val x = minX + larghezza * s / (strisciate - 1).toDouble()
             val range = (0 until perStrisciata).let { if (s % 2 == 0) it.toList() else it.reversed().toList() }
             for (p in range) {
-                val y = -mezzo + latoMetri * p / (perStrisciata - 1).toDouble()
-                // rotazione della griglia attorno al centro
-                val xr = x * kotlin.math.cos(angolo) - y * kotlin.math.sin(angolo)
-                val yr = x * kotlin.math.sin(angolo) + y * kotlin.math.cos(angolo)
+                val y = minY + altezza * p / (perStrisciata - 1).toDouble()
+                if (bordo.size >= 3 && !dentro(x, y, bordo)) continue
+                // rotazione delle strisciate attorno al centro dell'area
+                val cx = (minX + maxX) / 2
+                val cy = (minY + maxY) / 2
+                val dx = x - cx
+                val dy = y - cy
+                val xr = cx + dx * kotlin.math.cos(angolo) - dy * kotlin.math.sin(angolo)
+                val yr = cy + dx * kotlin.math.sin(angolo) + dy * kotlin.math.cos(angolo)
                 punti += PuntoVolo(
                     lat = centro.lat + yr / metriPerGradoLat,
                     lon = centro.lon + xr / metriPerGradoLon,
@@ -132,8 +159,22 @@ data class PianoVolo(
         return punti
     }
 
-    /** I quattro angoli dell'area, per disegnarla sulla mappa. */
+    /** Il punto è dentro il poligono? Conteggio delle intersezioni (ray casting). */
+    private fun dentro(x: Double, y: Double, bordo: List<Pair<Double, Double>>): Boolean {
+        var dentro = false
+        var j = bordo.size - 1
+        for (i in bordo.indices) {
+            val (xi, yi) = bordo[i]
+            val (xj, yj) = bordo[j]
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) dentro = !dentro
+            j = i
+        }
+        return dentro
+    }
+
+    /** Il bordo dell'area: il poligono disegnato, oppure il quadrato attorno al centro. */
     fun perimetro(): List<PuntoVolo> {
+        if (poligono.size >= 3) return poligono
         val metriPerGradoLat = 111_320.0
         val metriPerGradoLon = 111_320.0 * cos(centro.lat * PI / 180.0)
         val m = latoMetri / 2

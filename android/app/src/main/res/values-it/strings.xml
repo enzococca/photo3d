@@ -78,4 +78,9 @@
     <string name="stima_volo">≈ %1$d scatti · %2$d minuti di volo · impronta a terra %3$d m</string>
     <string name="area_lato">Area: %1$d m di lato</string>
     <string name="direzione_strisciate">Direzione delle strisciate: %1$d°</string>
+    <string name="disegna_area">Disegna l\'area</string>
+    <string name="cancella_area">Cancella l\'area</string>
+    <string name="annulla_punto">Togli punto</string>
+    <string name="tocca_vertici">Tocca gli angoli sulla mappa (%1$d)</string>
+    <string name="area_disegnata">Area disegnata a mano: la griglia copre solo quello che hai racchiuso.</string>
 </resources>
