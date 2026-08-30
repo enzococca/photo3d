@@ -40,12 +40,12 @@ final class PythonEnvironment {
     func prepare() async {
         AppLog.write("prepare: inizio")
         do {
-            state = .preparing("Cerco uv…")
+            state = .preparing(String(localized: "Looking for uv…"))
             let uv = try await locateOrDownloadUV()
             uvURL = uv
-            state = .preparing("Copio il server…")
+            state = .preparing(String(localized: "Copying the server…"))
             try syncSourceFromBundle()
-            state = .preparing("Installo le dipendenze di base…")
+            state = .preparing(String(localized: "Installing the base dependencies…"))
             // --inexact: non rimuove quello che c'è già (senza, disinstallerebbe torch a ogni avvio)
             try await run(uv, ["sync", "--no-dev", "--inexact"], in: projectDirectory)
             masksInstalled = FileManager.default.fileExists(atPath: sitePackagesTorch.path)
@@ -66,10 +66,10 @@ final class PythonEnvironment {
                 uv = try await locateOrDownloadUV()
                 uvURL = uv
             }
-            state = .preparing("Scarico torch e SAM2 (~1 GB)…")
+            state = .preparing(String(localized: "Downloading torch and SAM2 (~1 GB)…"))
             try await run(uv, ["sync", "--extra", "masks", "--no-dev", "--inexact"], in: projectDirectory)
             if !FileManager.default.fileExists(atPath: weightsURL.path) {
-                state = .preparing("Scarico i pesi SAM2 (88 MB)…")
+                state = .preparing(String(localized: "Downloading the SAM2 weights (88 MB)…"))
                 try await downloadWeights()
             }
             masksInstalled = true
@@ -92,7 +92,7 @@ final class PythonEnvironment {
 
     private func syncSourceFromBundle() throws {
         guard let bundled = Bundle.main.url(forResource: "server", withExtension: nil) else {
-            throw Failure("Sorgente del server non trovato nel pacchetto")
+            throw Failure(String(localized: "Server source not found in the bundle"))
         }
         try FileManager.default.createDirectory(at: projectDirectory, withIntermediateDirectories: true)
         for item in ["photo3d_server", "pyproject.toml", "uv.lock"] {
@@ -112,7 +112,7 @@ final class PythonEnvironment {
         if let found = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) {
             return found
         }
-        state = .preparing("Scarico uv…")
+        state = .preparing(String(localized: "Downloading uv…"))
         let arch = ProcessInfo.processInfo.machineHardwareName == "x86_64" ? "x86_64" : "aarch64"
         let url = URL(string: "https://github.com/astral-sh/uv/releases/latest/download/uv-\(arch)-apple-darwin.tar.gz")!
         let (tmp, _) = try await URLSession.shared.download(from: url)
@@ -122,7 +122,7 @@ final class PythonEnvironment {
         _ = try await ProcessRunner.run(executable: "/usr/bin/tar", arguments: ["xzf", tmp.path, "-C", unpack.path]) { _ in }
         guard let found = FileManager.default.enumerator(at: unpack, includingPropertiesForKeys: nil)?
             .compactMap({ $0 as? URL }).first(where: { $0.lastPathComponent == "uv" }) else {
-            throw Failure("uv non trovato nell'archivio scaricato")
+            throw Failure(String(localized: "uv not found in the downloaded archive"))
         }
         try? FileManager.default.removeItem(at: local)
         try FileManager.default.moveItem(at: found, to: local)
@@ -135,7 +135,7 @@ final class PythonEnvironment {
         try FileManager.default.createDirectory(at: weightsURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         let (tmp, response) = try await URLSession.shared.download(from: url)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw Failure("Download dei pesi non riuscito")
+            throw Failure(String(localized: "Could not download the model weights"))
         }
         try? FileManager.default.removeItem(at: weightsURL)
         try FileManager.default.moveItem(at: tmp, to: weightsURL)

@@ -63,11 +63,7 @@ final class ServerController {
         }
         guard reachable == true else {
             AppLog.write("accesso alla cartella \(path) non concesso o troppo lento")
-            status = .failed("""
-                Non riesco ad accedere a \(path).
-                Se macOS ha mostrato la richiesta di accesso al volume esterno, premi Consenti \
-                e riprova; oppure scegli un'altra cartella con «Cambia…».
-                """)
+            status = .failed(String(format: String(localized: "Cannot reach %@. If macOS asked for access to the external volume, press Allow and try again; or pick another folder with “Change…”."), path))
             return
         }
         launch(root: root, port: port, uv: uv)
@@ -115,7 +111,7 @@ final class ServerController {
                 if case .failed = self.status { return }
                 self.status = proc.terminationStatus == 0 || proc.terminationReason == .uncaughtSignal
                     ? .stopped
-                    : .failed("Il server è uscito con codice \(proc.terminationStatus)")
+                    : .failed(String(format: String(localized: "The server exited with code %d."), proc.terminationStatus))
             }
         }
         AppLog.write("server start: \(uvPath) \(arguments.joined(separator: " "))")
@@ -156,7 +152,7 @@ final class ServerController {
         } else if trimmed.contains("Uvicorn running") {
             status = .running
         } else if trimmed.contains("Address already in use") {
-            status = .failed("La porta è già occupata: cambiala o chiudi l'altro server.")
+            status = .failed(String(localized: "The port is already in use: change it, or close the other server."))
         }
     }
 }

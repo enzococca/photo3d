@@ -8,10 +8,10 @@ struct MenuBarView: View {
 
     var body: some View {
         Group {
-            Text(server.isRunning ? "Server acceso" : "Server spento")
+            Text(server.isRunning ? String(localized: "Server running") : String(localized: "Server off"))
             if let address = server.addresses.first { Text(address) }
             Divider()
-            Button(server.isRunning ? "Ferma il server" : "Avvia il server") {
+            Button(server.isRunning ? String(localized: "Stop the server") : String(localized: "Start the server")) {
                 if server.isRunning {
                     server.stop()
                 } else {
@@ -19,12 +19,12 @@ struct MenuBarView: View {
                 }
             }
             .disabled(!ready && !server.isRunning)
-            Button("Apri finestra") {
+            Button(String(localized: "Open window")) {
                 NSApp.activate(ignoringOtherApps: true)
                 openWindow(id: "main")
             }
             Divider()
-            Button("Esci") {
+            Button(String(localized: "Quit")) {
                 server.stop()
                 NSApp.terminate(nil)
             }

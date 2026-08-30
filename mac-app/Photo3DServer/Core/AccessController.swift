@@ -8,7 +8,7 @@ final class AccessController {
     enum Servizio: String, CaseIterable, Identifiable {
         case cloudflare, tailscale
         var id: String { rawValue }
-        var nome: String { self == .cloudflare ? "Cloudflare (subito)" : "Tailscale (indirizzo fisso)" }
+        var nome: String { self == .cloudflare ? String(localized: "Cloudflare (right away)") : String(localized: "Tailscale (fixed address)") }
     }
 
     enum Stato: Equatable {
@@ -95,8 +95,8 @@ final class AccessController {
     private func esegui(servizio: Servizio, porta: Int) async {
         guard let (exe, argomenti) = comando(servizio, porta: porta) else {
             stato = .errore(servizio == .cloudflare
-                ? "Manca cloudflared: installalo con «brew install cloudflared»."
-                : "Manca Tailscale: installa l'app e accedi col tuo account.")
+                ? String(localized: "cloudflared is missing: install it with “brew install cloudflared”.")
+                : String(localized: "Tailscale is missing: install the app and sign in with your account."))
             return
         }
         do {
@@ -104,7 +104,7 @@ final class AccessController {
                 Task { @MainActor in self?.assorbi(riga) }
             }
             if case .attivo = stato {} else if codice != 0 {
-                stato = .errore("Il tunnel si è chiuso (codice \(codice)). Guarda il diario qui sotto.")
+                stato = .errore(String(format: String(localized: "The tunnel closed (code %d). Check the log below."), codice))
             } else {
                 stato = .fermo
             }

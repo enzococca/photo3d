@@ -57,18 +57,18 @@ struct ServerWindowContent: View {
                     HStack(spacing: 8) { ProgressView().controlSize(.small); Text(step).font(.caption).lineLimit(1) }
                 }
                 HStack(spacing: 10) {
-                    Button(server.isRunning ? "Ferma" : "Avvia") { toggle() }
+                    Button(server.isRunning ? String(localized: "Stop") : String(localized: "Start")) { toggle() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(!canStart)
                     if Self.isSnapshot {
-                        Label("Avvia all'apertura", systemImage: "checkmark.square.fill")
+                        Label(String(localized: "Start at login"), systemImage: "checkmark.square.fill")
                     } else {
-                        Toggle("Avvia all'apertura", isOn: Binding(
+                        Toggle(String(localized: "Start at login"), isOn: Binding(
                             get: { settings.autostart }, set: { settings.autostart = $0 }))
                             .toggleStyle(.checkbox)
                     }
                     Spacer()
-                    Label(server.metashapeOK ? "Metashape trovato" : "Metashape non trovato",
+                    Label(server.metashapeOK ? String(localized: "Metashape found") : String(localized: "Metashape not found"),
                           systemImage: server.metashapeOK ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(server.metashapeOK ? .green : .orange)
@@ -78,8 +78,8 @@ struct ServerWindowContent: View {
             if let indirizzo = access.indirizzoPubblico ?? server.addresses.first {
                 VStack(spacing: 6) {
                     QRCodeView(text: QRCodeView.testo(indirizzo: indirizzo, token: access.token))
-                    Text(access.indirizzoPubblico != nil ? "Inquadra: indirizzo pubblico e token"
-                                                         : (access.tokenAttivo ? "Inquadra: indirizzo e token" : "Inquadra dall'iPhone"))
+                    Text(access.indirizzoPubblico != nil ? String(localized: "Scan: public address and token")
+                                                         : (access.tokenAttivo ? String(localized: "Scan: address and token") : String(localized: "Scan from the iPhone")))
                         .font(.caption2).foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                 }
@@ -92,20 +92,20 @@ struct ServerWindowContent: View {
     @ViewBuilder
     private var accessoSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Accesso da fuori casa").font(.headline)
+            Text(String(localized: "Access from outside")).font(.headline)
 
             HStack {
                 if Self.isSnapshot {
-                    Label("Chiedi una parola d'ordine", systemImage: "checkmark.square.fill")
+                    Label(String(localized: "Ask for a password"), systemImage: "checkmark.square.fill")
                 } else {
-                    Toggle("Chiedi una parola d'ordine (token)", isOn: Binding(
+                    Toggle(String(localized: "Ask for a password (token)"), isOn: Binding(
                         get: { access.tokenAttivo },
                         set: { access.impostaToken(attivo: $0) }))
                         .toggleStyle(.checkbox)
                 }
                 Spacer()
                 if server.isRunning {
-                    Text("riavvia il server per applicarla")
+                    Text(String(localized: "restart the server to apply it"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -121,7 +121,7 @@ struct ServerWindowContent: View {
                         NSPasteboard.general.setString(access.token, forType: .string)
                     } label: { Image(systemName: "doc.on.doc") }
                         .buttonStyle(.borderless)
-                        .help("Copia la parola d'ordine")
+                        .help(String(localized: "Copy the password"))
                 }
             }
 
@@ -135,13 +135,13 @@ struct ServerWindowContent: View {
 
                 switch access.stato {
                 case .fermo, .errore:
-                    Button("Apri al pubblico") { access.avvia(porta: settings.port) }
+                    Button(String(localized: "Open to the public")) { access.avvia(porta: settings.port) }
                         .disabled(!server.isRunning)
                 case .avvio:
                     ProgressView().controlSize(.small)
-                    Text("collegamento…").font(.caption).foregroundStyle(.secondary)
+                    Text(String(localized: "connecting…")).font(.caption).foregroundStyle(.secondary)
                 case .attivo:
-                    Button("Chiudi") { access.ferma() }
+                    Button(String(localized: "Close")) { access.ferma() }
                 }
                 Spacer()
             }
@@ -156,12 +156,12 @@ struct ServerWindowContent: View {
                         NSPasteboard.general.setString(url, forType: .string)
                     } label: { Image(systemName: "doc.on.doc") }
                         .buttonStyle(.borderless)
-                        .help("Copia l'indirizzo")
+                        .help(String(localized: "Copy the address"))
                 }
             } else if case .errore(let messaggio) = access.stato {
                 Text(messaggio).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             } else if !server.isRunning {
-                Text("Avvia prima il server.").font(.caption).foregroundStyle(.secondary)
+                Text(String(localized: "Start the server first.")).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -182,10 +182,10 @@ struct ServerWindowContent: View {
 
     private var statusText: String {
         switch server.status {
-        case .running: "Server acceso"
-        case .starting: "Avvio in corso…"
-        case .failed: "Server fermo (errore)"
-        case .stopped: "Server spento"
+        case .running: String(localized: "Server running")
+        case .starting: String(localized: "Starting…")
+        case .failed: String(localized: "Server stopped (error)")
+        case .stopped: String(localized: "Server off")
         }
     }
 
@@ -201,23 +201,23 @@ struct ServerWindowContent: View {
 
     private var folderSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Dove salvare le foto").font(.headline)
+            Text(String(localized: "Where to save the photos")).font(.headline)
             HStack {
                 Text(settings.rootURL.path).font(.callout).lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Button("Cambia…") { chooseFolder() }
+                Button(String(localized: "Change…")) { chooseFolder() }
             }
             HStack {
-                Text("Porta")
+                Text(String(localized: "Port"))
                 if Self.isSnapshot {
                     Text(String(settings.port)).monospacedDigit().padding(.horizontal, 10)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 5))
                 } else {
-                    TextField("porta", value: Binding(get: { settings.port }, set: { settings.port = $0 }),
+                    TextField(String(localized: "port"), value: Binding(get: { settings.port }, set: { settings.port = $0 }),
                               format: .number.grouping(.never))
                         .frame(width: 80)
                 }
-                if server.isRunning { Text("(riavvia il server per applicare)").font(.caption).foregroundStyle(.secondary) }
+                if server.isRunning { Text(String(localized: "(restart the server to apply)")).font(.caption).foregroundStyle(.secondary) }
             }
         }
     }
@@ -228,7 +228,7 @@ struct ServerWindowContent: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.directoryURL = settings.rootURL
-        panel.prompt = "Scegli"
+        panel.prompt = String(localized: "Choose")
         if panel.runModal() == .OK, let url = panel.url {
             settings.rootURL = url
             if server.isRunning {
@@ -242,14 +242,14 @@ struct ServerWindowContent: View {
 
     private var masksSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Riconoscimento oggetto (SAM2)").font(.headline)
+            Text(String(localized: "Object recognition (SAM2)")).font(.headline)
             if environment.masksInstalled {
-                Label("Installato: le foto vengono ritagliate sull'oggetto", systemImage: "checkmark.circle.fill")
+                Label(String(localized: "Installed: photos are cropped to the object"), systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green).font(.callout)
             } else {
-                Text("Serve per togliere lo sfondo e tenere solo l'oggetto. Scarica circa 1 GB (torch) più 88 MB di modello.")
+                Text(String(localized: "Needed to drop the background and keep only the object. Downloads about 1 GB (torch) plus an 88 MB model."))
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Button("Installa riconoscimento oggetto") {
+                Button(String(localized: "Install object recognition")) {
                     Task { await environment.installMasks() }
                 }
                 .disabled(isBusy)
@@ -266,7 +266,7 @@ struct ServerWindowContent: View {
 
     private var logSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            DisclosureGroup("Dettagli tecnici", isExpanded: $showLog) {
+            DisclosureGroup(String(localized: "Technical details"), isExpanded: $showLog) {
                 ScrollView {
                     Text((environment.log.suffix(40) + server.log.suffix(60)).joined(separator: "\n"))
                         .font(.system(size: 11, design: .monospaced))
