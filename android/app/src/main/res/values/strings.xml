@@ -75,7 +75,7 @@
     <string name="scarico_stato">Downloading %1$d of %2$d</string>
     <string name="collegato_batteria">Connected: %1$s · battery %2$d%%</string>
     <string name="collegato">Connected: %1$s</string>
-    <string name="stima_volo">≈ %1$d shots · %2$d minutes of flight · ground footprint %3$d m</string>
+    <string name="stima_volo">≈ %1$s · %2$s · ground footprint %3$d m</string>
     <string name="area_lato">Area: %1$d m across</string>
     <string name="direzione_strisciate">Strip direction: %1$d°</string>
     <string name="disegna_area">Draw the area</string>
@@ -83,4 +83,21 @@
     <string name="annulla_punto">Undo point</string>
     <string name="tocca_vertici">Tap the corners on the map (%1$d)</string>
     <string name="area_disegnata">Area drawn by hand: the grid covers only what you outlined.</string>
+    <string name="cam_mavic3e">Mavic 3E / 3M (wide)</string>
+    <string name="cam_mavic3t">Mavic 3T (wide)</string>
+    <string name="cam_m30">Matrice 30 / 30T (wide)</string>
+    <string name="cam_altro">Other drone (values by hand)</string>
+    <string name="drone_dji">DJI drone</string>
+    <string name="kmz_non_creato">the mission file was not created</string>
+    <string name="oggetto_toccato">Object tapped on %1$s</string>
+    <string name="maschere_attive">Masks on: tap the object on one photo (open it below).</string>
+    <string name="camere_facce">Cameras %1$d/%2$d · %3$d faces</string>
+    <plurals name="scatti_n">
+        <item quantity="one">%d shot</item>
+        <item quantity="other">%d shots</item>
+    </plurals>
+    <plurals name="minuti_volo">
+        <item quantity="one">%d minute of flight</item>
+        <item quantity="other">%d minutes of flight</item>
+    </plurals>
 </resources>

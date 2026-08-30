@@ -52,18 +52,20 @@ data class ProfiloCamera(
     val nome: String,
     val larghezzaSensoreMm: Double,
     val focaleMm: Double,
+    /** Se c'è, l'etichetta va letta dalle risorse: il nome contiene parole da tradurre. */
+    val idNome: Int? = null,
 ) {
     companion object {
         // I modelli coperti dal Mobile SDK v5 (l'unico che permette a un'app di pilotare).
         val TUTTI = listOf(
             ProfiloCamera("Mini 3 / Mini 3 Pro", 9.6, 6.4),          // 1/1.3", 24 mm equiv.
             ProfiloCamera("Mini 4 Pro", 9.6, 6.4),                   // 1/1.3", 24 mm equiv.
-            ProfiloCamera("Mavic 3E / 3M (grandangolo)", 17.3, 12.3), // 4/3", 24 mm equiv.
-            ProfiloCamera("Mavic 3T (grandangolo)", 6.4, 4.4),        // 1/2", 24 mm equiv.
-            ProfiloCamera("Matrice 30 / 30T (grandangolo)", 6.4, 4.4),
+            ProfiloCamera("Mavic 3E / 3M", 17.3, 12.3, R.string.cam_mavic3e), // 4/3", 24 mm equiv.
+            ProfiloCamera("Mavic 3T", 6.4, 4.4, R.string.cam_mavic3t),         // 1/2", 24 mm equiv.
+            ProfiloCamera("Matrice 30 / 30T", 6.4, 4.4, R.string.cam_m30),
             ProfiloCamera("Matrice 4E / 4T", 17.3, 12.3),
             ProfiloCamera("Matrice 300 / 350 + P1 (35 mm)", 35.9, 35.0),
-            ProfiloCamera("Altro drone (valori a mano)", 9.6, 6.4),
+            ProfiloCamera("Other drone", 9.6, 6.4, R.string.cam_altro),
         )
 
         /** Sceglie il profilo dal modello annunciato dal drone collegato. */
@@ -283,7 +285,7 @@ class DroneManager(private val app: Application) {
     private fun aggiornaProdotto() {
         val nome = runCatching {
             KeyManager.getInstance().getValue(KeyTools.createKey(ProductKey.KeyProductType))?.name
-        }.getOrNull() ?: "drone DJI"
+        }.getOrNull() ?: app.getString(R.string.drone_dji)
         val batteria = runCatching {
             KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyBatteryPowerPercent))
         }.getOrNull()
@@ -453,7 +455,7 @@ class DroneManager(private val app: Application) {
         destinazione.parentFile?.mkdirs()
         WPMZManager.getInstance().generateKMZFile(
             destinazione.absolutePath, missione, configurazione, modello)
-        if (!destinazione.exists()) throw IllegalStateException("il file della missione non è stato creato")
+        if (!destinazione.exists()) throw IllegalStateException(app.getString(R.string.kmz_non_creato))
     }
 
     // ---------- foto dalla scheda del drone

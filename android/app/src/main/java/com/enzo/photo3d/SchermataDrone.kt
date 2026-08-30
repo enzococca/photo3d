@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import android.content.Context
@@ -179,13 +180,13 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             }
             ExposedDropdownMenuBox(expanded = menuCamera, onExpandedChange = { menuCamera = it }) {
                 OutlinedTextField(
-                    value = camera.nome, onValueChange = {}, readOnly = true,
+                    value = camera.etichetta(), onValueChange = {}, readOnly = true,
                     label = { Text(stringResource(R.string.drone_camera)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuCamera) },
                     modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth())
                 ExposedDropdownMenu(expanded = menuCamera, onDismissRequest = { menuCamera = false }) {
                     ProfiloCamera.TUTTI.forEach { profilo ->
-                        DropdownMenuItem(text = { Text(profilo.nome) },
+                        DropdownMenuItem(text = { Text(profilo.etichetta()) },
                                          onClick = { camera = profilo; menuCamera = false })
                     }
                 }
@@ -197,7 +198,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                                   label = { Text(stringResource(R.string.sovr_lato)) }, modifier = Modifier.weight(1f))
             }
             piano()?.let { p ->
-                Text(stringResource(R.string.stima_volo, p.punti().size, p.minutiStimati(),
+                Text(stringResource(R.string.stima_volo,
+                    pluralStringResource(R.plurals.scatti_n, p.punti().size, p.punti().size),
+                    pluralStringResource(R.plurals.minuti_volo, p.minutiStimati(), p.minutiStimati()),
                                     p.improntaMetri.toInt()),
                      style = MaterialTheme.typography.bodySmall)
             } ?: Text(stringResource(R.string.serve_posizione),
@@ -240,3 +243,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         }
     }
 }
+
+/** L'etichetta del profilo: dalle risorse quando il nome contiene parole da tradurre. */
+@Composable
+private fun ProfiloCamera.etichetta(): String = idNome?.let { stringResource(it) } ?: nome

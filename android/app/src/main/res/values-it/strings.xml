@@ -75,7 +75,7 @@
     <string name="scarico_stato">Scarico %1$d di %2$d</string>
     <string name="collegato_batteria">Collegato: %1$s · batteria %2$d%%</string>
     <string name="collegato">Collegato: %1$s</string>
-    <string name="stima_volo">≈ %1$d scatti · %2$d minuti di volo · impronta a terra %3$d m</string>
+    <string name="stima_volo">≈ %1$s · %2$s · impronta a terra %3$d m</string>
     <string name="area_lato">Area: %1$d m di lato</string>
     <string name="direzione_strisciate">Direzione delle strisciate: %1$d°</string>
     <string name="disegna_area">Disegna l\'area</string>
@@ -83,4 +83,21 @@
     <string name="annulla_punto">Togli punto</string>
     <string name="tocca_vertici">Tocca gli angoli sulla mappa (%1$d)</string>
     <string name="area_disegnata">Area disegnata a mano: la griglia copre solo quello che hai racchiuso.</string>
+    <string name="cam_mavic3e">Mavic 3E / 3M (grandangolo)</string>
+    <string name="cam_mavic3t">Mavic 3T (grandangolo)</string>
+    <string name="cam_m30">Matrice 30 / 30T (grandangolo)</string>
+    <string name="cam_altro">Altro drone (valori a mano)</string>
+    <string name="drone_dji">drone DJI</string>
+    <string name="kmz_non_creato">il file della missione non è stato creato</string>
+    <string name="oggetto_toccato">Oggetto toccato su %1$s</string>
+    <string name="maschere_attive">Maschere attive: tocca l\'oggetto su una foto (aprila qui sotto).</string>
+    <string name="camere_facce">Camere %1$d/%2$d · %3$d facce</string>
+    <plurals name="scatti_n">
+        <item quantity="one">%d scatto</item>
+        <item quantity="other">%d scatti</item>
+    </plurals>
+    <plurals name="minuti_volo">
+        <item quantity="one">%d minuto di volo</item>
+        <item quantity="other">%d minuti di volo</item>
+    </plurals>
 </resources>

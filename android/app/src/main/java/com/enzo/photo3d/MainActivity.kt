@@ -302,8 +302,8 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
             }
             item {
                 if (s.useMasks) {
-                    Text(if (s.objectPhoto != null) "Oggetto toccato su ${s.objectPhoto}"
-                         else "Maschere attive: tocca l'oggetto su una foto (aprila qui sotto).",
+                    Text(s.objectPhoto?.let { stringResource(R.string.oggetto_toccato, it) }
+                             ?: stringResource(R.string.maschere_attive),
                          style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -321,7 +321,8 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
                     st.error?.let { Text(it, color = MaterialTheme.colorScheme.error,
                                          style = MaterialTheme.typography.bodySmall) }
                     if (st.status == "done") {
-                        Text("Camere ${st.camerasAligned ?: 0}/${st.camerasTotal ?: 0} · facce ${st.faces ?: 0}")
+                        Text(stringResource(R.string.camere_facce,
+                                 st.camerasAligned ?: 0, st.camerasTotal ?: 0, st.faces ?: 0))
                         OutlinedButton(onClick = {
                             vm.scaricaExport(s.id) { file ->
                                 if (file == null) return@scaricaExport
