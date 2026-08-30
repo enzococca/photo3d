@@ -77,4 +77,5 @@ dependencies {
     implementation(libs.dji.aircraft)
     compileOnly(libs.dji.aircraft.provided)
     runtimeOnly(libs.dji.network)
+    implementation(libs.osmdroid)   // mappa OpenStreetMap: nessuna chiave da registrare
 }

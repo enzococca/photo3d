@@ -97,6 +97,8 @@ data class PianoVolo(
     val sovrapposizioneLato: Double = 0.65,
     val velocita: Double = 4.0,
     val camera: ProfiloCamera = ProfiloCamera.TUTTI[1],
+    /** Direzione delle strisciate, in gradi: 0 = nord-sud. Si allinea al lato lungo dell'area. */
+    val orientamentoGradi: Double = 0.0,
 ) {
     /** Quanti metri di terreno entrano nel lato lungo della foto, alla quota scelta. */
     val improntaMetri: Double get() = camera.larghezzaSensoreMm / camera.focaleMm * altezzaMetri
@@ -112,18 +114,35 @@ data class PianoVolo(
         val strisciate = max(2, (latoMetri / max(passoStrisciata, 1.0)).toInt() + 1)
         val perStrisciata = max(2, (latoMetri / max(passoFoto, 1.0)).toInt() + 1)
         val punti = mutableListOf<PuntoVolo>()
+        val angolo = orientamentoGradi * PI / 180.0
         for (s in 0 until strisciate) {
             val x = -mezzo + latoMetri * s / (strisciate - 1).toDouble()
             val range = (0 until perStrisciata).let { if (s % 2 == 0) it.toList() else it.reversed().toList() }
             for (p in range) {
                 val y = -mezzo + latoMetri * p / (perStrisciata - 1).toDouble()
+                // rotazione della griglia attorno al centro
+                val xr = x * kotlin.math.cos(angolo) - y * kotlin.math.sin(angolo)
+                val yr = x * kotlin.math.sin(angolo) + y * kotlin.math.cos(angolo)
                 punti += PuntoVolo(
-                    lat = centro.lat + y / metriPerGradoLat,
-                    lon = centro.lon + x / metriPerGradoLon,
+                    lat = centro.lat + yr / metriPerGradoLat,
+                    lon = centro.lon + xr / metriPerGradoLon,
                 )
             }
         }
         return punti
+    }
+
+    /** I quattro angoli dell'area, per disegnarla sulla mappa. */
+    fun perimetro(): List<PuntoVolo> {
+        val metriPerGradoLat = 111_320.0
+        val metriPerGradoLon = 111_320.0 * cos(centro.lat * PI / 180.0)
+        val m = latoMetri / 2
+        val angolo = orientamentoGradi * PI / 180.0
+        return listOf(-m to -m, m to -m, m to m, -m to m).map { (x, y) ->
+            val xr = x * kotlin.math.cos(angolo) - y * kotlin.math.sin(angolo)
+            val yr = x * kotlin.math.sin(angolo) + y * kotlin.math.cos(angolo)
+            PuntoVolo(centro.lat + yr / metriPerGradoLat, centro.lon + xr / metriPerGradoLon)
+        }
     }
 
     /** Stima grossolana della durata, utile per sapere se basta una batteria. */
@@ -202,9 +221,13 @@ class DroneManager(private val app: Application) {
 
     fun posizioneDrone(): PuntoVolo? = runCatching {
         val p = KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation))
-        if (p == null || (p.latitude == 0.0 && p.longitude == 0.0)) null
-        else PuntoVolo(p.latitude, p.longitude)
+        if (p == null) null else valida(PuntoVolo(p.latitude, p.longitude))
     }.getOrNull()
+
+    /** (0,0) è il "punto nullo" in mezzo all'Atlantico: quasi sempre significa
+     *  "posizione non disponibile", non che siamo davvero lì. */
+    private fun valida(p: PuntoVolo?): PuntoVolo? =
+        p?.takeIf { kotlin.math.abs(it.lat) > 0.0001 || kotlin.math.abs(it.lon) > 0.0001 }
 
     fun posizioneTelefono(): PuntoVolo? = runCatching {
         val gestore = app.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
@@ -215,7 +238,7 @@ class DroneManager(private val app: Application) {
         fornitori.asSequence()
             .mapNotNull { runCatching { gestore.getLastKnownLocation(it) }.getOrNull() }
             .firstOrNull()
-            ?.let { PuntoVolo(it.latitude, it.longitude) }
+            ?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
     }.getOrNull()
 
     // ---------- piano di volo

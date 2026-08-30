@@ -9,6 +9,7 @@ navigation = "2.9.8"
 camerax = "1.4.2"
 mlkitBarcode = "17.3.0"
 djiMsdk = "5.18.0"
+osmdroid = "6.1.20"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -28,6 +29,7 @@ mlkit-barcode = { group = "com.google.mlkit", name = "barcode-scanning", version
 dji-aircraft = { group = "com.dji", name = "dji-sdk-v5-aircraft", version.ref = "djiMsdk" }
 dji-aircraft-provided = { group = "com.dji", name = "dji-sdk-v5-aircraft-provided", version.ref = "djiMsdk" }
 dji-network = { group = "com.dji", name = "dji-sdk-v5-networkImp", version.ref = "djiMsdk" }
+osmdroid = { group = "org.osmdroid", name = "osmdroid-android", version.ref = "osmdroid" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

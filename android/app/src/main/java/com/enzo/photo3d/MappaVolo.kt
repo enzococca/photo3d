@@ -1,0 +1,155 @@
+package com.enzo.photo3d
+
+import android.content.Context
+import android.graphics.Color
+import android.preference.PreferenceManager
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import org.osmdroid.config.Configuration
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.util.MapTileIndex
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polygon
+import org.osmdroid.views.overlay.Polyline
+
+/**
+ * Anteprima del volo su mappa: l'area, il percorso a serpentina e i punti di scatto.
+ * La mappa si sposta e si ingrandisce con le dita; il centro della griglia è il centro
+ * dello schermo, così "spostare la griglia" è semplicemente spostare la mappa.
+ */
+/** Ortofoto satellitare (Esri World Imagery): sul campo serve vedere il terreno, non le strade. */
+val SATELLITE: OnlineTileSourceBase = object : XYTileSource(
+    "Esri World Imagery", 0, 20, 256, "",
+    arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"),
+    "© Esri, Maxar, Earthstar Geographics"
+) {
+    override fun getTileURLString(pMapTileIndex: Long): String =
+        baseUrl + MapTileIndex.getZoom(pMapTileIndex) + "/" +
+                MapTileIndex.getY(pMapTileIndex) + "/" + MapTileIndex.getX(pMapTileIndex)
+}
+
+@Composable
+fun MappaVolo(
+    piano: PianoVolo?,
+    seguiCentroMappa: Boolean,
+    satellite: Boolean = true,
+    modifier: Modifier = Modifier,
+    centroSpostato: (PuntoVolo) -> Unit,
+) {
+    val context = LocalContext.current
+    val mappa = remember { creaMappa(context) }
+    var primaVolta by remember { mutableStateOf(true) }
+
+    DisposableEffect(Unit) {
+        onDispose { mappa.onDetach() }
+    }
+
+    AndroidView(factory = { mappa }, modifier = modifier, update = { vista ->
+        val sorgente = if (satellite) SATELLITE else TileSourceFactory.MAPNIK
+        if (vista.tileProvider.tileSource.name() != sorgente.name()) vista.setTileSource(sorgente)
+        // il piano si ridisegna a ogni modifica (area, quota, sovrapposizioni, rotazione)
+        vista.overlays.clear()
+        piano?.let { p ->
+            val perimetro = Polygon().apply {
+                points = p.perimetro().map { GeoPoint(it.lat, it.lon) } +
+                         listOf(p.perimetro().first().let { GeoPoint(it.lat, it.lon) })
+                fillPaint.color = Color.argb(40, 33, 150, 243)
+                outlinePaint.color = Color.argb(200, 33, 150, 243)
+                outlinePaint.strokeWidth = 4f
+            }
+            val punti = p.punti()
+            val percorso = Polyline().apply {
+                setPoints(punti.map { GeoPoint(it.lat, it.lon) })
+                outlinePaint.color = Color.argb(220, 244, 67, 54)
+                outlinePaint.strokeWidth = 5f
+            }
+            vista.overlays.add(perimetro)
+            vista.overlays.add(percorso)
+            // un pallino per ogni scatto: con griglie fitte se ne mostra uno ogni tot,
+            // altrimenti la mappa diventa illeggibile e lenta
+            val passo = maxOf(1, punti.size / 120)
+            punti.filterIndexed { i, _ -> i % passo == 0 }.forEach { punto ->
+                vista.overlays.add(Marker(vista).apply {
+                    position = GeoPoint(punto.lat, punto.lon)
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    icon = PallinoScatto(vista.context)
+                    setInfoWindow(null)
+                })
+            }
+            if (primaVolta) {
+                vista.controller.setZoom(18.5)
+                vista.controller.setCenter(GeoPoint(p.centro.lat, p.centro.lon))
+                primaVolta = false
+            }
+        }
+        if (piano == null && primaVolta) {
+            vista.controller.setZoom(4.0)      // senza posizione: vista larga, poi trascini tu
+            primaVolta = false
+        }
+        vista.invalidate()
+    })
+
+    // quando la mappa si sposta, il centro della griglia la segue
+    LaunchedEffect(seguiCentroMappa) {
+        mappa.addMapListener(object : org.osmdroid.events.MapListener {
+            override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean {
+                if (seguiCentroMappa) {
+                    val c = mappa.mapCenter
+                    centroSpostato(PuntoVolo(c.latitude, c.longitude))
+                }
+                return false
+            }
+            override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean = false
+        })
+    }
+}
+
+private fun creaMappa(context: Context): MapView {
+    Configuration.getInstance().apply {
+        load(context, PreferenceManager.getDefaultSharedPreferences(context))
+        userAgentValue = context.packageName   // OSM lo richiede: senza, i server rifiutano
+        osmdroidBasePath = java.io.File(context.filesDir, "osmdroid").apply { mkdirs() }
+        osmdroidTileCache = java.io.File(context.filesDir, "osmdroid/tiles").apply { mkdirs() }
+        isDebugMode = BuildConfig.DEBUG
+        isDebugTileProviders = BuildConfig.DEBUG
+    }
+    return MapView(context).apply {
+        setTileSource(SATELLITE)
+        setMultiTouchControls(true)
+        setUseDataConnection(true)
+        controller.setZoom(18.0)
+    }
+}
+
+/** Pallino rosso per il punto di scatto. */
+private class PallinoScatto(context: Context) : android.graphics.drawable.Drawable() {
+    private val pittura = android.graphics.Paint().apply {
+        isAntiAlias = true
+        color = Color.argb(230, 244, 67, 54)
+        style = android.graphics.Paint.Style.FILL
+    }
+    private val bordo = android.graphics.Paint().apply {
+        isAntiAlias = true
+        color = Color.WHITE
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2f
+    }
+    private val raggio = 7f * context.resources.displayMetrics.density / 2
+
+    override fun draw(canvas: android.graphics.Canvas) {
+        canvas.drawCircle(raggio, raggio, raggio, pittura)
+        canvas.drawCircle(raggio, raggio, raggio, bordo)
+    }
+    override fun getIntrinsicWidth() = (raggio * 2).toInt()
+    override fun getIntrinsicHeight() = (raggio * 2).toInt()
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(filtro: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+}

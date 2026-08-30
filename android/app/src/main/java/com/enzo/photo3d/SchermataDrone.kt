@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 /**
@@ -27,6 +29,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var occupato by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf(ProfiloCamera.TUTTI[1]) }
     var menuCamera by remember { mutableStateOf(false) }
+    var orientamento by remember { mutableStateOf(0f) }
+    var centro by remember { mutableStateOf<PuntoVolo?>(null) }
+    var seguiMappa by remember { mutableStateOf(true) }
+    var satellite by remember { mutableStateOf(true) }
 
     // quando il drone si presenta, il profilo giusto si sceglie da solo
     LaunchedEffect(stato) {
@@ -35,16 +41,36 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
     LaunchedEffect(Unit) { vm.drone.avvia() }
 
+    // il centro parte dal drone (o dal telefono), poi lo comanda la mappa; se non c'è
+    // posizione si riparte dall'ultimo volo preparato, così non si finisce in mezzo al mare
+    val preferenze = LocalContext.current.getSharedPreferences("photo3d", Context.MODE_PRIVATE)
+    LaunchedEffect(Unit) {
+        if (centro == null) {
+            centro = vm.drone.posizione() ?: run {
+                val lat = preferenze.getFloat("ultimaLat", Float.NaN)
+                val lon = preferenze.getFloat("ultimaLon", Float.NaN)
+                if (!lat.isNaN() && !lon.isNaN()) PuntoVolo(lat.toDouble(), lon.toDouble()) else null
+            }
+        }
+    }
+    LaunchedEffect(centro) {
+        centro?.let {
+            preferenze.edit().putFloat("ultimaLat", it.lat.toFloat())
+                .putFloat("ultimaLon", it.lon.toFloat()).apply()
+        }
+    }
+
     fun piano(): PianoVolo? {
-        val centro = vm.drone.posizione() ?: return null
+        val c = centro ?: vm.drone.posizione() ?: return null
         return PianoVolo(
             nome = "photo3d_${System.currentTimeMillis() / 1000}",
-            centro = centro,
+            centro = c,
             latoMetri = lato.toDoubleOrNull() ?: 60.0,
             altezzaMetri = altezza.toDoubleOrNull() ?: 40.0,
             sovrapposizioneAvanti = (avanti.toDoubleOrNull() ?: 80.0) / 100,
             sovrapposizioneLato = (lateraleSovrapp.toDoubleOrNull() ?: 65.0) / 100,
             camera = camera,
+            orientamentoGradi = orientamento.toDouble(),
         )
     }
 
@@ -70,6 +96,34 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
             HorizontalDivider()
             Text("Piano di volo", style = MaterialTheme.typography.titleMedium)
+
+            if (centro == null) {
+                Text("Nessuna posizione: accendi il GPS, oppure tocca la mappa qui sotto e trascinala sul sito.",
+                     style = MaterialTheme.typography.bodySmall)
+            }
+            Box(Modifier.fillMaxWidth().height(300.dp)) {
+                MappaVolo(piano = piano(), seguiCentroMappa = seguiMappa, satellite = satellite,
+                          modifier = Modifier.fillMaxSize()) { nuovo -> centro = nuovo }
+                FilterChip(selected = satellite, onClick = { satellite = !satellite },
+                           label = { Text(if (satellite) "Satellite" else "Mappa") },
+                           modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
+            }
+            if (satellite) {
+                Text("Immagini © Esri, Maxar, Earthstar Geographics",
+                     style = MaterialTheme.typography.labelSmall)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = seguiMappa, onCheckedChange = { seguiMappa = it })
+                Text("Sposta la griglia col centro della mappa", style = MaterialTheme.typography.bodySmall)
+            }
+            Text("Area: ${lato.toIntOrNull() ?: 60} m di lato", style = MaterialTheme.typography.bodySmall)
+            Slider(value = (lato.toFloatOrNull() ?: 60f).coerceIn(20f, 300f),
+                   onValueChange = { lato = it.toInt().toString() },
+                   valueRange = 20f..300f)
+            Text("Direzione delle strisciate: ${orientamento.toInt()}°",
+                 style = MaterialTheme.typography.bodySmall)
+            Slider(value = orientamento, onValueChange = { orientamento = it }, valueRange = 0f..90f)
+
             Text(if (vm.drone.posizioneDrone() != null)
                      "La griglia è centrata sulla posizione del drone."
                  else "Drone senza GPS: la griglia usa la posizione del telefono, così puoi già preparare il volo.",
@@ -125,6 +179,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
             HorizontalDivider()
             Text("Foto", style = MaterialTheme.typography.titleMedium)
+            Text("Il piano di volo è facoltativo: puoi volare a mano con DJI Fly e poi riprendere qui le foto dalla scheda del drone.",
+                 style = MaterialTheme.typography.bodySmall)
             scarico?.let { (fatte, totali) ->
                 LinearProgressIndicator(progress = { fatte.toFloat() / totali.coerceAtLeast(1) },
                                         modifier = Modifier.fillMaxWidth())
