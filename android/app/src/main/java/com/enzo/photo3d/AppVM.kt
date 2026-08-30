@@ -62,7 +62,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
                 archivio.salva(s)
                 withContext(Dispatchers.Main) { ricarica() }
             } catch (e: Exception) {
-                errore.value = "Invio fallito: ${e.message}"
+                errore.value = getApplication<Application>().getString(R.string.invio_fallito, e.message ?: "")
             } finally {
                 invio.value = null
             }

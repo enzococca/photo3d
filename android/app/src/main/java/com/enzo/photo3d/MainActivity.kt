@@ -32,6 +32,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -90,9 +91,9 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit) {
     LaunchedEffect(Unit) { vm.ricarica() }
     Scaffold(
         topBar = {
-            TopAppBar(title = { Text("Photo3D") }, actions = {
-                IconButton(onClick = { impostazioni = true }) { Icon(Icons.Default.Settings, "Impostazioni") }
-                IconButton(onClick = { nuova = true }) { Icon(Icons.Default.Add, "Nuova") }
+            TopAppBar(title = { Text(stringResource(R.string.app_nome)) }, actions = {
+                IconButton(onClick = { impostazioni = true }) { Icon(Icons.Default.Settings, stringResource(R.string.impostazioni)) }
+                IconButton(onClick = { nuova = true }) { Icon(Icons.Default.Add, stringResource(R.string.nuova)) }
             })
         }
     ) { pad ->
@@ -100,9 +101,9 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit) {
             val manuale = vm.scoperta.manuale
             Text(
                 when {
-                    manuale != null -> "Server: ${manuale.host}:${manuale.porta} (manuale)"
-                    servente != null -> "Server: ${servente!!.nome} (${servente!!.host})"
-                    else -> "Nessun Mac trovato: stessa rete Wi‑Fi, o imposta l'indirizzo (⚙)"
+                    manuale != null -> stringResource(R.string.server_manuale_riga, manuale.host, manuale.porta)
+                    servente != null -> stringResource(R.string.server_trovato, servente!!.nome, servente!!.host)
+                    else -> stringResource(R.string.nessun_mac)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
@@ -111,7 +112,8 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit) {
                 items(sessioni, key = { it.id }) { s ->
                     ListItem(
                         headlineContent = { Text(s.nome) },
-                        supportingContent = { Text("${s.foto.size} foto · ${s.stato} · ${s.engine}") },
+                        supportingContent = { Text(stringResource(R.string.sessione_riassunto,
+                            s.foto.size, s.preset, if (s.engine == "odm") "WebODM" else "Metashape")) },
                         modifier = Modifier.clickable { apri(s.id) }
                     )
                     HorizontalDivider()
@@ -131,13 +133,13 @@ fun Impostazioni(vm: AppVM, chiudi: () -> Unit) {
     var token by remember { mutableStateOf(vm.scoperta.token) }
     AlertDialog(
         onDismissRequest = chiudi,
-        title = { Text("Server manuale") },
+        title = { Text(stringResource(R.string.server_manuale)) },
         text = {
             Column {
-                OutlinedTextField(host, { host = it }, label = { Text("Indirizzo (vuoto = automatico)") })
-                OutlinedTextField(porta, { porta = it.filter(Char::isDigit) }, label = { Text("Porta") })
-                OutlinedTextField(token, { token = it }, label = { Text("Token (solo tunnel)") })
-                TextButton(onClick = { scanner = true }) { Text("Inquadra il QR del server") }
+                OutlinedTextField(host, { host = it }, label = { Text(stringResource(R.string.indirizzo)) })
+                OutlinedTextField(porta, { porta = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.porta)) })
+                OutlinedTextField(token, { token = it }, label = { Text(stringResource(R.string.token)) })
+                TextButton(onClick = { scanner = true }) { Text(stringResource(R.string.inquadra_qr)) }
             }
         },
         confirmButton = {
@@ -146,9 +148,9 @@ fun Impostazioni(vm: AppVM, chiudi: () -> Unit) {
                     else Servente("manuale", host.trim(), porta.toIntOrNull() ?: 8765)
                 vm.scoperta.token = token
                 chiudi()
-            }) { Text("Salva") }
+            }) { Text(stringResource(R.string.salva)) }
         },
-        dismissButton = { TextButton(onClick = chiudi) { Text("Annulla") } }
+        dismissButton = { TextButton(onClick = chiudi) { Text(stringResource(R.string.annulla)) } }
     )
     if (scanner) {
         Dialog(onDismissRequest = { scanner = false }) {
@@ -173,10 +175,10 @@ fun NuovaSessione(vm: AppVM, chiudi: () -> Unit, cattura: (String) -> Unit) {
     var engine by remember { mutableStateOf("metashape") }
     AlertDialog(
         onDismissRequest = chiudi,
-        title = { Text("Nuova sessione") },
+        title = { Text(stringResource(R.string.nuova_sessione)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(nome, { nome = it }, label = { Text("Nome") })
+                OutlinedTextField(nome, { nome = it }, label = { Text(stringResource(R.string.nome)) })
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("preview", "medium", "high").forEach { p ->
                         FilterChip(preset == p, onClick = { preset = p }, label = { Text(p) })
@@ -197,9 +199,9 @@ fun NuovaSessione(vm: AppVM, chiudi: () -> Unit, cattura: (String) -> Unit) {
                 vm.ricarica()
                 chiudi()
                 cattura(s.id)
-            }) { Text("Scatta") }
+            }) { Text(stringResource(R.string.scatta)) }
         },
-        dismissButton = { TextButton(onClick = chiudi) { Text("Annulla") } }
+        dismissButton = { TextButton(onClick = chiudi) { Text(stringResource(R.string.annulla)) } }
     )
 }
 
@@ -236,7 +238,7 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
              modifier = Modifier.align(Alignment.TopEnd).padding(18.dp))
         Row(Modifier.align(Alignment.BottomCenter).padding(24.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = fine) { Text("Fine", color = Color.White) }
+            TextButton(onClick = fine) { Text(stringResource(R.string.fine), color = Color.White) }
             FilledIconButton(onClick = {
                 val s = vm.archivio.carica(id) ?: return@FilledIconButton
                 val destinazione = vm.archivio.fileFoto(s.id, s.prossimoNome())
@@ -252,7 +254,7 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
                         }
                         override fun onError(e: ImageCaptureException) {}
                     })
-            }, modifier = Modifier.size(76.dp)) { Icon(Icons.Default.CameraAlt, "Scatta") }
+            }, modifier = Modifier.size(76.dp)) { Icon(Icons.Default.CameraAlt, stringResource(R.string.scatta)) }
         }
     }
 }
@@ -266,6 +268,7 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
     val stato by vm.statoServer.collectAsState()
     val errore by vm.errore.collectAsState()
     var fotoScelta by remember { mutableStateOf<String?>(null) }
+    val titoloCondivisione = stringResource(R.string.condividi)
     val importa = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia()) { uris: List<Uri> ->
         var s = sessione ?: return@rememberLauncherForActivityResult
@@ -285,14 +288,15 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
         LazyColumn(Modifier.padding(pad).padding(horizontal = 16.dp),
                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Text("${s.foto.size} foto · preset ${s.preset} · ${if (s.engine == "odm") "WebODM" else "Metashape"}")
+                Text(stringResource(R.string.sessione_riassunto, s.foto.size, s.preset,
+                    if (s.engine == "odm") "WebODM" else "Metashape"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { cattura(s.id) }) { Text("Scatta") }
+                    OutlinedButton(onClick = { cattura(s.id) }) { Text(stringResource(R.string.scatta)) }
                     OutlinedButton(onClick = {
                         importa.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }) { Text("Dalla galleria") }
+                    }) { Text(stringResource(R.string.dalla_galleria)) }
                     if (BuildConfig.DRONE) {
-                        OutlinedButton(onClick = { apriDrone(s.id) }) { Text("Drone") }
+                        OutlinedButton(onClick = { apriDrone(s.id) }) { Text(stringResource(R.string.drone)) }
                     }
                 }
             }
@@ -308,7 +312,7 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
                 errore?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(enabled = invio == null && s.foto.isNotEmpty(),
                        onClick = { vm.invia(s.id) }) {
-                    Text(if (s.stato == "uploaded") "Invia di nuovo" else "Invia al Mac")
+                    Text(if (s.stato == "uploaded") stringResource(R.string.invia_di_nuovo) else stringResource(R.string.invia_al_mac))
                 }
             }
             item {
@@ -327,9 +331,9 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
                                         type = "application/zip"
                                         putExtra(Intent.EXTRA_STREAM, uri)
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }, "Condividi modello"))
+                                    }, titoloCondivisione))
                             }
-                        }) { Text("Condividi modello (zip)") }
+                        }) { Text(stringResource(R.string.condividi_modello)) }
                     }
                 }
             }
@@ -378,7 +382,7 @@ fun ToccaOggetto(file: File, chiudi: () -> Unit, scelto: (Double, Double) -> Uni
     var misura by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     AlertDialog(
         onDismissRequest = chiudi,
-        title = { Text("Tocca l'oggetto") },
+        title = { Text(stringResource(R.string.tocca_oggetto)) },
         text = {
             Image(bmp.asImageBitmap(), contentDescription = null,
                   contentScale = ContentScale.Fit,
@@ -401,6 +405,6 @@ fun ToccaOggetto(file: File, chiudi: () -> Unit, scelto: (Double, Double) -> Uni
                           }
                       })
         },
-        confirmButton = { TextButton(onClick = chiudi) { Text("Annulla") } }
+        confirmButton = { TextButton(onClick = chiudi) { Text(stringResource(R.string.annulla)) } }
     )
 }

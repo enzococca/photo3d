@@ -12,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -70,7 +71,7 @@ fun ScansionaQR(chiudi: () -> Unit, letto: (ServerLetto) -> Unit) {
     var consegnato by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
-        Text("Inquadra il QR mostrato dal server", Modifier.padding(16.dp),
+        Text(stringResource(R.string.inquadra_qr_server), Modifier.padding(16.dp),
              style = MaterialTheme.typography.bodyMedium)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (permesso) {
@@ -111,12 +112,12 @@ fun ScansionaQR(chiudi: () -> Unit, letto: (ServerLetto) -> Unit) {
                     vista
                 }, modifier = Modifier.fillMaxSize())
             } else {
-                Text("Serve il permesso della fotocamera",
+                Text(stringResource(R.string.serve_permesso),
                      Modifier.align(Alignment.Center), style = MaterialTheme.typography.bodyMedium)
             }
         }
         TextButton(onClick = chiudi, modifier = Modifier.align(Alignment.CenterHorizontally).padding(12.dp)) {
-            Text("Annulla")
+            Text(stringResource(R.string.annulla))
         }
     }
 }

@@ -194,8 +194,8 @@ class DroneManager(private val app: Application) {
                 _stato.value = StatoDrone.InAttesa
             }
             override fun onRegisterFailure(errore: IDJIError?) {
-                _stato.value = StatoDrone.Errore(
-                    "Registrazione DJI non riuscita: ${errore?.description() ?: "errore sconosciuto"}")
+                _stato.value = StatoDrone.Errore(app.getString(R.string.registrazione_fallita,
+                    errore?.description() ?: app.getString(R.string.errore_sconosciuto)))
             }
             override fun onProductConnect(prodotto: Int) = aggiornaProdotto()
             override fun onProductDisconnect(prodotto: Int) { _stato.value = StatoDrone.InAttesa }
@@ -249,46 +249,46 @@ class DroneManager(private val app: Application) {
         val kmz = File(cartella, "${piano.nome}.kmz")
         val esito = runCatching { generaKmz(piano, kmz) }
         if (esito.isFailure) {
-            al(false, "Piano non generato: ${esito.exceptionOrNull()?.message}")
+            al(false, app.getString(R.string.piano_non_generato, esito.exceptionOrNull()?.message ?: ""))
             return
         }
-        _missione.value = "Invio del piano al drone…"
+        _missione.value = app.getString(R.string.invio_piano)
         WaypointMissionManager.getInstance().pushKMZFileToAircraft(
             kmz.absolutePath,
             object : CommonCallbacks.CompletionCallbackWithProgress<Double> {
                 override fun onProgressUpdate(percentuale: Double) {
-                    _missione.value = "Invio del piano: ${(percentuale * 100).toInt()}%"
+                    _missione.value = app.getString(R.string.invio_piano_perc, (percentuale * 100).toInt())
                 }
                 override fun onSuccess() {
                     nomeMissione = kmz.nameWithoutExtension
-                    _missione.value = "Piano caricato: pronto al decollo"
-                    al(true, "Piano caricato sul drone")
+                    _missione.value = app.getString(R.string.piano_pronto)
+                    al(true, app.getString(R.string.piano_caricato))
                 }
                 override fun onFailure(errore: IDJIError) {
                     _missione.value = null
-                    al(false, "Invio fallito: ${errore.description()}")
+                    al(false, app.getString(R.string.invio_piano_fallito, errore.description()))
                 }
             })
     }
 
     /** Avvia la missione caricata (il drone decolla e vola la griglia). */
     fun avviaMissione(al: (Boolean, String) -> Unit) {
-        val nome = nomeMissione ?: run { al(false, "Prima prepara il piano di volo"); return }
+        val nome = nomeMissione ?: run { al(false, app.getString(R.string.prima_piano)); return }
         WaypointMissionManager.getInstance().startMission(nome, object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
-                _missione.value = "Missione in corso"
-                al(true, "Missione avviata")
+                _missione.value = app.getString(R.string.missione_corso)
+                al(true, app.getString(R.string.missione_avviata))
             }
             override fun onFailure(errore: IDJIError) {
-                al(false, "Avvio non riuscito: ${errore.description()}")
+                al(false, app.getString(R.string.avvio_non_riuscito, errore.description()))
             }
         })
     }
 
     fun fermaMissione(al: (Boolean, String) -> Unit) {
-        val nome = nomeMissione ?: run { al(false, "Nessuna missione in corso"); return }
+        val nome = nomeMissione ?: run { al(false, app.getString(R.string.nessuna_missione)); return }
         WaypointMissionManager.getInstance().stopMission(nome, object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() { _missione.value = null; al(true, "Missione fermata") }
+            override fun onSuccess() { _missione.value = null; al(true, app.getString(R.string.missione_fermata)) }
             override fun onFailure(errore: IDJIError) { al(false, errore.description()) }
         })
     }
@@ -298,7 +298,7 @@ class DroneManager(private val app: Application) {
         val missione = WaylineMission().apply {
             createTime = System.currentTimeMillis().toDouble()
             updateTime = System.currentTimeMillis().toDouble()
-            author = "Photo3D"
+            author = app.getString(R.string.app_nome)
         }
         val configurazione = WaylineMissionConfig().apply {
             flyToWaylineMode = WaylineFlyToWaylineMode.SAFELY
@@ -394,7 +394,7 @@ class DroneManager(private val app: Application) {
                     scarica(elenco, destinazione, al)
                 }
                 override fun onFailure(errore: IDJIError) {
-                    _stato.value = StatoDrone.Errore("Lettura della scheda fallita: ${errore.description()}")
+                    _stato.value = StatoDrone.Errore(app.getString(R.string.lettura_scheda_fallita, errore.description()))
                     al(0)
                 }
             })

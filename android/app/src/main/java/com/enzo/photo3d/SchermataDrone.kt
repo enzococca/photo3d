@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +36,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var centro by remember { mutableStateOf<PuntoVolo?>(null) }
     var seguiMappa by remember { mutableStateOf(true) }
     var satellite by remember { mutableStateOf(true) }
+    // i testi mostrati dentro i callback vanno letti qui: stringResource vive solo nelle viste
+    val testoServePosizione = stringResource(R.string.serve_pos_breve)
+    val testoNessunaFoto = stringResource(R.string.nessuna_foto)
+    val testoFotoAggiunte = stringResource(R.string.foto_aggiunte)
 
     // quando il drone si presenta, il profilo giusto si sceglie da solo
     LaunchedEffect(stato) {
@@ -77,69 +82,71 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Drone") }, actions = { TextButton(onClick = chiudi) { Text("Chiudi") } })
+        TopAppBar(title = { Text(stringResource(R.string.drone)) }, actions = { TextButton(onClick = chiudi) { Text(stringResource(R.string.chiudi)) } })
     }) { pad ->
         Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
                verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
             when (val s = stato) {
                 is StatoDrone.NonConfigurato ->
-                    Text("Questa copia dell'app non ha la chiave DJI: la parte drone è spenta.")
+                    Text(stringResource(R.string.senza_chiave))
                 is StatoDrone.Registrazione -> Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp)); Text("Registrazione con DJI…")
+                    Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.registrazione_dji))
                 }
                 is StatoDrone.Errore -> Text(s.messaggio, color = MaterialTheme.colorScheme.error)
                 is StatoDrone.InAttesa ->
-                    Text("Collega il telefono al telecomando con il cavo USB e accendi drone e radiocomando.")
-                is StatoDrone.Collegato ->
-                    Text("Collegato: ${s.modello}" + (s.batteria?.let { " · batteria $it%" } ?: ""))
+                    Text(stringResource(R.string.collega_telecomando))
+                is StatoDrone.Collegato -> Text(
+                    if (s.batteria != null) stringResource(R.string.collegato_batteria, s.modello, s.batteria)
+                    else stringResource(R.string.collegato, s.modello))
             }
 
             HorizontalDivider()
-            Text("Piano di volo", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.piano_volo), style = MaterialTheme.typography.titleMedium)
 
             if (centro == null) {
-                Text("Nessuna posizione: accendi il GPS, oppure tocca la mappa qui sotto e trascinala sul sito.",
+                Text(stringResource(R.string.nessuna_posizione),
                      style = MaterialTheme.typography.bodySmall)
             }
             Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(8.dp))) {
                 MappaVolo(piano = piano(), seguiCentroMappa = seguiMappa, satellite = satellite,
                           modifier = Modifier.fillMaxSize()) { nuovo -> centro = nuovo }
                 FilterChip(selected = satellite, onClick = { satellite = !satellite },
-                           label = { Text(if (satellite) "Satellite" else "Mappa") },
+                           label = { Text(if (satellite) stringResource(R.string.satellite) else stringResource(R.string.mappa)) },
                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
             if (satellite) {
-                Text("Immagini © Esri, Maxar, Earthstar Geographics",
+                Text(stringResource(R.string.attribuzione),
                      style = MaterialTheme.typography.labelSmall)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = seguiMappa, onCheckedChange = { seguiMappa = it })
-                Text("Sposta la griglia col centro della mappa", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.segui_mappa), style = MaterialTheme.typography.bodySmall)
             }
-            Text("Area: ${lato.toIntOrNull() ?: 60} m di lato", style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.area_lato, lato.toIntOrNull() ?: 60),
+                 style = MaterialTheme.typography.bodySmall)
             Slider(value = (lato.toFloatOrNull() ?: 60f).coerceIn(20f, 300f),
                    onValueChange = { lato = it.toInt().toString() },
                    valueRange = 20f..300f)
-            Text("Direzione delle strisciate: ${orientamento.toInt()}°",
+            Text(stringResource(R.string.direzione_strisciate, orientamento.toInt()),
                  style = MaterialTheme.typography.bodySmall)
             Slider(value = orientamento, onValueChange = { orientamento = it }, valueRange = 0f..90f)
 
             Text(if (vm.drone.posizioneDrone() != null)
-                     "La griglia è centrata sulla posizione del drone."
-                 else "Drone senza GPS: la griglia usa la posizione del telefono, così puoi già preparare il volo.",
+                     stringResource(R.string.griglia_su_drone)
+                 else stringResource(R.string.griglia_su_telefono),
                  style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(lato, { lato = it.filter(Char::isDigit) },
-                                  label = { Text("Lato area (m)") }, modifier = Modifier.weight(1f))
+                                  label = { Text(stringResource(R.string.lato_area)) }, modifier = Modifier.weight(1f))
                 OutlinedTextField(altezza, { altezza = it.filter(Char::isDigit) },
-                                  label = { Text("Quota (m)") }, modifier = Modifier.weight(1f))
+                                  label = { Text(stringResource(R.string.quota)) }, modifier = Modifier.weight(1f))
             }
             ExposedDropdownMenuBox(expanded = menuCamera, onExpandedChange = { menuCamera = it }) {
                 OutlinedTextField(
                     value = camera.nome, onValueChange = {}, readOnly = true,
-                    label = { Text("Drone / camera") },
+                    label = { Text(stringResource(R.string.drone_camera)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuCamera) },
                     modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable).fillMaxWidth())
                 ExposedDropdownMenu(expanded = menuCamera, onDismissRequest = { menuCamera = false }) {
@@ -151,15 +158,15 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(avanti, { avanti = it.filter(Char::isDigit) },
-                                  label = { Text("Sovrapp. avanti %") }, modifier = Modifier.weight(1f))
+                                  label = { Text(stringResource(R.string.sovr_avanti)) }, modifier = Modifier.weight(1f))
                 OutlinedTextField(lateraleSovrapp, { lateraleSovrapp = it.filter(Char::isDigit) },
-                                  label = { Text("Sovrapp. laterale %") }, modifier = Modifier.weight(1f))
+                                  label = { Text(stringResource(R.string.sovr_lato)) }, modifier = Modifier.weight(1f))
             }
             piano()?.let { p ->
-                Text("≈ ${p.punti().size} scatti · ${p.minutiStimati()} minuti di volo · " +
-                     "impronta a terra ${"%.0f".format(p.improntaMetri)} m",
+                Text(stringResource(R.string.stima_volo, p.punti().size, p.minutiStimati(),
+                                    p.improntaMetri.toInt()),
                      style = MaterialTheme.typography.bodySmall)
-            } ?: Text("Serve una posizione: accendi il GPS del telefono o aspetta l'aggancio del drone.",
+            } ?: Text(stringResource(R.string.serve_posizione),
                       style = MaterialTheme.typography.bodySmall)
 
             missione?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -167,33 +174,33 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(enabled = stato is StatoDrone.Collegato && !occupato, onClick = {
                     val p = piano()
-                    if (p == null) { messaggio = "Serve una posizione: GPS del telefono o del drone"; return@Button }
+                    if (p == null) { messaggio = testoServePosizione; return@Button }
                     occupato = true
                     vm.drone.preparaMissione(p) { ok, testo -> occupato = false; messaggio = testo }
-                }) { Text("Prepara il volo") }
+                }) { Text(stringResource(R.string.prepara_volo)) }
                 Button(enabled = stato is StatoDrone.Collegato && !occupato, onClick = {
                     vm.drone.avviaMissione { _, testo -> messaggio = testo }
-                }) { Text("Decolla") }
+                }) { Text(stringResource(R.string.decolla)) }
                 OutlinedButton(enabled = stato is StatoDrone.Collegato, onClick = {
                     vm.drone.fermaMissione { _, testo -> messaggio = testo }
-                }) { Text("Ferma") }
+                }) { Text(stringResource(R.string.ferma)) }
             }
 
             HorizontalDivider()
-            Text("Foto", style = MaterialTheme.typography.titleMedium)
-            Text("Il piano di volo è facoltativo: puoi volare a mano con DJI Fly e poi riprendere qui le foto dalla scheda del drone.",
+            Text(stringResource(R.string.foto), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.piano_facoltativo),
                  style = MaterialTheme.typography.bodySmall)
             scarico?.let { (fatte, totali) ->
                 LinearProgressIndicator(progress = { fatte.toFloat() / totali.coerceAtLeast(1) },
                                         modifier = Modifier.fillMaxWidth())
-                Text("Scarico $fatte di $totali", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.scarico_stato, fatte, totali),
+                     style = MaterialTheme.typography.bodySmall)
             }
             Button(enabled = stato is StatoDrone.Collegato && scarico == null, onClick = {
                 vm.importaDalDrone(idSessione) { quante ->
-                    messaggio = if (quante > 0) "Aggiunte $quante foto alla sessione"
-                                else "Nessuna foto trovata sulla scheda"
+                    messaggio = if (quante > 0) testoFotoAggiunte.format(quante) else testoNessunaFoto
                 }
-            }) { Text("Riprendi le foto dal drone") }
+            }) { Text(stringResource(R.string.riprendi_foto)) }
 
             messaggio?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
