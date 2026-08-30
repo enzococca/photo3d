@@ -4,6 +4,15 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+    branches: [main]
+    # solo quando cambia davvero qualcosa da impacchettare: modifiche a guida
+    # o documentazione non sprecano minuti di compilazione
+    paths:
+      - "mac/**"
+      - "android/**"
+      - "windows/**"
+      - "packaging/**"
+      - ".github/workflows/build.yml"
 
 jobs:
   windows:
