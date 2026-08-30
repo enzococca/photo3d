@@ -6,7 +6,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import android.content.Context
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -101,7 +103,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 Text("Nessuna posizione: accendi il GPS, oppure tocca la mappa qui sotto e trascinala sul sito.",
                      style = MaterialTheme.typography.bodySmall)
             }
-            Box(Modifier.fillMaxWidth().height(300.dp)) {
+            Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(8.dp))) {
                 MappaVolo(piano = piano(), seguiCentroMappa = seguiMappa, satellite = satellite,
                           modifier = Modifier.fillMaxSize()) { nuovo -> centro = nuovo }
                 FilterChip(selected = satellite, onClick = { satellite = !satellite },

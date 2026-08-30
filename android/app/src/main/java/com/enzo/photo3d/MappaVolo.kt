@@ -44,7 +44,8 @@ fun MappaVolo(
 ) {
     val context = LocalContext.current
     val mappa = remember { creaMappa(context) }
-    var primaVolta by remember { mutableStateOf(true) }
+    // ci si centra sul piano appena esiste: prima non c'è niente da inquadrare
+    var centrato by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose { mappa.onDetach() }
@@ -82,15 +83,11 @@ fun MappaVolo(
                     setInfoWindow(null)
                 })
             }
-            if (primaVolta) {
+            if (!centrato) {
                 vista.controller.setZoom(18.5)
                 vista.controller.setCenter(GeoPoint(p.centro.lat, p.centro.lon))
-                primaVolta = false
+                centrato = true
             }
-        }
-        if (piano == null && primaVolta) {
-            vista.controller.setZoom(4.0)      // senza posizione: vista larga, poi trascini tu
-            primaVolta = false
         }
         vista.invalidate()
     })
@@ -101,7 +98,11 @@ fun MappaVolo(
             override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean {
                 if (seguiCentroMappa) {
                     val c = mappa.mapCenter
-                    centroSpostato(PuntoVolo(c.latitude, c.longitude))
+                    // (0,0) è il centro di una mappa che non è ancora stata posizionata:
+                    // se lo accettassimo, cancellerebbe il punto scelto o l'ultimo volo.
+                    if (kotlin.math.abs(c.latitude) > 0.0001 || kotlin.math.abs(c.longitude) > 0.0001) {
+                        centroSpostato(PuntoVolo(c.latitude, c.longitude))
+                    }
                 }
                 return false
             }
