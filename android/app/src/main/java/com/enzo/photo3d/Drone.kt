@@ -111,18 +111,26 @@ data class PianoVolo(
     val passoStrisciata: Double get() = improntaMetri * (1 - sovrapposizioneLato)
 
     /** Griglia a serpentina: le strisciate si percorrono a andata e ritorno.
-     *  Con un'area disegnata a mano la griglia copre il suo rettangolo e tiene solo
-     *  i punti che cadono dentro il poligono. */
+     *
+     *  La direzione delle strisciate si ottiene ruotando il SISTEMA DI RIFERIMENTO, non i punti
+     *  già scelti: si porta il poligono nel sistema della griglia, lì si riempie e si filtra, e
+     *  solo alla fine si torna nel mondo. Ruotando i punti alla fine, su un'area stretta finivano
+     *  quasi tutti fuori dall'area disegnata (misurato: 75% su una trincea di 90×12 m).
+     */
     fun punti(): List<PuntoVolo> {
         val metriPerGradoLat = 111_320.0
         val metriPerGradoLon = 111_320.0 * cos(centro.lat * PI / 180.0)
         val angolo = orientamentoGradi * PI / 180.0
+        val cosA = kotlin.math.cos(angolo)
+        val senA = kotlin.math.sin(angolo)
 
-        // coordinate locali in metri, rispetto al centro
-        fun locali(p: PuntoVolo): Pair<Double, Double> =
+        // metri rispetto al centro, e passaggio nel sistema ruotato (e ritorno)
+        fun locali(p: PuntoVolo) =
             (p.lon - centro.lon) * metriPerGradoLon to (p.lat - centro.lat) * metriPerGradoLat
+        fun versoGriglia(x: Double, y: Double) = (x * cosA + y * senA) to (-x * senA + y * cosA)
+        fun versoMondo(x: Double, y: Double) = (x * cosA - y * senA) to (x * senA + y * cosA)
 
-        val bordo = poligono.map(::locali)
+        val bordo = poligono.map { locali(it) }.map { versoGriglia(it.first, it.second) }
         val (minX, maxX, minY, maxY) = if (bordo.size >= 3) {
             Quadrupla(bordo.minOf { it.first }, bordo.maxOf { it.first },
                       bordo.minOf { it.second }, bordo.maxOf { it.second })
@@ -133,30 +141,56 @@ data class PianoVolo(
 
         val larghezza = maxX - minX
         val altezza = maxY - minY
-        val strisciate = max(2, (larghezza / max(passoStrisciata, 1.0)).toInt() + 1)
-        val perStrisciata = max(2, (altezza / max(passoFoto, 1.0)).toInt() + 1)
+        // Strisciate e scatti stanno a MEZZO PASSO dai bordi, come nei pianificatori di volo:
+        // così nessuno cade sul confine (dove il calcolo è ambiguo) e anche un'area stretta
+        // ruotata riceve la sua passata.
+        val strisciate = max(1, kotlin.math.round(larghezza / max(passoStrisciata, 1.0)).toInt())
 
         val punti = mutableListOf<PuntoVolo>()
         for (s in 0 until strisciate) {
-            val x = minX + larghezza * s / (strisciate - 1).toDouble()
-            val range = (0 until perStrisciata).let { if (s % 2 == 0) it.toList() else it.reversed().toList() }
-            for (p in range) {
-                val y = minY + altezza * p / (perStrisciata - 1).toDouble()
-                if (bordo.size >= 3 && !dentro(x, y, bordo)) continue
-                // rotazione delle strisciate attorno al centro dell'area
-                val cx = (minX + maxX) / 2
-                val cy = (minY + maxY) / 2
-                val dx = x - cx
-                val dy = y - cy
-                val xr = cx + dx * kotlin.math.cos(angolo) - dy * kotlin.math.sin(angolo)
-                val yr = cy + dx * kotlin.math.sin(angolo) + dy * kotlin.math.cos(angolo)
+            val x = minX + larghezza * (s + 0.5) / strisciate
+            val tratti = if (bordo.size >= 3) tratti(x, bordo) else listOf(minY to maxY)
+            val scatti = mutableListOf<Pair<Double, Double>>()
+            for ((da, a) in tratti) {
+                val lunghezza = a - da
+                val quanti = max(1, kotlin.math.round(lunghezza / max(passoFoto, 0.5)).toInt())
+                for (k in 0 until quanti) {
+                    scatti += x to (da + lunghezza * (k + 0.5) / quanti)
+                }
+            }
+            val ordinati = if (s % 2 == 0) scatti else scatti.reversed()
+            for ((px, py) in ordinati) {
+                val (xm, ym) = versoMondo(px, py)
                 punti += PuntoVolo(
-                    lat = centro.lat + yr / metriPerGradoLat,
-                    lon = centro.lon + xr / metriPerGradoLon,
+                    lat = centro.lat + ym / metriPerGradoLat,
+                    lon = centro.lon + xm / metriPerGradoLon,
                 )
             }
         }
         return punti
+    }
+
+    /** I tratti in cui la strisciata verticale in `x` sta dentro il poligono. Regge anche le
+     *  forme concave: la retta può entrare e uscire più volte. */
+    private fun tratti(x: Double, bordo: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
+        val incroci = mutableListOf<Double>()
+        var j = bordo.size - 1
+        for (i in bordo.indices) {
+            val (xi, yi) = bordo[i]
+            val (xj, yj) = bordo[j]
+            if ((xi > x) != (xj > x)) {
+                incroci += yi + (x - xi) * (yj - yi) / (xj - xi)
+            }
+            j = i
+        }
+        incroci.sort()
+        val fuori = mutableListOf<Pair<Double, Double>>()
+        var k = 0
+        while (k + 1 < incroci.size) {
+            if (incroci[k + 1] > incroci[k]) fuori += incroci[k] to incroci[k + 1]
+            k += 2
+        }
+        return fuori
     }
 
     /** Il punto è dentro il poligono? Conteggio delle intersezioni (ray casting). */
