@@ -67,11 +67,24 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - uses: android-actions/setup-android@v3
       - name: APK
+        # La chiave DJI arriva dai Secrets: senza, l'APK esce con la parte drone spenta
+        # (BuildConfig.DRONE=false) e tutto il resto funziona lo stesso.
+        env:
+          DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }}
         run: |
           cd android
           rm -f local.properties gradle.properties.bak
           sed -i '/org.gradle.java.home/d' gradle.properties
+          if [ -n "$DJI_APP_KEY" ]; then echo "djiAppKey=$DJI_APP_KEY" >> local.properties; fi
           ./gradlew assembleDebug --no-daemon
+      - name: Verifica che la parte drone sia inclusa
+        run: |
+          cd android
+          if grep -q "^djiAppKey=" local.properties 2>/dev/null; then
+            echo "APK compilato CON il pilotaggio del drone"
+          else
+            echo "APK compilato senza drone (nessuna chiave nei Secrets)"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: Photo3D-Android
