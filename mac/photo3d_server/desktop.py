@@ -356,7 +356,7 @@ class Finestra:
         try:
             with urllib.request.urlopen(self._url("/api/sessions"), timeout=3) as r:
                 elenco = json.load(r)
-        except (OSError, ValueError):
+        except (OSError, ValueError, tk.TclError):
             return
         self._elenco_sessioni = elenco
         self._sessioni["values"] = [s["name"] for s in elenco]
@@ -376,10 +376,10 @@ class Finestra:
         import json
         import urllib.request
 
-        if self._sessione_registro:
-            url = self._url("/api/sessions/%s/log?da=%d" % (self._sessione_registro,
-                                                            self._offset_registro))
-            try:
+        try:
+            if self._sessione_registro:
+                url = self._url("/api/sessions/%s/log?da=%d" % (self._sessione_registro,
+                                                                self._offset_registro))
                 with urllib.request.urlopen(url, timeout=3) as r:
                     dati = json.load(r)
                 self._offset_registro = dati["prossimo"]
@@ -388,9 +388,13 @@ class Finestra:
                     self._testo_registro.see("end")
                 self._etichetta_motore.config(
                     text="%s · %s" % (dati["engine"], dati.get("fase") or "—"))
-            except (OSError, ValueError):
-                pass
-        self.radice.after(1500, self._pompa_registro)
+        except (OSError, ValueError, tk.TclError):
+            pass
+        finally:
+            # Il sondaggio deve sopravvivere a qualunque errore: senza questo after()
+            # nel finally, un'eccezione ferma il ciclo per sempre e la scheda smette
+            # di aggiornarsi senza che nulla lo mostri in una GUI impacchettata.
+            self.radice.after(1500, self._pompa_registro)
 
     def _copia(self, testo: str) -> None:
         if not testo:
