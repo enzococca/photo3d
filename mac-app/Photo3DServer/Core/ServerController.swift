@@ -88,7 +88,19 @@ final class ServerController {
         let uvPath = FileManager.default.isExecutableFile(atPath: tool.path)
             ? tool.path : "/opt/homebrew/bin/uv"
 
-        var arguments = ["run", "photo3d-server", "--root", root.path, "--port", String(port)]
+        // Il server si lancia DIRETTAMENTE dal venv quando c'è: così è figlio nostro e
+        // terminate() lo ferma davvero. Passando da `uv run`, uccidere uv lasciava il
+        // python orfano sulla porta — e il riavvio successivo moriva col codice 3.
+        let diretto = environment.projectDirectory.appending(path: ".venv/bin/photo3d-server")
+        let eseguibile: String
+        var arguments: [String]
+        if FileManager.default.isExecutableFile(atPath: diretto.path) {
+            eseguibile = diretto.path
+            arguments = ["--root", root.path, "--port", String(port)]
+        } else {
+            eseguibile = uvPath
+            arguments = ["run", "photo3d-server", "--root", root.path, "--port", String(port)]
+        }
         var env = ProcessInfo.processInfo.environment
         env["PATH"] = (env["PATH"] ?? "") + ":/opt/homebrew/bin:/usr/local/bin"
         if let weights = environment.resolvedWeightsPath() {
@@ -96,7 +108,7 @@ final class ServerController {
         }
 
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: uvPath)
+        process.executableURL = URL(fileURLWithPath: eseguibile)
         process.arguments = arguments
         process.currentDirectoryURL = environment.projectDirectory
         process.environment = env
