@@ -664,8 +664,10 @@ In `desktop.py`, dentro `_costruisci`, dove oggi si impila il riquadro del log, 
                     text="%s · %s" % (dati["engine"], dati.get("fase") or "—"))
             except OSError:
                 pass
-        self._radice.after(1500, self._pompa_registro)
+        self.radice.after(1500, self._pompa_registro)
 ```
+
+La radice Tk è `self.radice` (non `_radice`): vedi `desktop.py:56`.
 
 `_url(percorso)` è un metodo minimo da aggiungere se non c'è: restituisce
 `"http://127.0.0.1:%d%s" % (self._impostazioni.port, percorso)`, con l'intestazione del token se
