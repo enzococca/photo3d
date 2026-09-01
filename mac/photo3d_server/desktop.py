@@ -117,6 +117,11 @@ class Finestra:
             side="left", fill="x", expand=True)
         ttk.Button(r2, text="Copia", command=lambda: self._copia(self.indirizzo_pubblico.get())).pack(side="left")
 
+        motore = ttk.LabelFrame(self.radice, text="Motore gratuito · COLMAP + OpenMVS")
+        motore.pack(fill="x", **pad)
+        ttk.Button(motore, text="Installa il motore gratuito",
+                   command=self._installa_motore).pack(anchor="w", pady=4, padx=8)
+
         quaderno = ttk.Notebook(self.radice)
         quaderno.pack(fill="both", expand=True, **pad)
 
@@ -257,6 +262,25 @@ class Finestra:
         self.bottone_tunnel.configure(text="Apri al pubblico")
         self._scrivi("Collegamento pubblico chiuso.")
         self._aggiorna_qr()
+
+    # ---------- motore gratuito
+
+    def _installa_motore(self) -> None:
+        """Lancia l'installazione sul server e lascia che il Registro mostri l'avanzamento."""
+        import json
+        import urllib.request
+
+        # self._url() costruisce già la Request con la parola d'ordine (se impostata):
+        # basta aggiungerci corpo, intestazione e metodo prima di inviarla.
+        richiesta = self._url("/api/engines/open/install")
+        richiesta.data = json.dumps({"soloScarica": False}).encode()
+        richiesta.add_header("Content-Type", "application/json")
+        richiesta.method = "POST"
+        try:
+            urllib.request.urlopen(richiesta, timeout=5).read()
+            self._scrivi("Installazione del motore avviata: guarda la scheda Registro")
+        except OSError as exc:
+            self._scrivi("Installazione non avviata: %s" % exc)
 
     # ---------- QR e diario
 

@@ -20,6 +20,7 @@ struct ServerWindowContent: View {
     @Environment(AccessController.self) private var access
     @Environment(\.openWindow) private var apriRegistro
     @State private var showLog = false
+    @State private var motore: EngineInstaller?
 
     var body: some View {
         @Bindable var settings = settings
@@ -29,6 +30,8 @@ struct ServerWindowContent: View {
             folderSection
             Divider()
             masksSection
+            Divider()
+            motoreSection
             Divider()
             accessoSection
             Divider()
@@ -261,6 +264,40 @@ struct ServerWindowContent: View {
     private var isBusy: Bool {
         if case .preparing = environment.state { return true }
         return false
+    }
+
+    // MARK: - Motore gratuito
+
+    private var motoreSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(String(localized: "Free engine · COLMAP + OpenMVS")).font(.headline)
+            if let motore {
+                if motore.disponibile {
+                    Label(String(localized: "Installed"), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green).font(.callout)
+                } else if motore.stato == "in corso" {
+                    ProgressView(value: motore.percentuale, total: 100)
+                    Text(motore.messaggio).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                } else {
+                    Text(String(localized: "Free alternative to Metashape for objects. Slower on Mac: no GPU acceleration."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Button(String(format: String(localized: "Install (≈%d MB)"), motore.pesoMB)) {
+                        Task { await motore.installa() }
+                    }
+                    if motore.stato == "fallito" {
+                        Text(motore.messaggio).font(.caption).foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+        // il vero porta/token si conoscono solo qui, a runtime, come in Task 3 (LogReader):
+        // niente valori finti congelati nell'inizializzatore dello @State.
+        .task {
+            let installatore = motore ?? EngineInstaller(porta: settings.port,
+                                                          token: access.tokenAttivo ? access.token : nil)
+            motore = installatore
+            await installatore.aggiorna()
+        }
     }
 
     // MARK: - Log

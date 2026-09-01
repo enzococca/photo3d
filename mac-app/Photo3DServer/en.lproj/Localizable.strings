@@ -20,7 +20,11 @@
 "Downloading uv…" = "Downloading uv…";
 "Filter" = "Filter";
 "Follow" = "Follow";
+"Free alternative to Metashape for objects. Slower on Mac: no GPU acceleration." = "Free alternative to Metashape for objects. Slower on Mac: no GPU acceleration.";
+"Free engine · COLMAP + OpenMVS" = "Free engine · COLMAP + OpenMVS";
+"Install (≈%d MB)" = "Install (≈%d MB)";
 "Install object recognition" = "Install object recognition";
+"Installed" = "Installed";
 "Installed: photos are cropped to the object" = "Installed: photos are cropped to the object";
 "Installing the base dependencies…" = "Installing the base dependencies…";
 "Log" = "Log";
@@ -54,6 +58,7 @@
 "Tailscale is missing: install the app and sign in with your account." = "Tailscale is missing: install the app and sign in with your account.";
 "Technical details" = "Technical details";
 "The port is already in use: change it, or close the other server." = "The port is already in use: change it, or close the other server.";
+"The server did not answer" = "The server did not answer";
 "The server exited with code %d." = "The server exited with code %d.";
 "The tunnel closed (code %d). Check the log below." = "The tunnel closed (code %d). Check the log below.";
 "Where to save the photos" = "Where to save the photos";
