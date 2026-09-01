@@ -83,6 +83,19 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
     /** Avanzamento dell'installazione in corso: {stato, messaggio, percentuale, righe}. */
     fun statoInstallazione(): JSONObject = JSONObject(esegui(apri("GET", "/api/engines/open/install")))
 
+    /** Scarica la nuvola di punti colorata (PLY) in un file locale e lo restituisce. */
+    fun scaricaNuvola(idSessione: String, destinazione: File): File {
+        val c = apri("GET", "/api/sessions/$idSessione/pointcloud.ply")
+        try {
+            if (c.responseCode !in 200..299) throw IOException("HTTP ${c.responseCode}")
+            destinazione.parentFile?.mkdirs()
+            c.inputStream.use { ingresso ->
+                destinazione.outputStream().use { uscita -> ingresso.copyTo(uscita) }
+            }
+            return destinazione
+        } finally { c.disconnect() }
+    }
+
     /** Scarica l'export (obj+mtl+texture) in un file locale e lo restituisce. */
     fun scaricaExport(idSessione: String, destinazione: File): File {
         val c = apri("GET", "/api/sessions/$idSessione/export.zip")

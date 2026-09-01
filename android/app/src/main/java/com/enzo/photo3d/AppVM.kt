@@ -133,6 +133,15 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun scaricaNuvola(id: String, al: (File?) -> Unit) {
+        val c = client() ?: run { al(null); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val dest = File(getApplication<Application>().cacheDir, "export/nuvola-$id.ply")
+            val esito = runCatching { c.scaricaNuvola(id, dest) }.getOrNull()
+            withContext(Dispatchers.Main) { al(esito) }
+        }
+    }
+
     fun scaricaExport(id: String, al: (File?) -> Unit) {
         val c = client() ?: run { al(null); return }
         viewModelScope.launch(Dispatchers.IO) {

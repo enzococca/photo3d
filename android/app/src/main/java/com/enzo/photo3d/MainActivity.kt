@@ -351,6 +351,18 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
                                     }, titoloCondivisione))
                             }
                         }) { Text(stringResource(R.string.condividi_modello)) }
+                        OutlinedButton(onClick = {
+                            vm.scaricaNuvola(s.id) { file ->
+                                if (file == null) return@scaricaNuvola
+                                val uri = FileProvider.getUriForFile(context, "com.enzo.photo3d.files", file)
+                                context.startActivity(Intent.createChooser(
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/octet-stream"
+                                        putExtra(Intent.EXTRA_STREAM, uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }, titoloCondivisione))
+                            }
+                        }) { Text(stringResource(R.string.condividi_nuvola)) }
                     }
                 }
             }

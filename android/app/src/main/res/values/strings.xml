@@ -108,4 +108,5 @@
     </plurals>
     <string name="inclinazione_camera">Camera pitch: %1$d°</string>
     <string name="camera_drone">Drone camera (live)</string>
+    <string name="condividi_nuvola">Share point cloud (PLY)</string>
 </resources>
