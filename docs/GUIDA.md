@@ -331,6 +331,13 @@ scripts/tunnel.sh        # Linux e macOS: indirizzo + parola d'ordine
 scripts/tailscale.sh     # indirizzo che non cambia mai
 ```
 
+**Indirizzo che non cambia mai, anche con Cloudflare**: se in `~/.cloudflared/` c'è la
+configurazione di un tunnel con nome (`config-photo3d.yml`), sia il bottone dell'app sia
+`scripts/tunnel.sh` la usano da soli e l'indirizzo resta sempre lo stesso (per esempio
+`https://photo3d.pyarchinit.com`) invece del `trycloudflare.com` casuale che cambia a ogni
+avvio. La configurazione si prepara una volta sola con `cloudflared tunnel login`,
+`cloudflared tunnel create photo3d` e il record DNS del sottodominio.
+
 Su Windows: tasto destro su `tunnel.ps1` → *Esegui con PowerShell* (solo la parola d'ordine:
 `genera-token.ps1`).
 

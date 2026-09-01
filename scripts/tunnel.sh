@@ -12,6 +12,22 @@ if [ ! -s "$TOKEN_FILE" ]; then
 fi
 TOKEN="$(cat "$TOKEN_FILE")"
 LOG="$(mktemp)"
+CONFIG="$HOME/.cloudflared/config-photo3d.yml"
+if [ -r "$CONFIG" ]; then
+  # tunnel CON NOME: URL stabile letto dalla config (es. photo3d.pyarchinit.com)
+  HOSTNAME_FISSO="$(awk '/hostname:/ {print $NF; exit}' "$CONFIG")"
+  echo "Tunnel con nome: https://$HOSTNAME_FISSO (URL stabile)"
+  cloudflared tunnel --config "$CONFIG" run photo3d > "$LOG" 2>&1 &
+  PID=$!
+  trap 'kill $PID 2>/dev/null' EXIT
+  sleep 3
+  echo "==========================================="
+  echo " Indirizzo:  https://$HOSTNAME_FISSO"
+  echo " Token:      $TOKEN"
+  echo "==========================================="
+  wait $PID
+  exit 0
+fi
 cloudflared tunnel --url "http://localhost:$PORTA" --no-autoupdate > "$LOG" 2>&1 &
 PID=$!
 trap 'kill $PID 2>/dev/null' EXIT

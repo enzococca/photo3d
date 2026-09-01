@@ -32,6 +32,9 @@ final class AccessController {
     }
 
     private var processo: Process?
+    /// Hostname del tunnel Cloudflare CON NOME (config-photo3d.yml): URL stabile,
+    /// che cloudflared non stampa mai nel log — lo leggiamo noi dalla config.
+    private var hostnameConNome: String?
     private static var percorsoToken: URL {
         FileManager.default.homeDirectoryForCurrentUser.appending(path: ".photo3d_token")
     }
@@ -83,6 +86,17 @@ final class AccessController {
         case .cloudflare:
             let candidati = ["/opt/homebrew/bin/cloudflared", "/usr/local/bin/cloudflared"]
             guard let exe = candidati.first(where: { fm.isExecutableFile(atPath: $0) }) else { return nil }
+            // Con una config di tunnel CON NOME l'URL è stabile (es. photo3d.pyarchinit.com):
+            // niente più indirizzo casuale che cambia a ogni avvio.
+            let config = fm.homeDirectoryForCurrentUser.appending(path: ".cloudflared/config-photo3d.yml")
+            if fm.isReadableFile(atPath: config.path),
+               let testo = try? String(contentsOf: config, encoding: .utf8),
+               let riga = testo.split(separator: "\n").first(where: { $0.contains("hostname:") }) {
+                hostnameConNome = riga.split(separator: ":").last?
+                    .trimmingCharacters(in: .whitespaces)
+                return (exe, ["tunnel", "--config", config.path, "run", "photo3d"])
+            }
+            hostnameConNome = nil
             return (exe, ["tunnel", "--url", "http://localhost:\(porta)", "--no-autoupdate"])
         case .tailscale:
             let candidati = ["/Applications/Tailscale.app/Contents/MacOS/Tailscale",
@@ -119,6 +133,11 @@ final class AccessController {
         registro.append(riga)
         if registro.count > 200 { registro.removeFirst(registro.count - 200) }
         guard indirizzoPubblico == nil else { return }
+        if let nome = hostnameConNome,
+           riga.contains("Registered tunnel connection") || riga.contains("registered connIndex") {
+            stato = .attivo("https://" + nome)
+            return
+        }
         let schemi = ["https://": [".trycloudflare.com", ".ts.net"]]
         for (schema, domini) in schemi {
             guard let inizio = riga.range(of: schema) else { continue }
