@@ -1,6 +1,7 @@
 import pytest
+import numpy as np
 
-from photo3d_server.open_pipeline import sfm, dense
+from photo3d_server.open_pipeline import sfm, dense, scala
 
 
 def test_lato_massimo_per_preset():
@@ -63,3 +64,35 @@ def test_esegui_traduce_le_percentuali_in_progress(monkeypatch, tmp_path):
     dense.esegui(tmp_path / "DensifyPointCloud", [], "buildDepthMaps",
                  log=lambda r: None, avanza=lambda f, p: avanzamenti.append((f, p)))
     assert avanzamenti == [("buildDepthMaps", 10.0), ("buildDepthMaps", 90.0)]
+
+
+def test_punto_sul_raggio_prende_il_piu_vicino_alla_camera():
+    """Fra i punti dentro il cilindro vince quello davanti, che è la superficie vista."""
+    origine = np.array([0.0, 0.0, 0.0])
+    direzione = np.array([0.0, 0.0, 1.0])
+    punti = np.array([
+        [0.001, 0.0, 5.0],    # sulla linea, lontano  (retro dell'oggetto)
+        [0.002, 0.0, 2.0],    # sulla linea, vicino   (fronte: questo)
+        [1.000, 0.0, 1.0],    # vicinissimo ma fuori dal cilindro
+    ])
+    trovato = scala.punto_sul_raggio(punti, origine, direzione, raggio_cilindro=0.01)
+    assert np.allclose(trovato, [0.002, 0.0, 2.0])
+
+
+def test_punto_sul_raggio_torna_none_se_non_c_e_niente():
+    """Tocco sullo sfondo: meglio nessuna scala che una scala inventata."""
+    punti = np.array([[5.0, 5.0, 5.0]])
+    assert scala.punto_sul_raggio(punti, np.zeros(3), np.array([0.0, 0.0, 1.0]), 0.01) is None
+
+
+def test_fattore_di_scala_su_geometria_nota():
+    """Due punti a 0.05 unità dichiarati 100 mm: il fattore deve essere 2000 mm/unità."""
+    a = np.array([0.0, 0.0, 1.0])
+    b = np.array([0.05, 0.0, 1.0])
+    assert scala.fattore(a, b, lunghezza_mm=100.0) == pytest.approx(2000.0)
+
+
+def test_fattore_rifiuta_due_punti_coincidenti():
+    a = np.array([1.0, 1.0, 1.0])
+    with pytest.raises(ValueError):
+        scala.fattore(a, a.copy(), lunghezza_mm=100.0)
