@@ -278,3 +278,28 @@ def test_soglia_di_rinuncia_al_novanta_per_cento():
     assert pulizia.SOGLIA_RINUNCIA == pytest.approx(0.10)
     assert pulizia.applica_o_rinuncia(1000, 100, lambda r: None) is True
     assert pulizia.applica_o_rinuncia(1000, 99, lambda r: None) is False
+
+
+def test_dentro_maschera_legge_bianco_come_oggetto():
+    maschera = np.zeros((10, 20), dtype=np.uint8)
+    maschera[2:6, 3:9] = 255
+    uv = np.array([[5.0, 3.0],      # dentro il bianco
+                   [15.0, 8.0],     # sul nero
+                   [-1.0, 4.0],     # fuori dall'immagine
+                   [19.0, 9.0]])
+    dentro = pulizia.dentro_maschera(maschera, uv)
+    assert dentro.tolist() == [True, False, False, False]
+
+
+def test_guscio_scarta_solo_chi_e_fuori_in_troppe_viste():
+    """Le maschere sono imperfette: un punto perso in una vista su dieci deve restare."""
+    visto_dentro = np.array([9, 1])       # punto 0 dentro in 9 viste, punto 1 in 1 vista
+    visto_totale = np.array([10, 10])
+    tenuti = pulizia.decide_guscio(visto_dentro, visto_totale, frazione_minima=0.6)
+    assert tenuti.tolist() == [True, False]
+
+
+def test_guscio_tiene_i_punti_che_nessuna_maschera_vede():
+    """Senza informazione non si butta: è la regola che ha salvato la ciotola."""
+    tenuti = pulizia.decide_guscio(np.array([0]), np.array([0]), frazione_minima=0.6)
+    assert tenuti.tolist() == [True]

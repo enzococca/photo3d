@@ -16,6 +16,57 @@ import numpy as np
 SOGLIA_RINUNCIA = 0.10   # sotto il 10% dei punti superstiti, la pulizia ha sbagliato
 
 
+def dentro_maschera(maschera: np.ndarray, uv: np.ndarray) -> np.ndarray:
+    """True dove la proiezione cade su pixel bianchi (oggetto). Fuori immagine = False."""
+    h, w = maschera.shape[:2]
+    x = np.round(uv[:, 0]).astype(int)
+    y = np.round(uv[:, 1]).astype(int)
+    valido = (x >= 0) & (x < w) & (y >= 0) & (y < h)
+    out = np.zeros(len(uv), dtype=bool)
+    if valido.any():
+        out[valido] = maschera[y[valido], x[valido]] > 0
+    return out
+
+
+def decide_guscio(visto_dentro: np.ndarray, visto_totale: np.ndarray,
+                  frazione_minima: float) -> np.ndarray:
+    """Un punto resta se sta dentro maschera in abbastanza viste — o se nessuna lo vede.
+    Le maschere SAM2 non sono perfette: pretendere l'unanimità cancella l'oggetto."""
+    con_viste = visto_totale > 0
+    tenuti = np.ones(len(visto_totale), dtype=bool)
+    tenuti[con_viste] = (visto_dentro[con_viste] / visto_totale[con_viste]) >= frazione_minima
+    return tenuti
+
+
+def guscio_visivo(punti: np.ndarray, ricostruzione, masks_dir, frazione_minima: float,
+                  log: Callable[[str], None]) -> np.ndarray:
+    """Indici dei punti da tenere. Il modello di distorsione lo applica pycolmap."""
+    from pathlib import Path
+
+    from PIL import Image
+
+    visto_dentro = np.zeros(len(punti), dtype=int)
+    visto_totale = np.zeros(len(punti), dtype=int)
+    usate = 0
+    for immagine in ricostruzione.images.values():
+        percorso = Path(masks_dir) / (immagine.name.rsplit(".", 1)[0] + ".png")
+        if not percorso.is_file():
+            continue
+        maschera = np.asarray(Image.open(percorso).convert("L"))
+        camera = ricostruzione.cameras[immagine.camera_id]
+        in_cam = immagine.cam_from_world * punti
+        davanti = in_cam[:, 2] > 0
+        if not davanti.any():
+            continue
+        uv = camera.img_from_cam(in_cam[davanti])
+        visto_totale[davanti] += 1
+        indici = np.flatnonzero(davanti)
+        visto_dentro[indici[dentro_maschera(maschera, uv)]] += 1
+        usate += 1
+    log("INFO guscio visivo: %d maschere usate" % usate)
+    return np.flatnonzero(decide_guscio(visto_dentro, visto_totale, frazione_minima))
+
+
 def grappolo_del_seme(etichette: np.ndarray, punti: np.ndarray, seme: np.ndarray) -> int:
     """Etichetta del grappolo che contiene il punto toccato. -1 (rumore) non conta mai."""
     validi = np.flatnonzero(etichette >= 0)
@@ -66,6 +117,12 @@ def pulisci(nuvola, seme: np.ndarray, mm_per_unita: float | None,
 
     # 3. outlier, con mano leggera
     tenuti, _ = tenuti.remove_statistical_outlier(nb_neighbors=20, std_ratio=2.5)
+
+    if maschere is not None:
+        indici = guscio_visivo(np.asarray(tenuti.points), maschere["ricostruzione"],
+                               maschere["cartella"], 0.6, log)
+        if len(indici) > 0:
+            tenuti = tenuti.select_by_index(indici.tolist())
 
     if not applica_o_rinuncia(prima, len(tenuti.points), log):
         return originale
