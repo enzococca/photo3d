@@ -45,6 +45,7 @@ journalctl -u photo3d -f      # cosa sta facendo
 |---|---|---|
 | **Agisoft Metashape Pro** | Licenza | Oggetti e reperti: scala col tocco, unione di due riprese, risultati migliori sulle superfici difficili |
 | **WebODM (NodeODM)** | Gratuito | Rilievi da drone e topografia, o computer senza licenza. Su Linux con NVIDIA è molto veloce |
+| **Motore open (COLMAP + OpenMVS)** | Gratuito | Oggetti e reperti senza licenza: si installa da solo col bottone, maschere e scala col tocco. Sul Mac è più lento di Metashape (vedi la sezione dedicata più sotto) |
 
 **Metashape**: installalo nella posizione predefinita, il server lo trova da solo
 (`/Applications`, `C:\Program Files\Agisoft`, `/opt/metashape-pro`).
