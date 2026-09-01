@@ -71,3 +71,20 @@ import Testing
         #expect(ProcessingPreset.medium.label == "Media")
     }
 }
+
+extension ModelsTests {
+    @Test func baseURLConHostVuotoNonEsplode() throws {
+        // Primo avvio: nessun endpoint salvato. Su iPadOS 26 "http://:8765" non è un URL
+        // valido e il force-unwrap faceva crashare l'app 150 ms dopo il lancio (TestFlight,
+        // installazione vergine). Il modello deve restituire un URL morto, mai fermare l'app.
+        let vuoto = ServerEndpoint(host: "", port: 8765)
+        _ = vuoto.baseURL   // non deve trap-are
+        #expect(vuoto.baseURL.absoluteString.hasPrefix("http"))
+    }
+
+    @Test func baseURLNormaliRestanoGiusti() throws {
+        #expect(ServerEndpoint(host: "172.16.13.84", port: 8765).baseURL.absoluteString == "http://172.16.13.84:8765")
+        #expect(ServerEndpoint(host: "https://xyz.trycloudflare.com", port: 8765).baseURL.absoluteString == "https://xyz.trycloudflare.com")
+        #expect(ServerEndpoint(host: "fe80::1", port: 8765).baseURL.absoluteString == "http://[fe80::1]:8765")
+    }
+}

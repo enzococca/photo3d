@@ -202,7 +202,12 @@ public struct ServerEndpoint: Codable, Hashable, Sendable {
             if let url = URL(string: pulito) { return url }
         }
         let h = host.contains(":") && !host.hasPrefix("[") ? "[\(host)]" : host
-        return URL(string: "http://\(h):\(port)")!
+        if let url = URL(string: "http://\(h):\(port)") { return url }
+        // Host vuoto o malformato (primo avvio, campo non ancora compilato): un URL valido ma
+        // irraggiungibile, così le richieste falliscono con un normale errore di rete gestito.
+        // Il force-unwrap qui crashava l'app al lancio su iPadOS 26, che rifiuta "http://:8765"
+        // dove i parser precedenti la accettavano.
+        return URL(string: "http://127.0.0.1:0") ?? URL(fileURLWithPath: "/")
     }
 
     public var displayName: String { name ?? "\(host):\(port)" }
