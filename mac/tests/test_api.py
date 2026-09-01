@@ -169,30 +169,32 @@ def test_rimozione_rifiutata_durante_installazione(client, monkeypatch):
     """DELETE /api/engines/open deve rifiutare con 409 mentre l'installazione è in corso."""
     from photo3d_server.engines import install as inst
     import threading
+    import time
 
     evento_inizio = threading.Event()
     evento_prosegui = threading.Event()
 
     def finta_lenta(log, solo_scarica=False, **kw):
         evento_inizio.set()
-        evento_prosegui.wait()
+        evento_prosegui.wait(timeout=5)
         log("PROGRESS install 100")
 
     monkeypatch.setattr(inst, "installa", finta_lenta)
     client.post("/api/engines/open/install", json={"soloScarica": False})
     evento_inizio.wait(timeout=2)  # Attendi che il thread di lavoro cominci
 
-    r = client.delete("/api/engines/open")
-    assert r.status_code == 409
-    assert "Installazione in corso" in r.json()["detail"]
+    try:
+        r = client.delete("/api/engines/open")
+        assert r.status_code == 409
+        assert "Installazione in corso" in r.json()["detail"]
+    finally:
+        # Lascia finire il thread di installazione (garantito anche se l'assert fallisce)
+        evento_prosegui.set()
 
-    # Lascia finire il thread di installazione
-    evento_prosegui.set()
     for _ in range(50):
         stato = client.get("/api/engines/open/install").json()
         if stato["stato"] in ("fatto", "fallito"):
             break
-        import time
         time.sleep(0.05)
 
 
