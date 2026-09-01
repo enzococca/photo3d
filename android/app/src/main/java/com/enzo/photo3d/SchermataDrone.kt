@@ -36,6 +36,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var orientamento by remember { mutableStateOf(0f) }
     var inclinazione by remember { mutableStateOf(-90f) }
     var posDrone by remember { mutableStateOf<PuntoVolo?>(null) }
+    var occhioAperto by remember { mutableStateOf(false) }
     var centro by remember { mutableStateOf<PuntoVolo?>(null) }
     var seguiMappa by remember { mutableStateOf(true) }
     var satellite by remember { mutableStateOf(true) }
@@ -182,6 +183,36 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             Text(stringResource(R.string.inclinazione_camera, inclinazione.toInt()),
                  style = MaterialTheme.typography.bodySmall)
             Slider(value = inclinazione, onValueChange = { inclinazione = it }, valueRange = -90f..0f)
+
+            if (stato is StatoDrone.Collegato) {
+                Row(verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.camera_drone),
+                         style = MaterialTheme.typography.bodySmall)
+                    Switch(checked = occhioAperto, onCheckedChange = { occhioAperto = it })
+                }
+                if (occhioAperto) {
+                    // la Surface vive quanto il riquadro: alla chiusura il flusso si stacca
+                    androidx.compose.ui.viewinterop.AndroidView(
+                        factory = { ctx ->
+                            android.view.SurfaceView(ctx).apply {
+                                holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                                    override fun surfaceCreated(h: android.view.SurfaceHolder) {}
+                                    override fun surfaceChanged(h: android.view.SurfaceHolder,
+                                                                 f: Int, w: Int, alt: Int) {
+                                        vm.drone.mostraVideo(h.surface, w, alt)
+                                    }
+                                    override fun surfaceDestroyed(h: android.view.SurfaceHolder) {
+                                        vm.drone.nascondiVideo(h.surface)
+                                    }
+                                })
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    )
+                }
+            }
 
             Text(if (vm.drone.posizioneDrone() != null)
                      stringResource(R.string.griglia_su_drone)

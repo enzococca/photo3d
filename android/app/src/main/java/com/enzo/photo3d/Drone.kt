@@ -16,6 +16,9 @@ import dji.v5.manager.KeyManager
 import dji.v5.manager.SDKManager
 import dji.v5.manager.aircraft.waypoint3.WaypointMissionManager
 import dji.v5.manager.datacenter.MediaDataCenter
+import dji.v5.manager.interfaces.ICameraStreamManager
+import dji.sdk.keyvalue.value.common.ComponentIndexType
+import android.view.Surface
 import dji.v5.manager.datacenter.media.MediaFile
 import dji.v5.manager.datacenter.media.MediaFileDownloadListener
 import dji.v5.manager.datacenter.media.PullMediaFileListParam
@@ -362,6 +365,23 @@ class DroneManager(private val app: Application) {
                 al(false, app.getString(R.string.avvio_non_riuscito, errore.description()))
             }
         })
+    }
+
+    /** L'occhio del drone: il flusso della camera principale su una Surface dell'app.
+     *  Stessa immagine che vedi in DJI Fly; qui serve a controllare l'inquadratura
+     *  senza cambiare app mentre prepari o segui la missione. */
+    fun mostraVideo(superficie: Surface, larghezza: Int, altezza: Int) {
+        runCatching {
+            MediaDataCenter.getInstance().cameraStreamManager.putCameraStreamSurface(
+                ComponentIndexType.LEFT_OR_MAIN, superficie, larghezza, altezza,
+                ICameraStreamManager.ScaleType.CENTER_INSIDE)
+        }
+    }
+
+    fun nascondiVideo(superficie: Surface) {
+        runCatching {
+            MediaDataCenter.getInstance().cameraStreamManager.removeCameraStreamSurface(superficie)
+        }
     }
 
     fun fermaMissione(al: (Boolean, String) -> Unit) {

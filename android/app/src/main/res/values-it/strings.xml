@@ -107,4 +107,5 @@
         <item quantity="other">%d minuti di volo</item>
     </plurals>
     <string name="inclinazione_camera">Inclinazione camera: %1$d°</string>
+    <string name="camera_drone">Camera del drone (dal vivo)</string>
 </resources>
