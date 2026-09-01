@@ -162,3 +162,16 @@ def test_mac_apple_silicon_installabile(monkeypatch):
     monkeypatch.setattr(registry.sys, "platform", "darwin")
     monkeypatch.setattr(registry.platform, "machine", lambda: "arm64")
     assert registry.installabile()[0] is True
+
+
+def test_cli_installa_motore(monkeypatch, capsys):
+    """Serve a chi ha il server su una macchina senza schermo."""
+    from photo3d_server import __main__ as principale
+    from photo3d_server.engines import install as inst
+
+    chiamate = []
+    monkeypatch.setattr(inst, "installa",
+                        lambda log, solo_scarica=False, **kw: chiamate.append(solo_scarica))
+    codice = principale.main(["--installa-motore", "open", "--solo-scarica"])
+    assert codice == 0
+    assert chiamate == [True]

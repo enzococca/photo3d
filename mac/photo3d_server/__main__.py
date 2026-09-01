@@ -23,11 +23,35 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--metashape", default=str(DEFAULT_METASHAPE), help="eseguibile MetashapePro")
     p.add_argument("--name", default=None, help="nome mostrato nell'app (default: nome del Mac)")
     p.add_argument("--no-bonjour", action="store_true", help="non annunciare il servizio in rete")
+    p.add_argument("--installa-motore", choices=["open"],
+                   help="installa il motore gratuito (COLMAP + OpenMVS + Open3D)")
+    p.add_argument("--solo-scarica", action="store_true",
+                   help="riempi solo la cache, per preparare una macchina che andrà offline")
+    p.add_argument("--rimuovi-motore", choices=["open"], help="cancella il motore installato")
     return p
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     args = build_parser().parse_args(argv)
+
+    # Gestisce l'installazione/rimozione del motore prima di avviare il server
+    if args.installa_motore:
+        from .engines import install as engine_install
+
+        try:
+            engine_install.installa(lambda r: print(r, flush=True),
+                                    solo_scarica=args.solo_scarica)
+        except RuntimeError as exc:
+            print("ERRORE %s" % exc)
+            return 1
+        return 0
+    if args.rimuovi_motore:
+        from .engines import install as engine_install
+
+        engine_install.rimuovi()
+        print("motore rimosso")
+        return 0
+
     settings = Settings(
         root=resolve_root(args.root),
         port=args.port,
