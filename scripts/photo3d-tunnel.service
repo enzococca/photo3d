@@ -1,0 +1,18 @@
+# Tunnel Cloudflare CON NOME sempre acceso (equivalente Linux del LaunchAgent macOS).
+# Installazione, una volta sola:
+#   mkdir -p ~/.config/systemd/user
+#   cp scripts/photo3d-tunnel.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now photo3d-tunnel
+# (per farlo partire anche senza login attivo: loginctl enable-linger $USER)
+[Unit]
+Description=Tunnel Cloudflare con nome per photo3d-server
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/cloudflared tunnel --config %h/.cloudflared/config-photo3d.yml run photo3d
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

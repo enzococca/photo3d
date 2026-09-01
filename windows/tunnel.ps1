@@ -23,6 +23,18 @@ if (-not $exe) {
     $exe = $locale
 }
 
+# tunnel CON NOME: se la config esiste, l'indirizzo è stabile e non cambia mai
+$config = Join-Path $HOME ".cloudflared\config-photo3d.yml"
+if (Test-Path $config) {
+    $hostname = (Select-String -Path $config -Pattern "hostname:").Line.Split(":")[-1].Trim()
+    Write-Host "==========================================="
+    Write-Host " Indirizzo (stabile):  https://$hostname"
+    Write-Host " Token:                $token"
+    Write-Host "==========================================="
+    & $exe tunnel --config $config run photo3d
+    exit $LASTEXITCODE
+}
+
 Write-Host "==> Apro il tunnel sulla porta $porta (Ctrl+C per chiudere)"
 Write-Host "    Token di accesso: $token" -ForegroundColor Green
 Write-Host "    Copia qui sotto l'indirizzo https://....trycloudflare.com e mettilo"
