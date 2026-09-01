@@ -298,6 +298,12 @@ struct ServerWindowContent: View {
             motore = installatore
             await installatore.aggiorna()
         }
+        // All'avvio automatico la prima richiesta parte quando il server sta ancora salendo e
+        // fallisce in silenzio: il riquadro restava su "Installa" con il motore già installato.
+        // Appena il server è davvero su, si richiede lo stato.
+        .onChange(of: server.isRunning) { _, adesso in
+            if adesso { Task { await motore?.aggiorna() } }
+        }
     }
 
     // MARK: - Log
