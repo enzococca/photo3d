@@ -1,0 +1,69 @@
+"""Involucri sui binari OpenMVS e traduzione del loro stdout in PROGRESS.
+
+I binari stampano già le loro percentuali: qui si riscrivono nel formato che la coda legge,
+esattamente come odm_job.py fa con le percentuali di NodeODM.
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+from pathlib import Path
+from typing import Callable
+
+PERCENTUALE = re.compile(r"\b(\d{1,3})%")
+LIVELLI = {"preview": "3", "medium": "2", "high": "1"}
+
+
+def percentuale(riga: str) -> float | None:
+    m = PERCENTUALE.search(riga)
+    if not m:
+        return None
+    valore = float(m.group(1))
+    return valore if 0.0 <= valore <= 100.0 else None
+
+
+def opzioni_densificazione(preset: str, cuda: bool) -> list[str]:
+    opzioni = ["--resolution-level", LIVELLI.get(preset, "2")]
+    if cuda:
+        opzioni += ["--cuda-device", "0"]
+    return opzioni
+
+
+def opzioni_texture(preset: str) -> list[str]:
+    """4096 in anteprima, 8192 altrove: una texture grande su un preset veloce è sprecata."""
+    return ["--max-texture-size", "4096" if preset == "preview" else "8192"]
+
+
+def esegui(binario: Path, argomenti: list[str], fase: str,
+           log: Callable[[str], None], avanza: Callable[[str, float], None]) -> None:
+    argv = [str(binario), *[str(a) for a in argomenti]]
+    log("COMANDO " + " ".join(argv))
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, bufsize=1)
+    ultima = -1.0
+    for riga in proc.stdout:
+        riga = riga.rstrip("\n")
+        pct = percentuale(riga)
+        if pct is not None and pct != ultima:
+            ultima = pct
+            avanza(fase, pct)
+        else:
+            log(riga)
+    if proc.wait() != 0:
+        raise RuntimeError("%s ha risposto %d" % (Path(argv[0]).name, proc.returncode))
+
+
+def densifica(openmvs: Path, lavoro: Path, preset: str, cuda: bool,
+              log: Callable[[str], None], avanza: Callable[[str, float], None]) -> Path:
+    """Da COLMAP a una nuvola densa. Ritorna il .mvs denso."""
+    scena = lavoro / "scene.mvs"
+    esegui(openmvs / "InterfaceCOLMAP",
+           ["-i", lavoro, "-o", scena, "--image-folder", lavoro.parent / "photos"],
+           "buildDepthMaps", log, avanza)
+    esegui(openmvs / "DensifyPointCloud",
+           [scena, *opzioni_densificazione(preset, cuda), "-w", lavoro],
+           "buildDepthMaps", log, avanza)
+    denso = lavoro / "scene_dense.mvs"
+    if not denso.is_file():
+        raise RuntimeError("DensifyPointCloud non ha prodotto %s" % denso.name)
+    return denso
