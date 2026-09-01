@@ -15,6 +15,8 @@ final class ModelDownloadCenter: NSObject {
     private(set) var states: [UUID: State] = [:]
     private(set) var fractions: [UUID: Double] = [:]
     private var pending: [UUID: Set<String>] = [:]
+    /// byte (scritti, attesi) per file: la barra avanza sull'INSIEME dei tre, non solo sull'obj
+    private var byteProgress: [UUID: [String: (Int64, Int64)]] = [:]
     private var targets: [UUID: URL] = [:]
     private var backgroundCompletion: (() -> Void)?
 
@@ -41,6 +43,7 @@ final class ModelDownloadCenter: NSObject {
         pending[sessionID] = Set(Self.names)
         states[sessionID] = .downloading(0, Self.names.count)
         fractions[sessionID] = 0
+        byteProgress[sessionID] = [:]
         let client = ServerClient(endpoint: endpoint)
         for name in Self.names {
             let task = session.downloadTask(with: client.modelFileRequest(sessionID: sessionID, filename: name))
@@ -82,6 +85,17 @@ final class ModelDownloadCenter: NSObject {
         }
     }
 
+    /// Frazione sull'insieme: somma dei byte scritti su somma degli attesi noti finora.
+    /// Prima contava solo model.obj e la barra restava ferma durante texture e mtl.
+    private func aggiornaByte(id: UUID, name: String, scritti: Int64, attesi: Int64) {
+        var perFile = byteProgress[id] ?? [:]
+        perFile[name] = (scritti, attesi)
+        byteProgress[id] = perFile
+        let totAttesi = perFile.values.reduce(Int64(0)) { $0 + $1.1 }
+        let totScritti = perFile.values.reduce(Int64(0)) { $0 + $1.0 }
+        if totAttesi > 0 { fractions[id] = Double(totScritti) / Double(totAttesi) }
+    }
+
     private func fileFailed(id: UUID, message: String) {
         guard pending[id] != nil else { return }
         pending[id] = nil
@@ -121,9 +135,10 @@ extension ModelDownloadCenter: URLSessionDownloadDelegate {
                                 didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
                                 totalBytesExpectedToWrite: Int64) {
         guard let (id, name, _) = Self.parse(downloadTask.taskDescription),
-              name == "model.obj", totalBytesExpectedToWrite > 0 else { return }
-        let f = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
-        Task { @MainActor in self.fractions[id] = f }
+              totalBytesExpectedToWrite > 0 else { return }
+        Task { @MainActor in self.aggiornaByte(id: id, name: name,
+                                               scritti: totalBytesWritten,
+                                               attesi: totalBytesExpectedToWrite) }
     }
 
     nonisolated func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {

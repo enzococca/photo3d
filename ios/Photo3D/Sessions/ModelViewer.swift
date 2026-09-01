@@ -17,6 +17,7 @@ struct ModelViewer: View {
     @State private var sceneNuvola: SCNScene?
     @State private var modo: ModoVista = .mesh
     @State private var caricoNuvola = false
+    @State private var frazioneNuvola: Double?
     @State private var erroreNuvola: String?
 
     enum ModoVista: String, CaseIterable { case mesh = "Mesh", nuvola = "Nuvola" }
@@ -36,7 +37,12 @@ struct ModelViewer: View {
                     SceneKitView(scene: sceneNuvola, background: UIColor(background),
                                  pickMode: false) { _, _ in }
                 } else if modo == .nuvola, caricoNuvola {
-                    ProgressView("Scarico la nuvola…")
+                    if let frazioneNuvola {
+                        ProgressView(value: frazioneNuvola) { Text("Scarico la nuvola…") }
+                            .frame(maxWidth: 280)
+                    } else {
+                        ProgressView("Scarico la nuvola…")
+                    }
                 } else if modo == .nuvola, let erroreNuvola {
                     ContentUnavailableView("Nuvola non disponibile", systemImage: "aqi.medium",
                                            description: Text(erroreNuvola))
@@ -227,10 +233,24 @@ struct ModelViewer: View {
             if let pronta = nuvolaInCache {
                 file = pronta
             } else if let richiesta = cloudRequest {
-                let (dati, risposta) = try await URLSession.shared.data(for: richiesta)
+                // byte per byte, così la barra dice la verità anche sul tunnel lento
+                let (flusso, risposta) = try await URLSession.shared.bytes(for: richiesta)
                 guard (risposta as? HTTPURLResponse)?.statusCode == 200 else {
                     throw URLError(.fileDoesNotExist)
                 }
+                let attesi = risposta.expectedContentLength
+                var dati = Data()
+                if attesi > 0 { dati.reserveCapacity(Int(attesi)) }
+                var daUltimo = 0
+                for try await byte in flusso {
+                    dati.append(byte)
+                    daUltimo += 1
+                    if daUltimo >= 262_144 {   // aggiorna la barra ogni 256 KB
+                        daUltimo = 0
+                        if attesi > 0 { frazioneNuvola = Double(dati.count) / Double(attesi) }
+                    }
+                }
+                frazioneNuvola = nil
                 let dest = url.deletingLastPathComponent().appending(path: "nuvola.ply")
                 try dati.write(to: dest)
                 file = dest
