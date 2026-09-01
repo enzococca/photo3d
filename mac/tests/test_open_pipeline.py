@@ -1,7 +1,7 @@
 import pytest
 import numpy as np
 
-from photo3d_server.open_pipeline import sfm, dense, scala
+from photo3d_server.open_pipeline import sfm, dense, scala, pulizia
 
 
 def test_lato_massimo_per_preset():
@@ -244,3 +244,37 @@ def test_calcola_tocco_nel_vuoto_lascia_senza_scala():
 
     assert risultato is None
     assert any("senza scala" in l for l in logs)
+
+
+# ============================================================================
+# pulizia.py: RANSAC plane removal, DBSCAN seed cluster, outlier removal
+# ============================================================================
+
+def test_grappolo_del_seme_non_e_il_piu_grande():
+    """La lezione della ciotola: 'il grappolo più grande' sbaglia quando il tavolo è enorme."""
+    punti = np.array([[0.0, 0, 0], [0.1, 0, 0], [0.2, 0, 0],   # tavolo, grappolo 0
+                      [5.0, 0, 0], [5.1, 0, 0]])                # oggetto, grappolo 1
+    etichette = np.array([0, 0, 0, 1, 1])
+    seme = np.array([5.05, 0.0, 0.0])
+    assert pulizia.grappolo_del_seme(etichette, punti, seme) == 1
+
+
+def test_grappolo_del_seme_ignora_il_rumore():
+    """DBSCAN marca il rumore con -1: un seme finito lì non deve scegliere il rumore."""
+    punti = np.array([[0.0, 0, 0], [5.0, 0, 0], [5.1, 0, 0]])
+    etichette = np.array([-1, 1, 1])
+    assert pulizia.grappolo_del_seme(etichette, punti, np.array([0.01, 0.0, 0.0])) == 1
+
+
+def test_la_pulizia_si_tira_indietro_se_toglie_troppo():
+    """Il guscio visivo al 96% aveva cancellato tutto: da qui in poi non può più succedere."""
+    righe = []
+    assert pulizia.applica_o_rinuncia(10_000, 9_000, righe.append) is True
+    assert pulizia.applica_o_rinuncia(10_000, 500, righe.append) is False
+    assert any("tiro indietro" in r for r in righe)
+
+
+def test_soglia_di_rinuncia_al_novanta_per_cento():
+    assert pulizia.SOGLIA_RINUNCIA == pytest.approx(0.10)
+    assert pulizia.applica_o_rinuncia(1000, 100, lambda r: None) is True
+    assert pulizia.applica_o_rinuncia(1000, 99, lambda r: None) is False
