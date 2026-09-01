@@ -116,6 +116,8 @@ class ProcessingQueue:
                         self.storage.update(session_id, stage=m.group(1), progress=float(m.group(2)))
 
                 st = self.storage.status(session_id)
+                for riga in self._intestazione(st):
+                    on_line(riga)
                 self._write_scale_file(st, on_line)
                 if st.get("useMasks") and not st.get("objectPoint"):
                     on_line("INFO maschere: nessun punto oggetto toccato, passo saltato")
@@ -144,6 +146,7 @@ class ProcessingQueue:
                             masksFor=signature,
                         )
 
+                on_line("COMANDO " + " ".join(argv))
                 code = self.runner(argv, env, on_line)
             if code == 0:
                 result = self._read_result(ms_dir)
@@ -245,6 +248,33 @@ class ProcessingQueue:
             log(f"INFO scala: stecca trovata in {photo.stem} ({hit['squares']} tacche)")
             return {"method": "ruler", "photo": photo.stem, "a": list(a), "b": list(b), "lengthMM": length}
         return None
+
+    def _versioni(self, motore: str) -> str:
+        """Che cosa ha fatto davvero il lavoro: percorso, nodo o manifest del motore."""
+        if motore == "open":
+            from . import engines
+
+            m = engines.manifest() or {}
+            return "pycolmap %s, open3d %s, openmvs %s, cuda %s" % (
+                m.get("pycolmap", "?"), m.get("open3d", "?"),
+                m.get("openmvs", "?"), m.get("cuda", "?"),
+            )
+        if motore == "odm":
+            return self.settings.odm_node
+        return str(self.settings.metashape_app)
+
+    def _intestazione(self, st: dict) -> list[str]:
+        motore = st.get("engine") or "metashape"
+        maschere = "sì" if st.get("useMasks") and st.get("objectPoint") else "no"
+        return [
+            "=== Photo3D %s ===" % now_iso(),
+            "sessione: %s (%s)" % (st.get("name"), st.get("id")),
+            "motore: %s" % motore,
+            "preset: %s" % st.get("preset"),
+            "foto: %d" % (st.get("photoCount") or 0),
+            "maschere: %s" % maschere,
+            "versioni: %s" % self._versioni(motore),
+        ]
 
     def _default_mask_runner(
         self,

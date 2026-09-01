@@ -282,3 +282,26 @@ def test_tap_beats_auto_ruler(storage, settings, monkeypatch):
     q.process(SID)
     import json
     assert json.loads((d / "scale.json").read_text())["method"] == "tap"
+
+
+def test_il_log_si_apre_con_motore_preset_e_versioni(storage, settings):
+    """Un log riaperto fra sei mesi deve dire con che cosa era stato fatto il lavoro."""
+    prepare(storage)
+    storage.update(SID, engine="odm")
+    q = ProcessingQueue(storage, settings, runner=script_runner([], result={}))
+    q.process(SID)
+    testo = (storage.metashape_dir(SID) / "log.txt").read_text()
+    assert "motore: odm" in testo
+    assert "preset: high" in testo
+    assert "foto: 1" in testo
+    assert settings.odm_node in testo
+
+
+def test_il_log_riporta_il_comando_lanciato(storage, settings):
+    """'sta elaborando' non basta: si deve vedere che cosa è stato eseguito."""
+    prepare(storage)
+    q = ProcessingQueue(storage, settings, runner=script_runner([], result={}))
+    q.process(SID)
+    testo = (storage.metashape_dir(SID) / "log.txt").read_text()
+    assert "COMANDO " in testo
+    assert str(settings.metashape_app) in testo
