@@ -184,14 +184,15 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             fh.seek(inizio)
             blocco = fh.read(max_bytes)
         prossimo = inizio + len(blocco)
-        # Se non abbiamo raggiunto la fine, tronchiamo solo righe complete
-        if prossimo < size:
+        # Tronchiamo a righe intere: se il blocco non termina con newline, lo deferiscilo
+        if not blocco.endswith(b"\n"):
             taglio = blocco.rfind(b"\n")
             if taglio >= 0:
+                # C'è una newline all'interno, tronchiamo a quella
                 blocco = blocco[: taglio + 1]
                 prossimo = inizio + taglio + 1
             else:
-                # Nessuna newline in max_bytes: leggi fino alla prossima newline o EOF
+                # Nessuna newline nel blocco, leggi oltre per trovarne una
                 with open(path, "rb") as fh:
                     fh.seek(prossimo)
                     extra = fh.read()
@@ -200,8 +201,9 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
                         blocco = blocco + extra[: taglio_extra + 1]
                         prossimo = inizio + len(blocco)
                     else:
-                        blocco = blocco + extra
-                        prossimo = inizio + len(blocco)
+                        # Nessuna newline nemmeno nel resto del file, deferiscilo
+                        blocco = b""
+                        prossimo = inizio
         return {
             "engine": motore,
             "fase": st.get("stage"),

@@ -311,3 +311,19 @@ def test_log_senza_file_risponde_200_vuoto(client):
 def test_log_di_sessione_sconosciuta_404(client):
     r = client.get("/api/sessions/00000000-0000-4000-8000-000000000000/log")
     assert r.status_code == 404
+
+
+def test_log_con_riga_incompleta_non_la_ritorna(client, storage):
+    """Se l'ultima riga non ha newline (writer mid-line), non la ritorna finché non è completa.
+    Questo testa il contratto della docstring: righe a metà non arrivano spezzate al client."""
+    client.post("/api/sessions", json=BODY)
+    log = storage.metashape_dir(SID) / "log.txt"
+    log.write_text("INFO uno\nINFO incompleta")  # no trailing newline
+    primo = client.get(f"/api/sessions/{SID}/log").json()
+    assert primo["righe"] == ["INFO uno"]
+    assert primo["prossimo"] == len("INFO uno\n")
+
+    # Completa la riga aggiungendo il newline e il resto
+    log.write_text("INFO uno\nINFO incompleta ora completa\n")
+    secondo = client.get(f"/api/sessions/{SID}/log", params={"da": primo["prossimo"]}).json()
+    assert secondo["righe"] == ["INFO incompleta ora completa"]
