@@ -52,6 +52,19 @@ def cuda_presente() -> bool:
     return sys.platform != "darwin" and shutil.which("nvidia-smi") is not None
 
 
+def binario_supporta_cuda(openmvs: Path) -> bool:
+    """La build CPU non conosce --cuda-device: passarglielo la farebbe esplodere.
+    Si chiede al binario stesso, dopo lo scompattamento."""
+    densify = openmvs / ("DensifyPointCloud.exe" if os.name == "nt" else "DensifyPointCloud")
+    if not densify.is_file():
+        return False
+    try:
+        esito = subprocess.run([str(densify), "--help"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return "--cuda-device" in (esito.stdout + esito.stderr)
+
+
 def _sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -186,7 +199,8 @@ def installa(log: Log, solo_scarica: bool = False,
         "open3d": OPEN3D,
         "openmvs": OPENMVS,
         "piattaforma": chiave_piattaforma(),
-        "cuda": cuda_presente(),
+        # nvidia-smi da solo non basta: le build auto-installate sono CPU, serve chiederlo al binario
+        "cuda": cuda_presente() and binario_supporta_cuda(mvs),
         "sha256": sha,
         "data": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
     }

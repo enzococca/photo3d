@@ -38,12 +38,14 @@ def ricostruisci(foto_dir: Path, lavoro: Path, preset: str,
         raise RuntimeError("nessuna foto in %s" % foto_dir)
     avanza("addPhotos", 100.0)
 
-    opzioni = pycolmap.SiftExtractionOptions()
+    # nomi verificati contro il motore installato (pycolmap 4.1.1) il 2026-09-01:
+    # extract_features vuole image_names ed extraction_options, non image_list/sift_options.
+    opzioni = pycolmap.FeatureExtractionOptions()
     opzioni.max_image_size = lato_massimo(preset)
     # camera unica: lo zoom dell'app è bloccato a 1x, quindi un solo set di intrinseci per tutte.
     log("INFO %d foto, camera unica, lato massimo %d px" % (len(foto), lato_massimo(preset)))
-    pycolmap.extract_features(database_path=db, image_path=foto_dir, image_list=foto,
-                              camera_mode=pycolmap.CameraMode.SINGLE, sift_options=opzioni)
+    pycolmap.extract_features(database_path=db, image_path=foto_dir, image_names=foto,
+                              camera_mode=pycolmap.CameraMode.SINGLE, extraction_options=opzioni)
     avanza("matchPhotos", 50.0)
 
     if modo_abbinamento(len(foto)) == "esaustivo":

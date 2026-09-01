@@ -54,7 +54,8 @@ def guscio_visivo(punti: np.ndarray, ricostruzione, masks_dir, frazione_minima: 
             continue
         maschera = np.asarray(Image.open(percorso).convert("L"))
         camera = ricostruzione.cameras[immagine.camera_id]
-        in_cam = immagine.cam_from_world * punti
+        # in pycolmap 4.1.1 cam_from_world è un metodo, non una proprietà
+        in_cam = immagine.cam_from_world() * punti
         davanti = in_cam[:, 2] > 0
         if not davanti.any():
             continue

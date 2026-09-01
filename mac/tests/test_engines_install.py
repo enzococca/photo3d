@@ -51,6 +51,16 @@ def test_installazione_scrive_il_manifest_per_ultimo(dove, monkeypatch):
     assert any("pycolmap==" + inst.PYCOLMAP in " ".join(c) for c in uv.comandi)
 
 
+def test_cuda_richiede_sia_la_gpu_che_la_build(dove, monkeypatch):
+    """nvidia-smi da solo non basta: le build auto-installate sono CPU."""
+    monkeypatch.setattr(inst, "cuda_presente", lambda: True)
+    monkeypatch.setattr(inst, "binario_supporta_cuda", lambda _p: False)
+    monkeypatch.setattr(inst, "trova_uv", lambda log: "uv")
+    monkeypatch.setattr(inst.sys, "platform", "linux")
+    dati = inst.installa(lambda r: None, esegui=FintoUv(dove), scaricatore=scaricatore_ok)
+    assert dati["cuda"] is False
+
+
 def test_checksum_sbagliato_non_lascia_niente(dove, monkeypatch):
     monkeypatch.setattr(inst, "trova_uv", lambda log: "uv")
     monkeypatch.setattr(inst.sys, "platform", "linux")

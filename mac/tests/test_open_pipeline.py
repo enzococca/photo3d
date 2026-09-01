@@ -119,7 +119,8 @@ class FintaPosa:
 
 class FintaImmagine:
     def __init__(self, nome): self.name = nome; self.camera_id = 1
-    cam_from_world = FintaPosa()
+    # in pycolmap 4.1.1 cam_from_world è un metodo, non una proprietà
+    def cam_from_world(self): return FintaPosa()
 
 
 def test_raggio_dal_punto_principale():

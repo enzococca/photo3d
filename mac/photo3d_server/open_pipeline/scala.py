@@ -17,7 +17,8 @@ def raggio(camera, immagine, punto_px) -> tuple[np.ndarray, np.ndarray]:
     """(origine, direzione unitaria) nel mondo, per un punto in pixel sull'immagine."""
     normalizzato = camera.cam_from_img(np.asarray([punto_px], dtype=float))[0]
     dir_cam = np.array([normalizzato[0], normalizzato[1], 1.0])
-    posa = immagine.cam_from_world.inverse()
+    # in pycolmap 4.1.1 cam_from_world è un metodo, non una proprietà
+    posa = immagine.cam_from_world().inverse()
     origine = np.asarray(posa.translation, dtype=float)
     direzione = np.asarray(posa.rotation.matrix(), dtype=float) @ dir_cam
     return origine, direzione / np.linalg.norm(direzione)
