@@ -277,3 +277,37 @@ def test_merge_requires_two_existing_sessions(client, storage):
     make_uploaded(client, storage, "A" * 32, "Solo uno")
     assert client.post("/api/merge", json={"sessions": ["A" * 32, "manca"], "method": "masked"}).status_code == 404
     assert client.post("/api/merge", json={"sessions": ["A" * 32], "method": "masked"}).status_code == 422
+
+
+def test_log_legge_da_un_offset(client, storage):
+    """Il polling manda solo il nuovo: 'prossimo' riparte da dove si era arrivati."""
+    client.post("/api/sessions", json=BODY)
+    log = storage.metashape_dir(SID) / "log.txt"
+    log.write_text("INFO uno\nINFO due\n")
+    primo = client.get(f"/api/sessions/{SID}/log").json()
+    assert primo["righe"] == ["INFO uno", "INFO due"]
+    log.write_text("INFO uno\nINFO due\nINFO tre\n")
+    secondo = client.get(f"/api/sessions/{SID}/log", params={"da": primo["prossimo"]}).json()
+    assert secondo["righe"] == ["INFO tre"]
+
+
+def test_log_non_taglia_le_righe_a_meta(client, storage):
+    """Con un tetto di byte piccolo si restituiscono solo righe intere."""
+    client.post("/api/sessions", json=BODY)
+    (storage.metashape_dir(SID) / "log.txt").write_text("INFO una riga lunghissima\nINFO due\n")
+    r = client.get(f"/api/sessions/{SID}/log", params={"max_bytes": 20}).json()
+    assert r["righe"] == ["INFO una riga lunghissima"]
+    assert r["prossimo"] == len("INFO una riga lunghissima\n")
+
+
+def test_log_senza_file_risponde_200_vuoto(client):
+    """Lavoro non ancora partito: non è un errore, è un registro vuoto."""
+    client.post("/api/sessions", json=BODY)
+    r = client.get(f"/api/sessions/{SID}/log")
+    assert r.status_code == 200
+    assert r.json() == {"engine": "metashape", "fase": None, "righe": [], "prossimo": 0}
+
+
+def test_log_di_sessione_sconosciuta_404(client):
+    r = client.get("/api/sessions/00000000-0000-4000-8000-000000000000/log")
+    assert r.status_code == 404

@@ -169,6 +169,46 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
     def get_session(session_id: str) -> dict:
         return _status_or_404(session_id)
 
+    @app.get("/api/sessions/{session_id}/log")
+    def session_log(session_id: str, da: int = 0, max_bytes: int = 200_000) -> dict:
+        """Coda di metashape/log.txt a partire da un byte: il polling manda solo il nuovo.
+        Restituisce righe intere, così una riga a metà non arriva spezzata al client."""
+        st = _status_or_404(session_id)
+        motore = st.get("engine") or "metashape"
+        path = storage.metashape_dir(session_id) / "log.txt"
+        if not path.is_file():
+            return {"engine": motore, "fase": st.get("stage"), "righe": [], "prossimo": 0}
+        size = path.stat().st_size
+        inizio = max(0, min(da, size))
+        with open(path, "rb") as fh:
+            fh.seek(inizio)
+            blocco = fh.read(max_bytes)
+        prossimo = inizio + len(blocco)
+        # Se non abbiamo raggiunto la fine, tronchiamo solo righe complete
+        if prossimo < size:
+            taglio = blocco.rfind(b"\n")
+            if taglio >= 0:
+                blocco = blocco[: taglio + 1]
+                prossimo = inizio + taglio + 1
+            else:
+                # Nessuna newline in max_bytes: leggi fino alla prossima newline o EOF
+                with open(path, "rb") as fh:
+                    fh.seek(prossimo)
+                    extra = fh.read()
+                    taglio_extra = extra.find(b"\n")
+                    if taglio_extra >= 0:
+                        blocco = blocco + extra[: taglio_extra + 1]
+                        prossimo = inizio + len(blocco)
+                    else:
+                        blocco = blocco + extra
+                        prossimo = inizio + len(blocco)
+        return {
+            "engine": motore,
+            "fase": st.get("stage"),
+            "righe": blocco.decode("utf-8", "replace").splitlines(),
+            "prossimo": prossimo,
+        }
+
     @app.put("/api/sessions/{session_id}/photos/{filename}")
     async def upload_photo(session_id: str, filename: str, request: Request) -> dict:
         if not PHOTO_NAME_RE.match(filename):
