@@ -99,7 +99,10 @@ def main() -> int:
     ricostruzione.write(str(lavoro))
 
     denso = dense.densifica(openmvs, lavoro, preset, cuda, info, progress)
-    nuvola = o3d.io.read_point_cloud(str(denso.with_suffix(".ply")))
+    nuvola_ply = denso.with_suffix(".ply")
+    nuvola = o3d.io.read_point_cloud(str(nuvola_ply))
+    if len(nuvola.points) == 0:
+        raise RuntimeError("nuvola densa vuota o non trovata: atteso %s" % nuvola_ply)
     punti = np.asarray(nuvola.points)
     progress("buildPointCloud", 30.0)
 
@@ -142,9 +145,13 @@ def main() -> int:
 
     dense.esegui(openmvs / "ReconstructMesh", [denso, "-w", lavoro], "buildModel", info, progress)
     mesh_mvs = lavoro / "scene_dense_mesh.mvs"
+    if not mesh_mvs.is_file():
+        raise RuntimeError("ReconstructMesh non ha prodotto %s" % mesh_mvs.name)
     if cuda and preset != "preview":
         dense.esegui(openmvs / "RefineMesh", [mesh_mvs, "-w", lavoro], "buildModel", info, progress)
         mesh_mvs = lavoro / "scene_dense_mesh_refine.mvs"
+        if not mesh_mvs.is_file():
+            raise RuntimeError("RefineMesh non ha prodotto %s" % mesh_mvs.name)
     dense.esegui(openmvs / "TextureMesh",
                  [mesh_mvs, "-w", lavoro, "--export-type", "obj",
                   *dense.opzioni_texture(preset)], "buildTexture", info, progress)
