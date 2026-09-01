@@ -137,7 +137,7 @@ final class ServerController {
                     : .failed(String(format: String(localized: "The server exited with code %d."), proc.terminationStatus))
             }
         }
-        AppLog.write("server start: \(uvPath) \(arguments.joined(separator: " "))")
+        AppLog.write("server start: \(eseguibile) \(arguments.joined(separator: " "))")
         do {
             try process.run()
             self.process = process

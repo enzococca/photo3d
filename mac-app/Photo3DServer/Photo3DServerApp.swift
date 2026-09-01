@@ -1,7 +1,19 @@
 import SwiftUI
 
+/// Alla chiusura dell'app i processi figli (server e tunnel) vanno fermati QUI:
+/// nessun bottone viene premuto quando l'utente fa Cmd-Q, e un figlio dimenticato
+/// resta in ascolto sulla porta — il riavvio successivo muore con "address already in use".
+final class ChiusuraPulita: NSObject, NSApplicationDelegate {
+    static var allaChiusura: (() -> Void)?
+    func applicationWillTerminate(_ notification: Notification) {
+        Self.allaChiusura?()
+        Thread.sleep(forTimeInterval: 0.3)   // il tempo di consegnare i SIGTERM
+    }
+}
+
 @main
 struct Photo3DServerApp: App {
+    @NSApplicationDelegateAdaptor(ChiusuraPulita.self) private var chiusura
     @State private var environment = PythonEnvironment()
     @State private var settings = ServerSettings()
     @State private var server: ServerController
@@ -10,7 +22,16 @@ struct Photo3DServerApp: App {
     init() {
         let env = PythonEnvironment()
         _environment = State(initialValue: env)
-        _server = State(initialValue: ServerController(environment: env))
+        let controllore = ServerController(environment: env)
+        _server = State(initialValue: controllore)
+        let accesso = AccessController()
+        _access = State(initialValue: accesso)
+        ChiusuraPulita.allaChiusura = {
+            MainActor.assumeIsolated {
+                controllore.stop()
+                accesso.ferma()
+            }
+        }
     }
 
     var body: some Scene {
