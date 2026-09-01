@@ -96,9 +96,21 @@ def main() -> int:
     info("motore open, preset %s, %d foto, cuda %s" % (preset, len(foto), cuda))
 
     ricostruzione = sfm.ricostruisci(session_dir / "photos", lavoro, preset, info, progress)
-    ricostruzione.write(str(lavoro))
+    modello = lavoro / "modello"
+    modello.mkdir(exist_ok=True)
+    ricostruzione.write(str(modello))
 
-    denso = dense.densifica(openmvs, lavoro, preset, cuda, info, progress)
+    # OpenMVS vuole immagini pinhole non distorte: COLMAP le produce con undistort_images,
+    # che scrive uno spazio a sé (images/ + sparse/) su cui InterfaceCOLMAP lavora coi suoi
+    # default, senza bisogno di --image-folder.
+    progress("buildDepthMaps", 0.0)
+    spazio = lavoro / "denso"
+    info("undistorco le immagini per OpenMVS (spazio %s)" % spazio.name)
+    import pycolmap  # locale, come gli altri: il venv del server non ce l'ha
+    pycolmap.undistort_images(output_path=str(spazio), input_path=str(modello),
+                              image_path=str(session_dir / "photos"))
+
+    denso = dense.densifica(openmvs, spazio, preset, cuda, info, progress)
     nuvola_ply = denso.with_suffix(".ply")
     nuvola = o3d.io.read_point_cloud(str(nuvola_ply))
     if len(nuvola.points) == 0:
@@ -143,22 +155,22 @@ def main() -> int:
     o3d.io.write_point_cloud(str(uscite["pointCloud"]), nuvola)
     progress("exportPointCloud", 100.0)
 
-    dense.esegui(openmvs / "ReconstructMesh", [denso, "-w", lavoro], "buildModel", info, progress)
-    mesh_mvs = lavoro / "scene_dense_mesh.mvs"
+    dense.esegui(openmvs / "ReconstructMesh", [denso, "-w", spazio], "buildModel", info, progress)
+    mesh_mvs = spazio / "scene_dense_mesh.mvs"
     if not mesh_mvs.is_file():
         raise RuntimeError("ReconstructMesh non ha prodotto %s" % mesh_mvs.name)
     if cuda and preset != "preview":
-        dense.esegui(openmvs / "RefineMesh", [mesh_mvs, "-w", lavoro], "buildModel", info, progress)
-        mesh_mvs = lavoro / "scene_dense_mesh_refine.mvs"
+        dense.esegui(openmvs / "RefineMesh", [mesh_mvs, "-w", spazio], "buildModel", info, progress)
+        mesh_mvs = spazio / "scene_dense_mesh_refine.mvs"
         if not mesh_mvs.is_file():
             raise RuntimeError("RefineMesh non ha prodotto %s" % mesh_mvs.name)
     dense.esegui(openmvs / "TextureMesh",
-                 [mesh_mvs, "-w", lavoro, "--export-type", "obj",
+                 [mesh_mvs, "-w", spazio, "--export-type", "obj",
                   *dense.opzioni_texture(preset)], "buildTexture", info, progress)
 
-    prodotta = next(lavoro.glob("*_texture.obj"), None) or next(lavoro.glob("*mesh*.obj"), None)
+    prodotta = next(spazio.glob("*_texture.obj"), None) or next(spazio.glob("*mesh*.obj"), None)
     if prodotta is None:
-        raise RuntimeError("TextureMesh non ha prodotto nessun .obj in %s" % lavoro)
+        raise RuntimeError("TextureMesh non ha prodotto nessun .obj in %s" % spazio)
     mesh = o3d.io.read_triangle_mesh(str(prodotta), enable_post_processing=True)
     esporta.applica_fattore(mesh, fattore)
     o3d.io.write_triangle_mesh(str(uscite["model"]), mesh, write_triangle_uvs=True)

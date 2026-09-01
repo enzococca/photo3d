@@ -53,17 +53,26 @@ def esegui(binario: Path, argomenti: list[str], fase: str,
         raise RuntimeError("%s ha risposto %d" % (Path(argv[0]).name, proc.returncode))
 
 
-def densifica(openmvs: Path, lavoro: Path, preset: str, cuda: bool,
+def densifica(openmvs: Path, spazio: Path, preset: str, cuda: bool,
               log: Callable[[str], None], avanza: Callable[[str, float], None]) -> Path:
-    """Da COLMAP a una nuvola densa. Ritorna il .mvs denso."""
-    scena = lavoro / "scene.mvs"
+    """Da COLMAP a una nuvola densa. Ritorna il .mvs denso.
+
+    `spazio` è lo spazio di lavoro COLMAP prodotto da `pycolmap.undistort_images`
+    (il chiamante lo costruisce): contiene `images/` con le foto già raddrizzate a
+    pinhole e `sparse/` col modello nello stesso sistema. InterfaceCOLMAP legge
+    entrambi coi suoi valori di default — la cartella immagini è relativa a `-i` —
+    quindi qui non serve mai indicargliela esplicitamente. Il chiamante legge anche
+    `scene_dense.ply`, fratello del .mvs ritornato: OpenMVS lo scrive accanto, non
+    lo dichiara qui.
+    """
+    scena = spazio / "scene.mvs"
     esegui(openmvs / "InterfaceCOLMAP",
-           ["-i", lavoro, "-o", scena, "--image-folder", lavoro.parent / "photos"],
+           ["-i", spazio, "-o", scena],
            "buildDepthMaps", log, avanza)
     esegui(openmvs / "DensifyPointCloud",
-           [scena, *opzioni_densificazione(preset, cuda), "-w", lavoro],
+           [scena, *opzioni_densificazione(preset, cuda), "-w", spazio],
            "buildDepthMaps", log, avanza)
-    denso = lavoro / "scene_dense.mvs"
+    denso = spazio / "scene_dense.mvs"
     if not denso.is_file():
         raise RuntimeError("DensifyPointCloud non ha prodotto %s" % denso.name)
     return denso

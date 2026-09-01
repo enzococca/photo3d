@@ -66,6 +66,35 @@ def test_esegui_traduce_le_percentuali_in_progress(monkeypatch, tmp_path):
     assert avanzamenti == [("buildDepthMaps", 10.0), ("buildDepthMaps", 90.0)]
 
 
+def test_densifica_usa_lo_spazio_undistorto_senza_image_folder(monkeypatch, tmp_path):
+    """InterfaceCOLMAP legge images/ e sparse/ dentro lo spazio: niente --image-folder."""
+    spazio = tmp_path / "denso"
+    spazio.mkdir()
+    (spazio / "scene_dense.mvs").touch()
+    chiamate = []
+
+    class FintoProc:
+        returncode = 0
+        stdout = iter(())
+        def wait(self): return 0
+
+    def finto_popen(argv, **kwargs):
+        chiamate.append([str(a) for a in argv])
+        return FintoProc()
+
+    monkeypatch.setattr(dense.subprocess, "Popen", finto_popen)
+    openmvs = tmp_path / "openmvs"
+    denso = dense.densifica(openmvs, spazio, "medium", cuda=False,
+                            log=lambda r: None, avanza=lambda f, p: None)
+
+    assert chiamate[0] == [str(openmvs / "InterfaceCOLMAP"), "-i", str(spazio),
+                           "-o", str(spazio / "scene.mvs")]
+    assert not any("--image-folder" in a for a in chiamate[0])
+    assert chiamate[1][0] == str(openmvs / "DensifyPointCloud")
+    assert "-w" in chiamate[1] and str(spazio) in chiamate[1]
+    assert denso == spazio / "scene_dense.mvs"
+
+
 def test_punto_sul_raggio_prende_il_piu_vicino_alla_camera():
     """Fra i punti dentro il cilindro vince quello davanti, che è la superficie vista."""
     origine = np.array([0.0, 0.0, 0.0])
