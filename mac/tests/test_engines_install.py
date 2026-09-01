@@ -3,12 +3,103 @@ import json
 import pytest
 
 from photo3d_server.engines import registry
+from photo3d_server.engines import install as inst
 
 
 @pytest.fixture
 def dove(tmp_path, monkeypatch):
     monkeypatch.setenv("PHOTO3D_ENGINES", str(tmp_path / "engines"))
     return tmp_path / "engines" / "open"
+
+
+class FintoUv:
+    """Al posto di uv e xattr: registra i comandi e crea i file che avrebbero creato."""
+
+    def __init__(self, dove):
+        self.comandi = []
+        self.dove = dove
+
+    def __call__(self, argv, log):
+        self.comandi.append(argv)
+        if "venv" in argv:
+            py = self.dove / "py" / ".venv" / "bin"
+            py.mkdir(parents=True, exist_ok=True)
+            (py / "python").write_text("#!/bin/sh\n")
+
+
+def finto_zip(percorso):
+    import zipfile
+    with zipfile.ZipFile(percorso, "w") as z:
+        z.writestr("OpenMVS/DensifyPointCloud", "binario finto")
+        z.writestr("OpenMVS/ReconstructMesh", "binario finto")
+
+
+def scaricatore_ok(url, dest, sha, log):
+    finto_zip(dest)
+
+
+def test_installazione_scrive_il_manifest_per_ultimo(dove, monkeypatch):
+    """Il manifest è la bandiera di 'installato': prima di lui non deve esistere."""
+    monkeypatch.setattr(inst, "trova_uv", lambda log: "uv")
+    monkeypatch.setattr(inst.sys, "platform", "linux")
+    righe = []
+    uv = FintoUv(dove)
+    dati = inst.installa(righe.append, esegui=uv, scaricatore=scaricatore_ok)
+    assert dati["openmvs"] == inst.OPENMVS
+    assert (dove / "manifest.json").is_file()
+    assert (dove / "openmvs" / "DensifyPointCloud").is_file(), "lo zip va appiattito di un livello"
+    assert any("pycolmap==" + inst.PYCOLMAP in " ".join(c) for c in uv.comandi)
+
+
+def test_checksum_sbagliato_non_lascia_niente(dove, monkeypatch):
+    monkeypatch.setattr(inst, "trova_uv", lambda log: "uv")
+    monkeypatch.setattr(inst.sys, "platform", "linux")
+
+    def scaricatore_rotto(url, dest, sha, log):
+        raise RuntimeError("sha256 diverso da quello atteso per %s: abc" % dest.name)
+
+    with pytest.raises(RuntimeError, match="sha256"):
+        inst.installa(lambda r: None, esegui=FintoUv(dove), scaricatore=scaricatore_rotto)
+    assert not (dove / "manifest.json").exists()
+
+
+def test_solo_scarica_riempie_la_cache_ma_non_installa(dove, monkeypatch):
+    """Preparazione per il campo: la cartella si riempie, il motore resta spento."""
+    monkeypatch.setattr(inst, "trova_uv", lambda log: "uv")
+    monkeypatch.setattr(inst.sys, "platform", "linux")
+    inst.installa(lambda r: None, solo_scarica=True,
+                  esegui=FintoUv(dove), scaricatore=scaricatore_ok)
+    assert (dove / "_cache" / inst.BINARI["linux"][0]).is_file()
+    assert not (dove / "manifest.json").exists()
+
+
+def test_mac_intel_si_ferma_prima_di_toccare_il_disco(dove, monkeypatch):
+    monkeypatch.setattr(inst.registry.sys, "platform", "darwin")
+    monkeypatch.setattr(inst.registry.platform, "machine", lambda: "x86_64")
+    with pytest.raises(RuntimeError, match="Apple Silicon"):
+        inst.installa(lambda r: None, esegui=FintoUv(dove), scaricatore=scaricatore_ok)
+    assert not dove.exists()
+
+
+def test_sha256_del_file_scaricato_viene_verificato(tmp_path, monkeypatch):
+    """Il vero scaricatore rifiuta un file che non corrisponde alla firma attesa."""
+    finto = tmp_path / "finto.zip"
+    finto_zip(finto)
+
+    class FintaRisposta:
+        def __init__(self, dati): self.dati = dati
+        def read(self, n=-1):
+            d, self.dati = self.dati, b""
+            return d
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    import photo3d_server.engines.install as modulo
+    monkeypatch.setattr(modulo.urllib.request, "urlopen",
+                        lambda url, timeout=0: FintaRisposta(finto.read_bytes()))
+    with pytest.raises(RuntimeError, match="sha256"):
+        modulo.scarica("https://esempio/x.zip", tmp_path / "out.zip", "0" * 64, lambda r: None)
+    assert not (tmp_path / "out.zip").exists()
 
 
 def test_non_disponibile_se_manca_tutto(dove):
