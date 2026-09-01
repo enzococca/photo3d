@@ -198,6 +198,17 @@ class Finestra:
         self.stato.set("Server acceso")
         self.bottone.configure(text="Ferma")
         self._scrivi("Server avviato sulla porta %d, cartella %s" % (impostazioni.port, radice))
+        # la stessa verita' che mostra l'app Mac: i motori ci sono?
+        try:
+            import urllib.request as _u
+
+            with _u.urlopen(impostazioni.odm_node.rstrip("/") + "/info", timeout=0.6) as _r:
+                self._scrivi("ODM: raggiungibile su %s" % impostazioni.odm_node)
+        except OSError:
+            self._scrivi("ODM: non raggiungibile (docker non avviato?)")
+        from . import engines as _eng
+
+        self._scrivi("Motore open: %s" % ("installato" if _eng.available("open") else "non installato"))
         if impostazioni.token:
             self._scrivi("Le richieste devono portare la parola d'ordine.")
         self._aggiorna_indirizzi()

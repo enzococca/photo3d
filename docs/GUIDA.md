@@ -339,6 +339,13 @@ configurazione di un tunnel con nome (`config-photo3d.yml`), sia il bottone dell
 avvio. La configurazione si prepara una volta sola con `cloudflared tunnel login`,
 `cloudflared tunnel create photo3d` e il record DNS del sottodominio.
 
+**Tunnel sempre acceso, anche dopo un riavvio**: un LaunchAgent utente
+(`~/Library/LaunchAgents/com.enzo.photo3d.tunnel.plist`) dice a macOS di avviare
+`cloudflared tunnel run photo3d` al login e di rilanciarlo se cade (`KeepAlive`).
+Così l'indirizzo fisso vive per conto suo: non dipende né dal bottone dell'app né da
+un terminale aperto. Il diario sta in `~/Library/Logs/photo3d-tunnel.log`; per fermarlo
+davvero: `launchctl bootout gui/$(id -u)/com.enzo.photo3d.tunnel`.
+
 Su Windows: tasto destro su `tunnel.ps1` → *Esegui con PowerShell* (solo la parola d'ordine:
 `genera-token.ps1`).
 
