@@ -418,3 +418,17 @@ def test_log_con_riga_incompleta_non_la_ritorna(client, storage):
     log.write_text("INFO uno\nINFO incompleta ora completa\n")
     secondo = client.get(f"/api/sessions/{SID}/log", params={"da": primo["prossimo"]}).json()
     assert secondo["righe"] == ["INFO incompleta ora completa"]
+
+
+def test_nuvola_ply_servita_e_confinata(client, storage):
+    """La nuvola si serve col nome di qualunque motore, ma mai da fuori la sessione."""
+    client.post("/api/sessions", json=BODY)
+    r = client.get(f"/api/sessions/{SID}/pointcloud.ply")
+    assert r.status_code == 404
+    (storage.metashape_dir(SID) / "pointcloud.ply").write_bytes(b"ply finto")
+    r = client.get(f"/api/sessions/{SID}/pointcloud.ply")
+    assert r.status_code == 200 and r.content == b"ply finto"
+    # un outputs.pointCloud che punta FUORI dalla sessione non deve essere servito
+    (storage.metashape_dir(SID) / "pointcloud.ply").unlink()
+    storage.update(SID, outputs={"pointCloud": "/etc/hosts"})
+    assert client.get(f"/api/sessions/{SID}/pointcloud.ply").status_code == 404

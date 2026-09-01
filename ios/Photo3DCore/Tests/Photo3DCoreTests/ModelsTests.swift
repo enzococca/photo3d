@@ -88,3 +88,56 @@ extension ModelsTests {
         #expect(ServerEndpoint(host: "fe80::1", port: 8765).baseURL.absoluteString == "http://[fe80::1]:8765")
     }
 }
+
+extension ModelsTests {
+    private func plyAscii() -> Data {
+        Data("""
+        ply
+        format ascii 1.0
+        element vertex 3
+        property float x
+        property float y
+        property float z
+        property uchar red
+        property uchar green
+        property uchar blue
+        end_header
+        0 0 0 255 0 0
+        1 0 0 0 255 0
+        0 1 0 0 0 255
+        """.utf8)
+    }
+
+    @Test func plyAsciiConColori() throws {
+        let n = try NuvolaPLY.carica(da: plyAscii())
+        #expect(n.punti.count == 3)
+        #expect(n.colori?.count == 3)
+        #expect(n.punti[1] == SIMD3<Float>(1, 0, 0))
+        #expect(n.colori?[0] == SIMD3<Float>(1, 0, 0))
+    }
+
+    @Test func plyBinarioConProprietaExtraDaSaltare() throws {
+        // binary_little_endian con una proprietà "confidence" in mezzo, come Metashape
+        let testa = ["ply", "format binary_little_endian 1.0", "element vertex 2",
+                     "property float x", "property float y", "property float z",
+                     "property uchar red", "property uchar green", "property uchar blue",
+                     "property float confidence", "end_header", ""].joined(separator: "\n")
+        var d = Data(testa.utf8)   // finisce esattamente con "end_header\n"
+        func f(_ v: Float) -> [UInt8] { withUnsafeBytes(of: v.bitPattern.littleEndian) { Array($0) } }
+        d.append(contentsOf: f(1) + f(2) + f(3) + [10, 20, 30] + f(0.9))
+        d.append(contentsOf: f(4) + f(5) + f(6) + [40, 50, 60] + f(0.1))
+        let n = try NuvolaPLY.carica(da: d)
+        #expect(n.punti == [SIMD3<Float>(1, 2, 3), SIMD3<Float>(4, 5, 6)])
+        #expect(n.colori?[1] == SIMD3<Float>(40.0/255, 50.0/255, 60.0/255))
+    }
+
+    @Test func plySottocampionaOltreIlTetto() throws {
+        let n = try NuvolaPLY.carica(da: plyAscii(), massimoPunti: 1)
+        #expect(n.punti.count == 1)   // passo 3: resta il primo
+    }
+
+    @Test func plyRifiutaFormatiIgnoti() {
+        let d = Data("ply\nformat binary_big_endian 1.0\nend_header\n".utf8)
+        #expect(throws: NuvolaPLY.Errore.self) { try NuvolaPLY.carica(da: d) }
+    }
+}

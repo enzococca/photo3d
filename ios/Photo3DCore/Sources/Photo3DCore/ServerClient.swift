@@ -104,6 +104,13 @@ public struct ServerClient: Sendable {
         return r
     }
 
+    /// La nuvola di punti colorata (PLY), qualunque motore l'abbia scritta.
+    public func pointCloudRequest(sessionID: UUID) -> URLRequest {
+        var r = request("GET", "/api/sessions/\(sessionID.uuidString)/pointcloud.ply")
+        r.timeoutInterval = 300
+        return r
+    }
+
     public func exportRequest(sessionID: UUID) -> URLRequest {
         var r = request("GET", "/api/sessions/\(sessionID.uuidString)/export.zip")
         r.timeoutInterval = 120

@@ -11,8 +11,15 @@ extension URL: @retroactive Identifiable {
 /// due tocchi tagliano una sezione 2D lungo la linea, come la vedi.
 struct ModelViewer: View {
     let url: URL                    // model.obj nella cartella con mtl e texture
+    var cloudRequest: URLRequest?   // nuvola di punti colorata, scaricata solo se la chiedi
     @Environment(\.dismiss) private var dismiss
     @State private var scene: SCNScene?
+    @State private var sceneNuvola: SCNScene?
+    @State private var modo: ModoVista = .mesh
+    @State private var caricoNuvola = false
+    @State private var erroreNuvola: String?
+
+    enum ModoVista: String, CaseIterable { case mesh = "Mesh", nuvola = "Nuvola" }
     @State private var error: String?
     @State private var background = Color.white
     @State private var pickMode = false
@@ -25,7 +32,15 @@ struct ModelViewer: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let scene {
+                if modo == .nuvola, let sceneNuvola {
+                    SceneKitView(scene: sceneNuvola, background: UIColor(background),
+                                 pickMode: false) { _, _ in }
+                } else if modo == .nuvola, caricoNuvola {
+                    ProgressView("Scarico la nuvola…")
+                } else if modo == .nuvola, let erroreNuvola {
+                    ContentUnavailableView("Nuvola non disponibile", systemImage: "aqi.medium",
+                                           description: Text(erroreNuvola))
+                } else if let scene {
                     SceneKitView(scene: scene, background: UIColor(background),
                                  pickMode: pickMode) { point, camera in
                         pickedPoint(point, camera: camera, in: scene)
@@ -44,6 +59,18 @@ struct ModelViewer: View {
                     ColorPicker("Sfondo", selection: $background, supportsOpacity: false)
                         .labelsHidden()
                 }
+                ToolbarItem(placement: .principal) {
+                    if cloudRequest != nil || nuvolaInCache != nil {
+                        Picker("Vista", selection: $modo) {
+                            ForEach(ModoVista.allCases, id: \.self) { Text($0.rawValue) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(maxWidth: 220)
+                        .onChange(of: modo) { _, nuovo in
+                            if nuovo == .nuvola { Task { await caricaNuvola() } }
+                        }
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
                         pickMode.toggle()
@@ -51,7 +78,7 @@ struct ModelViewer: View {
                     } label: {
                         Image(systemName: pickMode ? "scissors.circle.fill" : "scissors")
                     }
-                    .disabled(scene == nil)
+                    .disabled(scene == nil || modo == .nuvola)
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     if !board.isEmpty {
@@ -183,6 +210,74 @@ struct ModelViewer: View {
         case .failure(let e):
             error = e.localizedDescription
         }
+    }
+
+    /// Nuvola già scaricata accanto all'obj, se c'è.
+    private var nuvolaInCache: URL? {
+        let f = url.deletingLastPathComponent().appending(path: "nuvola.ply")
+        return FileManager.default.fileExists(atPath: f.path) ? f : nil
+    }
+
+    private func caricaNuvola() async {
+        guard sceneNuvola == nil, !caricoNuvola else { return }
+        caricoNuvola = true
+        defer { caricoNuvola = false }
+        do {
+            let file: URL
+            if let pronta = nuvolaInCache {
+                file = pronta
+            } else if let richiesta = cloudRequest {
+                let (dati, risposta) = try await URLSession.shared.data(for: richiesta)
+                guard (risposta as? HTTPURLResponse)?.statusCode == 200 else {
+                    throw URLError(.fileDoesNotExist)
+                }
+                let dest = url.deletingLastPathComponent().appending(path: "nuvola.ply")
+                try dati.write(to: dest)
+                file = dest
+            } else {
+                erroreNuvola = "Questa sessione non ha una nuvola esportata."
+                return
+            }
+            let dati = try Data(contentsOf: file)
+            let scena: SCNScene = try await Task.detached(priority: .userInitiated) {
+                let nuvola = try NuvolaPLY.carica(da: dati)
+                let scena = Self.scenaAPunti(nuvola)
+                Self.recenterAndFrame(scena)
+                return scena
+            }.value
+            scena.background.contents = UIColor(background)
+            sceneNuvola = scena
+            erroreNuvola = nil
+        } catch {
+            erroreNuvola = error.localizedDescription
+        }
+    }
+
+    /// Geometria a punti con colore per vertice: la nuvola si mostra così com'è,
+    /// senza luci (lightingModel constant) perché i colori sono già quelli veri.
+    private static func scenaAPunti(_ nuvola: NuvolaPLY) -> SCNScene {
+        let vertici = SCNGeometrySource(vertices: nuvola.punti.map { SCNVector3($0.x, $0.y, $0.z) })
+        var sorgenti = [vertici]
+        if let colori = nuvola.colori {
+            let dati = colori.withUnsafeBufferPointer { Data(buffer: $0) }
+            sorgenti.append(SCNGeometrySource(
+                data: dati, semantic: .color, vectorCount: colori.count,
+                usesFloatComponents: true, componentsPerVector: 3,
+                bytesPerComponent: MemoryLayout<Float>.size, dataOffset: 0,
+                dataStride: MemoryLayout<SIMD3<Float>>.stride))
+        }
+        let elemento = SCNGeometryElement(indices: Array(0..<Int32(nuvola.punti.count)),
+                                          primitiveType: .point)
+        elemento.pointSize = 4
+        elemento.minimumPointScreenSpaceRadius = 1
+        elemento.maximumPointScreenSpaceRadius = 8
+        let geometria = SCNGeometry(sources: sorgenti, elements: [elemento])
+        let materiale = SCNMaterial()
+        materiale.lightingModel = .constant
+        geometria.materials = [materiale]
+        let scena = SCNScene()
+        scena.rootNode.addChildNode(SCNNode(geometry: geometria))
+        return scena
     }
 
     /// Il modello viene RICENTRATO nell'origine e inquadrato da una camera esplicita:

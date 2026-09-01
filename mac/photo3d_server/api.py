@@ -280,6 +280,26 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             raise HTTPException(status_code=404, detail="Modello non ancora disponibile")
         return Response(content=path.read_bytes(), media_type=types[filename])
 
+    @app.get("/api/sessions/{session_id}/pointcloud.ply")
+    def point_cloud_file(session_id: str) -> Response:
+        """La nuvola di punti colorata, per il visore. Ogni motore la chiama a modo suo:
+        nuvola.ply (open), pointcloud.ply (Metashape), o il percorso in outputs.pointCloud
+        (ODM) — che si serve solo se sta DENTRO la cartella della sessione."""
+        st = _status_or_404(session_id)
+        candidati = [storage.metashape_dir(session_id) / n for n in ("nuvola.ply", "pointcloud.ply")]
+        dichiarato = (st.get("outputs") or {}).get("pointCloud")
+        if dichiarato:
+            percorso = Path(dichiarato)
+            try:
+                percorso.resolve().relative_to(Path(st["directory"]).resolve())
+                candidati.append(percorso)
+            except ValueError:
+                pass  # fuori dalla sessione: non si serve
+        for c in candidati:
+            if c.is_file():
+                return Response(content=c.read_bytes(), media_type="application/octet-stream")
+        raise HTTPException(status_code=404, detail="Nuvola non disponibile")
+
     @app.get("/api/sessions/{session_id}/export.zip")
     def export_model(session_id: str) -> Response:
         _status_or_404(session_id)

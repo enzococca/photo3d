@@ -211,7 +211,9 @@ struct SessionDetailView: View {
                                    set: { v in mutate { $0.subfolder = v } }))
         }
         .sheet(item: $shareItem) { item in ShareSheet(items: [item.url]) }
-        .sheet(item: $modelURL) { url in ModelViewer(url: url) }
+        .sheet(item: $modelURL) { url in
+            ModelViewer(url: url, cloudRequest: client?.pointCloudRequest(sessionID: session.id))
+        }
         .onChange(of: downloads.state(for: sessionID)) { _, state in
             if case .ready(let url) = state { modelURL = url; downloads.reset(sessionID) }
         }
