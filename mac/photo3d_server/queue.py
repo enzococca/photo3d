@@ -98,6 +98,8 @@ class ProcessingQueue:
             argv = [str(engine_registry.python_open()), "-m", "photo3d_server.colmap_job"]
             env["PYTHONPATH"] = str(Path(__file__).parent.parent)
             env["PHOTO3D_OPENMVS"] = str(engine_registry.openmvs_dir())
+            manifest = engine_registry.manifest() or {}
+            env["PHOTO3D_CUDA"] = "1" if manifest.get("cuda") else "0"
         else:
             argv = [str(self.settings.metashape_app), "-r", str(JOB_SCRIPT)]
         return argv, env

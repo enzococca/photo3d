@@ -320,3 +320,4 @@ def test_build_command_del_motore_open(storage, settings, monkeypatch, tmp_path)
     assert argv[1:] == ["-m", "photo3d_server.colmap_job"]
     assert env["PHOTO3D_OPENMVS"] == str(registry.openmvs_dir())
     assert "photo3d_server" not in env["PYTHONPATH"], "il PYTHONPATH punta alla cartella che CONTIENE il pacchetto"
+    assert env["PHOTO3D_CUDA"] == "0", "senza manifest (motore non installato) niente GPU"

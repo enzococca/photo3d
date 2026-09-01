@@ -1,7 +1,7 @@
 import pytest
 import numpy as np
 
-from photo3d_server.open_pipeline import sfm, dense, scala, pulizia
+from photo3d_server.open_pipeline import sfm, dense, scala, pulizia, esporta
 
 
 def test_lato_massimo_per_preset():
@@ -303,3 +303,21 @@ def test_guscio_tiene_i_punti_che_nessuna_maschera_vede():
     """Senza informazione non si butta: è la regola che ha salvato la ciotola."""
     tenuti = pulizia.decide_guscio(np.array([0]), np.array([0]), frazione_minima=0.6)
     assert tenuti.tolist() == [True]
+
+
+def test_nomi_uscita_sono_quelli_che_le_app_si_aspettano(tmp_path):
+    nomi = esporta.nomi_uscita(tmp_path)
+    assert nomi["model"].name == "model.obj"
+    assert nomi["pointCloud"].name == "nuvola.ply"
+    assert nomi["model"].parent == tmp_path
+
+
+def test_applica_fattore_scala_attorno_all_origine():
+    punti = np.array([[1.0, 0.0, 0.0], [0.0, 2.0, 0.0]])
+    scalati = esporta.applica_fattore_ai_punti(punti, 10.0)
+    assert np.allclose(scalati, [[10.0, 0, 0], [0, 20.0, 0]])
+
+
+def test_fattore_none_lascia_i_punti_come_sono():
+    punti = np.array([[1.0, 2.0, 3.0]])
+    assert np.allclose(esporta.applica_fattore_ai_punti(punti, None), punti)

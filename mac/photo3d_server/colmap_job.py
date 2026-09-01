@@ -75,11 +75,97 @@ def scrivi_risultato(ms_dir: Path, outputs: dict, stats: dict, scala: dict | Non
 
 
 def main() -> int:
+    import numpy as np
+    import open3d as o3d
+
+    from .open_pipeline import dense, esporta, pulizia, scala as scala_mod, sfm
+
     session_dir = Path(os.environ["PHOTO3D_SESSION_DIR"])
     preset = os.environ.get("PHOTO3D_PRESET", "medium")
     openmvs = Path(os.environ["PHOTO3D_OPENMVS"])
-    info("motore open, preset %s, cartella %s" % (preset, session_dir))
-    raise SystemExit("pipeline non ancora collegata")  # Task 16 la completa
+    ms_dir = session_dir / "metashape"
+    ms_dir.mkdir(exist_ok=True)
+    lavoro = ms_dir / "open"
+    lavoro.mkdir(exist_ok=True)
+    cuda = os.environ.get("PHOTO3D_CUDA") == "1"
+
+    foto = trova_foto(session_dir)
+    basta, motivo = spazio_sufficiente(session_dir, len(foto))
+    if not basta:
+        raise RuntimeError(motivo)
+    info("motore open, preset %s, %d foto, cuda %s" % (preset, len(foto), cuda))
+
+    ricostruzione = sfm.ricostruisci(session_dir / "photos", lavoro, preset, info, progress)
+    ricostruzione.write(str(lavoro))
+
+    denso = dense.densifica(openmvs, lavoro, preset, cuda, info, progress)
+    nuvola = o3d.io.read_point_cloud(str(denso.with_suffix(".ply")))
+    punti = np.asarray(nuvola.points)
+    progress("buildPointCloud", 30.0)
+
+    # 1) la scala PRIMA della pulizia: la stecca sta sul tavolo, non sull'oggetto
+    scala_info = None
+    percorso_scala = session_dir / "scale.json"
+    if percorso_scala.is_file():
+        scala_info = scala_mod.calcola(json.loads(percorso_scala.read_text()),
+                                       ricostruzione, punti, info)
+    fattore = scala_info["factor"] if scala_info else None
+    progress("buildPointCloud", 55.0)
+
+    # 2) la pulizia, col seme preso dal tocco
+    if usa_maschere(session_dir):
+        sess = json.loads((session_dir / "session.json").read_text())
+        tocco = sess["objectPoint"]
+        nome = sess.get("objectPhoto") or foto[0].name
+        stem = nome.rsplit(".", 1)[0]
+        immagine = next((im for im in ricostruzione.images.values()
+                         if im.name.rsplit(".", 1)[0] == stem), None)
+        seme = None
+        if immagine is not None:
+            camera = ricostruzione.cameras[immagine.camera_id]
+            px = [tocco["x"] * camera.width, tocco["y"] * camera.height]
+            origine, direzione = scala_mod.raggio(camera, immagine, px)
+            diagonale = float(np.linalg.norm(punti.max(axis=0) - punti.min(axis=0)))
+            seme = scala_mod.punto_sul_raggio(punti, origine, direzione, diagonale * 0.01)
+        if seme is None:
+            info("il punto toccato non si ritrova nella nuvola: salto la pulizia")
+        else:
+            nuvola = pulizia.pulisci(
+                nuvola, seme, fattore, info,
+                maschere={"ricostruzione": ricostruzione, "cartella": session_dir / "masks"})
+    progress("buildPointCloud", 100.0)
+
+    uscite = esporta.nomi_uscita(ms_dir)
+    esporta.applica_fattore(nuvola, fattore)
+    o3d.io.write_point_cloud(str(uscite["pointCloud"]), nuvola)
+    progress("exportPointCloud", 100.0)
+
+    dense.esegui(openmvs / "ReconstructMesh", [denso, "-w", lavoro], "buildModel", info, progress)
+    mesh_mvs = lavoro / "scene_dense_mesh.mvs"
+    if cuda and preset != "preview":
+        dense.esegui(openmvs / "RefineMesh", [mesh_mvs, "-w", lavoro], "buildModel", info, progress)
+        mesh_mvs = lavoro / "scene_dense_mesh_refine.mvs"
+    dense.esegui(openmvs / "TextureMesh",
+                 [mesh_mvs, "-w", lavoro, "--export-type", "obj",
+                  *dense.opzioni_texture(preset)], "buildTexture", info, progress)
+
+    prodotta = next(lavoro.glob("*_texture.obj"), None) or next(lavoro.glob("*mesh*.obj"), None)
+    if prodotta is None:
+        raise RuntimeError("TextureMesh non ha prodotto nessun .obj in %s" % lavoro)
+    mesh = o3d.io.read_triangle_mesh(str(prodotta), enable_post_processing=True)
+    esporta.applica_fattore(mesh, fattore)
+    o3d.io.write_triangle_mesh(str(uscite["model"]), mesh, write_triangle_uvs=True)
+    progress("exportModel", 100.0)
+
+    scrivi_risultato(
+        ms_dir,
+        outputs={"model": str(uscite["model"]), "pointCloud": str(uscite["pointCloud"]),
+                 "directory": str(ms_dir)},
+        stats={"camerasTotal": len(foto), "camerasAligned": ricostruzione.num_reg_images(),
+               "faces": len(mesh.triangles), "masked": usa_maschere(session_dir)},
+        scala=scala_info,
+    )
+    return 0
 
 
 if __name__ == "__main__":
