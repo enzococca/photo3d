@@ -67,10 +67,15 @@ def test_solo_scarica_riempie_la_cache_ma_non_installa(dove, monkeypatch):
     """Preparazione per il campo: la cartella si riempie, il motore resta spento."""
     monkeypatch.setattr(inst, "trova_uv", lambda log: "uv")
     monkeypatch.setattr(inst.sys, "platform", "linux")
+    # Pre-crea un manifest per verificare che solo_scarica lo preserva
+    dove.mkdir(parents=True, exist_ok=True)
+    (dove / "manifest.json").write_text(json.dumps({"openmvs": "2.4.0"}))
     inst.installa(lambda r: None, solo_scarica=True,
                   esegui=FintoUv(dove), scaricatore=scaricatore_ok)
     assert (dove / "_cache" / inst.BINARI["linux"][0]).is_file()
-    assert not (dove / "manifest.json").exists()
+    # Il manifest deve sopravvivere a solo_scarica
+    assert (dove / "manifest.json").is_file()
+    assert json.loads((dove / "manifest.json").read_text())["openmvs"] == "2.4.0"
 
 
 def test_mac_intel_si_ferma_prima_di_toccare_il_disco(dove, monkeypatch):
@@ -100,6 +105,27 @@ def test_sha256_del_file_scaricato_viene_verificato(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="sha256"):
         modulo.scarica("https://esempio/x.zip", tmp_path / "out.zip", "0" * 64, lambda r: None)
     assert not (tmp_path / "out.zip").exists()
+
+
+def test_url_non_https_viene_rifiutato(tmp_path):
+    """Il vero scaricatore rifiuta URL http: https è richiesto."""
+    with pytest.raises(RuntimeError, match="https"):
+        inst.scarica("http://esempio/x.zip", tmp_path / "x.zip", "0" * 64, lambda r: None)
+    # Non deve aver creato niente
+    assert not (tmp_path / "x.zip").exists()
+
+
+def test_su_mac_toglie_la_quarantena_ai_binari(dove, monkeypatch):
+    """Su Mac, i binari presi da uno zip sono de-quarantinati perché altrimenti Gatekeeper li blocca."""
+    monkeypatch.setattr(inst.registry.sys, "platform", "darwin")
+    monkeypatch.setattr(inst.registry.platform, "machine", lambda: "arm64")
+    monkeypatch.setattr(inst.sys, "platform", "darwin")
+    monkeypatch.setattr(inst, "trova_uv", lambda log: "uv")
+    uv = FintoUv(dove)
+    inst.installa(lambda r: None, esegui=uv, scaricatore=scaricatore_ok)
+    # Verifica che il comando xattr sia stato eseguito con i flag esatti
+    xattr_cmd = ["/usr/bin/xattr", "-dr", "com.apple.quarantine", str(inst.registry.openmvs_dir())]
+    assert xattr_cmd in uv.comandi, f"Comando xattr non trovato tra {uv.comandi}"
 
 
 def test_non_disponibile_se_manca_tutto(dove):

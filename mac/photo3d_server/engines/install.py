@@ -125,7 +125,6 @@ def installa(log: Log, solo_scarica: bool = False,
     dove = registry.cartella_open()
     cache = dove / "_cache"
     cache.mkdir(parents=True, exist_ok=True)
-    (dove / "manifest.json").unlink(missing_ok=True)  # da qui in poi vale "non installato"
 
     uv = trova_uv(log)
     esegui([uv, "python", "install", "3.12"], log)
@@ -135,6 +134,13 @@ def installa(log: Log, solo_scarica: bool = False,
     zip_path = cache / nome
     if not zip_path.is_file():
         scaricatore(BASE_MVS + nome, zip_path, sha, log)
+    else:
+        # Verifica il file cache: potrebbe essere corrotto, modificato o disk corruption
+        trovato = _sha256(zip_path)
+        if trovato != sha:
+            log("INFO file cache corrotto o modificato, scarico di nuovo")
+            zip_path.unlink()
+            scaricatore(BASE_MVS + nome, zip_path, sha, log)
     log("PROGRESS install 45")
 
     if solo_scarica:
@@ -146,6 +152,10 @@ def installa(log: Log, solo_scarica: bool = False,
         log("INFO cache pronta in %s: da qui l'installazione funziona senza rete" % cache)
         log("PROGRESS install 100")
         return {"soloScarica": True, "cache": str(cache)}
+
+    # Invalida il manifest solo qui, prima della prima operazione che muta il motore.
+    # Cache e download non invalidano l'installazione: il manifest sopravvive a loro.
+    (dove / "manifest.json").unlink(missing_ok=True)
 
     venv = dove / "py" / ".venv"
     esegui([uv, "venv", "--relocatable", "--python", "3.12", str(venv)], log)
