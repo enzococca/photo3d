@@ -30,8 +30,16 @@ def opzioni_densificazione(preset: str, cuda: bool) -> list[str]:
 
 
 def opzioni_texture(preset: str) -> list[str]:
-    """4096 in anteprima, 8192 altrove: una texture grande su un preset veloce è sprecata."""
-    return ["--max-texture-size", "4096" if preset == "preview" else "8192"]
+    """4096 in anteprima, 8192 altrove: una texture grande su un preset veloce è sprecata.
+
+    Seam leveling SPENTO (globale e locale) e riempimento grigio scuro: verificato dal vivo
+    il 2026-09-01 su una ciotola quasi nera — il livellamento di OpenMVS 2.4.0 sui valori
+    vicini allo zero satura i canali (bordi psichedelici) e schiaccia le patch a nero pieno.
+    Meglio qualche cucitura di tono che una texture inventata; i reperti scuri sono il nostro
+    caso normale."""
+    return ["--max-texture-size", "4096" if preset == "preview" else "8192",
+            "--global-seam-leveling", "0", "--local-seam-leveling", "0",
+            "--empty-color", "2105376"]
 
 
 def esegui(binario: Path, argomenti: list[str], fase: str,

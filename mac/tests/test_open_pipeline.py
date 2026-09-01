@@ -45,6 +45,15 @@ def test_texture_piu_piccola_solo_in_anteprima():
     assert dense.opzioni_texture("high")[1] == "8192"
 
 
+def test_texture_senza_seam_leveling_sui_reperti_scuri():
+    """Su una ciotola quasi nera il livellamento di OpenMVS esplode (verificato dal vivo):
+    bordi saturi e patch schiacciate a nero. Va spento in entrambe le forme."""
+    o = dense.opzioni_texture("medium")
+    assert o[o.index("--global-seam-leveling") + 1] == "0"
+    assert o[o.index("--local-seam-leveling") + 1] == "0"
+    assert o[o.index("--empty-color") + 1] == "2105376"
+
+
 def test_senza_cuda_niente_uso_della_gpu():
     assert "--cuda-device" not in dense.opzioni_densificazione("high", cuda=False)
     assert "--cuda-device" in dense.opzioni_densificazione("high", cuda=True)
