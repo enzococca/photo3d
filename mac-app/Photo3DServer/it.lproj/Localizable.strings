@@ -47,6 +47,7 @@
 "Server running" = "Server acceso";
 "Server source not found in the bundle" = "Sorgente del server non trovato nel pacchetto";
 "Server stopped (error)" = "Server fermo (errore)";
+"Show in Finder" = "Mostra nel Finder";
 "Start" = "Avvia";
 "Start at login" = "Avvia all'apertura";
 "Start the server" = "Avvia il server";

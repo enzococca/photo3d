@@ -47,6 +47,7 @@
 "Server running" = "Server running";
 "Server source not found in the bundle" = "Server source not found in the bundle";
 "Server stopped (error)" = "Server stopped (error)";
+"Show in Finder" = "Show in Finder";
 "Start" = "Start";
 "Start at login" = "Start at login";
 "Start the server" = "Start the server";

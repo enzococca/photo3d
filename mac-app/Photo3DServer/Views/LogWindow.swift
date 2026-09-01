@@ -86,6 +86,10 @@ struct LogWindow: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(righeFiltrate.joined(separator: "\n"), forType: .string)
             }
+            Button(String(localized: "Show in Finder")) {
+                Task { await mostraNelFinder() }
+            }
+            .disabled(sorgente != .elaborazione || sessioneScelta == nil)
         }
     }
 
@@ -125,5 +129,25 @@ struct LogWindow: View {
     struct Sessione: Decodable, Identifiable {
         let id: String
         let name: String
+    }
+
+    private func mostraNelFinder() async {
+        guard sorgente == .elaborazione, let id = sessioneScelta else { return }
+        let porta = settings.port
+        let token = access.tokenAttivo ? access.token : nil
+        guard let url = URL(string: "http://127.0.0.1:\(porta)/api/sessions/\(id)") else { return }
+        var richiesta = URLRequest(url: url)
+        if let token { richiesta.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
+        guard let (dati, _) = try? await URLSession.shared.data(for: richiesta),
+              let dettaglio = try? JSONDecoder().decode(DettaglioSessione.self, from: dati),
+              let directory = dettaglio.directory else {
+            print("DEBUG Mostra nel Finder: impossibile leggere la cartella della sessione \(id)")
+            return
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: directory + "/metashape/log.txt")])
+    }
+
+    struct DettaglioSessione: Decodable {
+        let directory: String?
     }
 }

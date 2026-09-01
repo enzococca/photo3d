@@ -75,11 +75,20 @@ riempie la cache, così l'installazione vera funziona anche senza connessione.
 **Cosa sapere:**
 
 - sul Mac è da tre a cinque volte più lento di Metashape, perché OpenMVS lì gira solo su CPU;
-  con una GPU NVIDIA su Windows i tempi tornano paragonabili;
+  l'installazione automatica è **CPU-only su ogni piattaforma**, Windows compreso: i tempi
+  tornano paragonabili solo installando a mano la build CUDA di OpenMVS, non con l'installer;
+- **per farlo**: installa prima il motore nel modo normale (`--installa-motore open`), poi
+  scarica `OpenMVS_Windows_x64_CUDA.7z` dalla release GitHub di OpenMVS v2.4.0 ed estrailo
+  sopra `…\Photo3D\engines\open\openmvs\`, sostituendo i binari; infine apri `manifest.json`
+  (nella stessa cartella `open`) e metti a mano `"cuda": true`. Non rilanciare l'installazione
+  dopo aver sostituito i binari: cancellerebbe di nuovo quella cartella e la riempirebbe con
+  la build CPU, perdendo la sostituzione;
 - i **Mac Intel** non sono supportati (pycolmap pubblica solo la versione Apple Silicon);
 - la scala funziona col **tocco** e con la **stecca**; i marker codificati no, quelli restano
   solo su Metashape;
 - la fusione di due lati non è ancora disponibile su questo motore;
+- durante la fase **Mappe di profondità** la barra di avanzamento riparte da zero più volte:
+  sono le sottofasi interne di OpenMVS (stima, filtro, fusione), non un blocco;
 - un primo ciclo completo su Apple Silicon (64 foto, preset veloce) ha richiesto circa dieci minuti.
 
 ## 3. Installa l'app sul telefono
