@@ -1,0 +1,30 @@
+# La guida pubblicata (enzococca.github.io/photo3d-guida) vive in un repo a parte:
+# questo workflow la tiene allineata da solo a ogni modifica di docs/ — mai più
+# l'edizione online rimasta indietro rispetto al repo.
+name: Guida pubblicata
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/index.html", "docs/en.html", "docs/img/**"]
+
+jobs:
+  sincronizza:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: enzococca/photo3d-guida
+          ssh-key: ${{ secrets.GUIDA_DEPLOY_KEY }}
+          path: guida
+      - name: Copia e pubblica
+        run: |
+          cp docs/index.html docs/en.html guida/
+          rsync -a --delete docs/img/ guida/img/ 2>/dev/null || cp -R docs/img/. guida/img/
+          cd guida
+          git config user.name "enzo"
+          git config user.email "enzo.ccc@gmail.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "guida sincronizzata da photo3d/docs"
+          git push

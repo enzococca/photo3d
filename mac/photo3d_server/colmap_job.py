@@ -28,7 +28,8 @@ def progress(fase: str, pct: float) -> None:
 
 
 def info(msg: str) -> None:
-    print("INFO " + msg, flush=True)
+    # i moduli della pipeline a volte passano righe gia' prefissate: niente "INFO INFO"
+    print(msg if msg.startswith(("INFO ", "COMANDO ")) else "INFO " + msg, flush=True)
 
 
 def comando(argv: list[str]) -> None:

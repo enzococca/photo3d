@@ -28,6 +28,10 @@ struct LogWindow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             barra
+            if sorgente == .elaborazione, let e = lettore?.errore {
+                Label(e, systemImage: "wifi.exclamationmark")
+                    .font(.caption).foregroundStyle(.orange).lineLimit(1)
+            }
             ScrollViewReader { scorri in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {

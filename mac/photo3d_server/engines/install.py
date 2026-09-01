@@ -35,7 +35,11 @@ BINARI = {
               "7104ae1ddd6ca38fbca9e0e4a70b20af59e21e0b497eb7181c864fbf38ca8d00"),
 }
 PESO_MB = {"darwin": 220, "win32": 145, "linux": 670}
-PACCHETTI = ["pycolmap==" + PYCOLMAP, "open3d==" + OPEN3D, "numpy", "pillow"]
+# Tutte le versioni sono fissate: quelle di numpy e pillow sono le collaudate il 2026-09-01.
+# Le wheel arrivano da PyPI su https con versioni puntuali ma senza sha256 fissato come per lo
+# zip OpenMVS: rischio accettato e documentato (PyPI non permette il ritiro-e-sostituzione di
+# una versione pubblicata).
+PACCHETTI = ["pycolmap==" + PYCOLMAP, "open3d==" + OPEN3D, "numpy==2.5.2", "pillow==12.3.0"]
 
 Log = Callable[[str], None]
 

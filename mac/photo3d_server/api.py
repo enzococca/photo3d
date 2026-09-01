@@ -459,11 +459,12 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     @app.delete("/api/engines/open")
     def rimuovi_motore() -> dict:
+        # controllo E rimozione sotto lo stesso lucchetto: fra i due, prima, una POST
+        # poteva partire e trovarsi la cartella cancellata sotto i piedi (TOCTOU)
         with lucchetto_motore:
             if stato_motore["stato"] == "in corso":
                 raise HTTPException(status_code=409, detail="Installazione in corso: attendi che finisca prima di rimuovere")
-        engine_install.rimuovi()
-        with lucchetto_motore:
+            engine_install.rimuovi()
             stato_motore.update(stato="fermo", messaggio="", percentuale=0.0, righe=[])
         return {"openAvailable": engine_registry.available("open")}
 
