@@ -90,9 +90,10 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
 
     @Test func healthDecodes() async throws {
         let (client, transport) = makeClient()
-        transport.responses = [(200, #"{"name":"MacBook","version":"0.1.0","root":"/Volumes/SSD/Photo3D","metashapeAvailable":true,"freeBytes":123}"#)]
+        transport.responses = [(200, #"{"name":"MacBook","version":"0.1.0","root":"/Volumes/SSD/Photo3D","metashapeAvailable":true,"freeBytes":123,"openAvailable":false,"openDownloadMB":220}"#)]
         let health = try await client.health()
         #expect(health.name == "MacBook" && health.metashapeAvailable && health.root == "/Volumes/SSD/Photo3D")
+        #expect(health.openAvailable == false && health.openDownloadMB == 220)
     }
 
     @Test func uploadPhotoSendsFileAndDecodesRecord() async throws {
@@ -110,6 +111,33 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
         await #expect(throws: ServerClientError.httpStatus(507, "Spazio su disco insufficiente")) {
             _ = try await client.createSession(CaptureSession(name: "x", preset: .medium), device: "d")
         }
+    }
+
+    @Test func createSession409IsEngineNotInstalled() async {
+        let (client, transport) = makeClient()
+        transport.responses = [(409, #"{"detail":"Motore open non installato sul server"}"#)]
+        var session = CaptureSession(name: "x", preset: .medium)
+        session.engine = "open"
+        await #expect(throws: ServerClientError.engineNotInstalled("Motore open non installato sul server")) {
+            _ = try await client.createSession(session, device: "d")
+        }
+    }
+
+    @Test func installOpenEngineRequestAndDecoding() async throws {
+        let (client, transport) = makeClient()
+        let install = client.installOpenEngineRequest()
+        #expect(install.httpMethod == "POST")
+        #expect(install.url?.path == "/api/engines/open/install")
+        let status = client.installOpenEngineStatusRequest()
+        #expect(status.httpMethod == "GET")
+
+        transport.responses = [(202, #"{"stato":"in corso","messaggio":"","percentuale":0,"righe":[]}"#)]
+        let avvio = try await client.installOpenEngine()
+        #expect(avvio.stato == "in corso")
+
+        transport.responses = [(200, #"{"stato":"fatto","messaggio":"","percentuale":100,"righe":["ok"]}"#)]
+        let stato = try await client.installOpenEngineStatus()
+        #expect(stato.stato == "fatto" && stato.percentuale == 100)
     }
 
     @Test func finishMismatchIsTypedError() async {

@@ -29,6 +29,8 @@ public enum ServerClientError: Error, Equatable, LocalizedError, Sendable {
     case invalidResponse
     case httpStatus(Int, String)
     case photoCountMismatch(expected: Int, received: Int)
+    /// 409 dalla creazione sessione: il motore "open" non è ancora installato sul server.
+    case engineNotInstalled(String)
 
     public var errorDescription: String? {
         switch self {
@@ -38,6 +40,8 @@ public enum ServerClientError: Error, Equatable, LocalizedError, Sendable {
             "Errore HTTP \(code): \(detail)"
         case .photoCountMismatch(let expected, let received):
             "Il Mac ha ricevuto \(received) foto su \(expected)"
+        case .engineNotInstalled(let detail):
+            detail
         }
     }
 }
@@ -121,6 +125,18 @@ public struct ServerClient: Sendable {
         )
         r.httpBody = try CaptureSession.makeEncoder().encode(body)
         return r
+    }
+
+    /// Avvia l'installazione del motore gratuito sul server (scarica + prepara COLMAP/OpenMVS).
+    public func installOpenEngineRequest() -> URLRequest {
+        var r = request("POST", "/api/engines/open/install")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = Data(#"{"soloScarica": false}"#.utf8)
+        return r
+    }
+
+    public func installOpenEngineStatusRequest() -> URLRequest {
+        request("GET", "/api/engines/open/install")
     }
 
     public func gcpPointsRequest(sessionID: UUID, body: GCPPoints) throws -> URLRequest {
@@ -214,7 +230,22 @@ public struct ServerClient: Sendable {
     }
 
     public func createSession(_ session: CaptureSession, device: String) async throws -> ServerStatus {
-        try Self.decode(try await transport.send(try createSessionRequest(session, device: device)))
+        let (data, http) = try await transport.send(try createSessionRequest(session, device: device))
+        // L'unico 409 di POST /api/sessions è "motore open non installato": inconfondibile.
+        if http.statusCode == 409 {
+            throw ServerClientError.engineNotInstalled(Self.detail(from: data))
+        }
+        return try Self.decode((data, http))
+    }
+
+    /// Avvia l'installazione del motore gratuito e restituisce lo stato iniziale (202).
+    public func installOpenEngine() async throws -> EngineInstallStatus {
+        try Self.decode(try await transport.send(installOpenEngineRequest()))
+    }
+
+    /// Avanzamento dell'installazione in corso (o l'ultimo stato conosciuto).
+    public func installOpenEngineStatus() async throws -> EngineInstallStatus {
+        try Self.decode(try await transport.send(installOpenEngineStatusRequest()))
     }
 
     public func sessions() async throws -> [ServerStatus] {

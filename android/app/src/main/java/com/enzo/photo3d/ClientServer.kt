@@ -6,6 +6,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
+/** Un HTTP non-2xx dal server: porta il codice e il testo di `detail`, così chi chiama
+ *  può distinguere (es. 409 = motore open non installato) senza analizzare stringhe. */
+class ServerException(val codice: Int, val dettaglio: String) : IOException("HTTP $codice: $dettaglio")
+
 /** Parla col server photo3d (stessa API dell'app iOS). Tutte le chiamate sono bloccanti:
  *  vanno eseguite fuori dal main thread (Dispatchers.IO). */
 class ClientServer(host: String, porta: Int, private val token: String? = null) {
@@ -31,12 +35,15 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
             val codice = c.responseCode
             val testo = (if (codice in 200..299) c.inputStream else c.errorStream)
                 ?.bufferedReader()?.readText() ?: ""
-            if (codice !in 200..299) throw IOException("HTTP $codice: ${testo.take(160)}")
+            if (codice !in 200..299) throw ServerException(codice, dettaglio(testo))
             return testo
         } finally {
             c.disconnect()
         }
     }
+
+    private fun dettaglio(corpo: String): String =
+        runCatching { JSONObject(corpo).opt("detail")?.toString() }.getOrNull() ?: corpo.take(160)
 
     fun salute(): JSONObject = JSONObject(esegui(apri("GET", "/api/health")))
 
@@ -65,6 +72,16 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
 
     fun stato(idSessione: String): StatoServer =
         StatoServer.da(JSONObject(esegui(apri("GET", "/api/sessions/$idSessione"))))
+
+    /** Avvia l'installazione del motore gratuito sul server (202, con lo stato iniziale). */
+    fun installaMotoreOpen(): JSONObject {
+        val corpo = JSONObject().put("soloScarica", false)
+        return JSONObject(esegui(apri("POST", "/api/engines/open/install", "application/json"),
+            corpo.toString().toByteArray()))
+    }
+
+    /** Avanzamento dell'installazione in corso: {stato, messaggio, percentuale, righe}. */
+    fun statoInstallazione(): JSONObject = JSONObject(esegui(apri("GET", "/api/engines/open/install")))
 
     /** Scarica l'export (obj+mtl+texture) in un file locale e lo restituisce. */
     fun scaricaExport(idSessione: String, destinazione: File): File {

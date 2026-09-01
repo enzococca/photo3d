@@ -58,6 +58,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Nome del motore mostrato nel riassunto della sessione ("metashape"/"odm"/"open"). */
+fun nomeMotore(engine: String): String = when (engine) {
+    "odm" -> "WebODM"
+    "open" -> "Open"
+    else -> "Metashape"
+}
+
 @Composable
 fun App(vm: AppVM = viewModel()) {
     val nav = rememberNavController()
@@ -113,7 +120,7 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit) {
                     ListItem(
                         headlineContent = { Text(s.nome) },
                         supportingContent = { Text(stringResource(R.string.sessione_riassunto,
-                            s.foto.size, s.preset, if (s.engine == "odm") "WebODM" else "Metashape")) },
+                            s.foto.size, s.preset, nomeMotore(s.engine))) },
                         modifier = Modifier.clickable { apri(s.id) }
                     )
                     HorizontalDivider()
@@ -187,6 +194,8 @@ fun NuovaSessione(vm: AppVM, chiudi: () -> Unit, cattura: (String) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(engine == "metashape", onClick = { engine = "metashape" }, label = { Text("Metashape") })
                     FilterChip(engine == "odm", onClick = { engine = "odm" }, label = { Text("WebODM") })
+                    FilterChip(engine == "open", onClick = { engine = "open" },
+                               label = { Text(stringResource(R.string.motore_open)) })
                 }
             }
         },
@@ -267,6 +276,8 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
     val invio by vm.invio.collectAsState()
     val stato by vm.statoServer.collectAsState()
     val errore by vm.errore.collectAsState()
+    val proponiInstallazione by vm.proponiInstallazione.collectAsState()
+    val installazione by vm.installazione.collectAsState()
     var fotoScelta by remember { mutableStateOf<String?>(null) }
     val titoloCondivisione = stringResource(R.string.condividi)
     val importa = rememberLauncherForActivityResult(
@@ -289,7 +300,7 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 Text(stringResource(R.string.sessione_riassunto, s.foto.size, s.preset,
-                    if (s.engine == "odm") "WebODM" else "Metashape"))
+                    nomeMotore(s.engine)))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { cattura(s.id) }) { Text(stringResource(R.string.scatta)) }
                     OutlinedButton(onClick = {
@@ -310,7 +321,12 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
             item {
                 invio?.let { LinearProgressIndicator(progress = { it.fatte.toFloat() / it.totale.coerceAtLeast(1) }) }
                 errore?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(enabled = invio == null && s.foto.isNotEmpty(),
+                installazione?.let { messaggio ->
+                    LinearProgressIndicator()
+                    Text(stringResource(R.string.motore_installazione_corso), style = MaterialTheme.typography.bodySmall)
+                    if (messaggio.isNotEmpty()) Text(messaggio, style = MaterialTheme.typography.bodySmall)
+                }
+                Button(enabled = invio == null && installazione == null && s.foto.isNotEmpty(),
                        onClick = { vm.invia(s.id) }) {
                     Text(if (s.stato == "uploaded") stringResource(R.string.invia_di_nuovo) else stringResource(R.string.invia_al_mac))
                 }
@@ -357,6 +373,19 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
             s.objectPointX = x; s.objectPointY = y; s.objectPhoto = nome
             vm.archivio.salva(s); sessione = vm.archivio.carica(id); fotoScelta = null
         }
+    }
+    proponiInstallazione?.let { proposta ->
+        AlertDialog(
+            onDismissRequest = { vm.annullaInstallazione() },
+            title = { Text(stringResource(R.string.motore_non_installato)) },
+            text = { Text(stringResource(R.string.motore_open_assente)) },
+            confirmButton = {
+                TextButton(onClick = { vm.installaMotoreOpen() }) {
+                    Text(stringResource(R.string.installa_motore, proposta.megaByte))
+                }
+            },
+            dismissButton = { TextButton(onClick = { vm.annullaInstallazione() }) { Text(stringResource(R.string.annulla)) } }
+        )
     }
 }
 

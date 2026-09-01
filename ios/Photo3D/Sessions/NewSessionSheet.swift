@@ -32,11 +32,15 @@ struct NewSessionSheet: View {
                     Picker("Motore", selection: $engine) {
                         Text(verbatim: "Metashape").tag("metashape")
                         Text("WebODM (gratuito)").tag("odm")
+                        Text("Open (gratuito)").tag("open")
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
                     if engine == "odm" {
                         Text("Serve NodeODM sul Mac (Docker). Scala col tocco non disponibile: usa GPS o GCP.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if engine == "open" {
+                        Text("Motore libero, senza licenza: se non è ancora sul Mac te lo propongo di installarlo al primo invio.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }

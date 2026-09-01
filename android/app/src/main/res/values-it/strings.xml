@@ -21,6 +21,7 @@
     <string name="indirizzo">Indirizzo (vuoto = automatico)</string>
     <string name="inquadra_qr">Inquadra il QR del server</string>
     <string name="inquadra_qr_server">Inquadra il QR mostrato dal server</string>
+    <string name="installa_motore">Installa (%1$d MB)</string>
     <string name="invia_al_mac">Invia al Mac</string>
     <string name="invia_di_nuovo">Invia di nuovo</string>
     <string name="invio_piano">Invio del piano al drone…</string>
@@ -29,6 +30,11 @@
     <string name="missione_avviata">Missione avviata</string>
     <string name="missione_corso">Missione in corso</string>
     <string name="missione_fermata">Missione fermata</string>
+    <string name="motore_installazione_corso">Installazione del motore gratuito… richiede qualche minuto.</string>
+    <string name="motore_installazione_fallita">Installazione del motore non riuscita: %1$s</string>
+    <string name="motore_non_installato">Motore non installato</string>
+    <string name="motore_open">Open (gratuito)</string>
+    <string name="motore_open_assente">Il motore gratuito non è ancora installato sul server.</string>
     <string name="nessun_mac">Nessun Mac trovato: stessa rete Wi‑Fi, o imposta l\'indirizzo (⚙)</string>
     <string name="nessuna_foto">Nessuna foto trovata sulla scheda</string>
     <string name="nessuna_missione">Nessuna missione in corso</string>

@@ -136,9 +136,13 @@ public struct ServerHealth: Codable, Sendable, Equatable {
     public var metashapeAvailable: Bool
     public var masksAvailable: Bool
     public var freeBytes: Int
+    /// Il motore gratuito ("open") è già installato sul server.
+    public var openAvailable: Bool
+    /// Quanto pesa il download dell'installazione del motore gratuito, in MB.
+    public var openDownloadMB: Int
 
     enum CodingKeys: String, CodingKey {
-        case name, version, root, metashapeAvailable, masksAvailable, freeBytes
+        case name, version, root, metashapeAvailable, masksAvailable, freeBytes, openAvailable, openDownloadMB
     }
 
     public init(from decoder: Decoder) throws {
@@ -149,6 +153,23 @@ public struct ServerHealth: Codable, Sendable, Equatable {
         metashapeAvailable = try c.decodeIfPresent(Bool.self, forKey: .metashapeAvailable) ?? false
         masksAvailable = try c.decodeIfPresent(Bool.self, forKey: .masksAvailable) ?? false
         freeBytes = try c.decodeIfPresent(Int.self, forKey: .freeBytes) ?? 0
+        openAvailable = try c.decodeIfPresent(Bool.self, forKey: .openAvailable) ?? false
+        openDownloadMB = try c.decodeIfPresent(Int.self, forKey: .openDownloadMB) ?? 0
+    }
+}
+
+/// Risposta di `POST /api/engines/open/install` (202) e `GET /api/engines/open/install`.
+public struct EngineInstallStatus: Codable, Sendable, Equatable {
+    public var stato: String
+    public var messaggio: String
+    public var percentuale: Double
+    public var righe: [String]
+
+    public init(stato: String, messaggio: String = "", percentuale: Double = 0, righe: [String] = []) {
+        self.stato = stato
+        self.messaggio = messaggio
+        self.percentuale = percentuale
+        self.righe = righe
     }
 }
 

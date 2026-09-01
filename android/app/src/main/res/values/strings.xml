@@ -21,6 +21,7 @@
     <string name="indirizzo">Address (empty = automatic)</string>
     <string name="inquadra_qr">Scan the server QR code</string>
     <string name="inquadra_qr_server">Scan the QR code shown by the server</string>
+    <string name="installa_motore">Install (%1$d MB)</string>
     <string name="invia_al_mac">Send to the Mac</string>
     <string name="invia_di_nuovo">Send again</string>
     <string name="invio_piano">Sending the plan to the drone…</string>
@@ -29,6 +30,11 @@
     <string name="missione_avviata">Mission started</string>
     <string name="missione_corso">Mission in progress</string>
     <string name="missione_fermata">Mission stopped</string>
+    <string name="motore_installazione_corso">Installing the free engine… this takes a few minutes.</string>
+    <string name="motore_installazione_fallita">Could not install the engine: %1$s</string>
+    <string name="motore_non_installato">Engine not installed</string>
+    <string name="motore_open">Open (free)</string>
+    <string name="motore_open_assente">The free engine is not installed on the server yet.</string>
     <string name="nessun_mac">No Mac found: same Wi‑Fi network, or set the address (⚙)</string>
     <string name="nessuna_foto">No photos found on the card</string>
     <string name="nessuna_missione">No mission in progress</string>

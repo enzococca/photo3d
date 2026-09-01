@@ -12,6 +12,10 @@ struct SessionDetailView: View {
     @Environment(BackgroundUploader.self) private var uploader
     @State private var isStartingUpload = false
     @State private var startError: String?
+    @State private var showInstallEngine = false
+    @State private var installDownloadMB = 0
+    @State private var isInstallingEngine = false
+    @State private var installProgressMessage: String?
     @State private var serverStatus: ServerStatus?
     @State private var statusError: String?
     @State private var capturing = false
@@ -223,6 +227,12 @@ struct SessionDetailView: View {
                 dismiss()
             }
         }
+        .alert("Motore non installato", isPresented: $showInstallEngine) {
+            Button("Installa (\(installDownloadMB) MB)") { Task { await installEngine(session) } }
+            Button("Annulla", role: .cancel) {}
+        } message: {
+            Text("Il motore gratuito non è ancora sul server. L'installazione dura qualche minuto.")
+        }
         .task(id: PollKey(endpoint: endpoint, localStatus: session.localStatus, generation: pollGeneration)) {
             #if DEBUG
             if ProcessInfo.processInfo.environment["P3D_AUTO_VIEWER"] == "1", let endpoint, modelURL == nil {
@@ -366,7 +376,14 @@ struct SessionDetailView: View {
             if session.localStatus == .uploaded {
                 Label("Foto sul Mac", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             }
-            if isStartingUpload {
+            if isInstallingEngine {
+                VStack(alignment: .leading, spacing: 6) {
+                    ProgressView("Installazione del motore gratuito…")
+                    if let installProgressMessage, !installProgressMessage.isEmpty {
+                        Text(installProgressMessage).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            } else if isStartingUpload {
                 ProgressView("Preparazione…")
             } else {
                 Button(session.localStatus == .uploaded ? "Invia di nuovo" : "Invia al Mac") { startUpload(session) }
@@ -384,9 +401,39 @@ struct SessionDetailView: View {
             defer { isStartingUpload = false }
             do {
                 try await uploader.start(session: session, endpoint: endpoint, device: UIDevice.current.name)
+            } catch ServerClientError.engineNotInstalled {
+                installDownloadMB = (try? await client?.health())?.openDownloadMB ?? 0
+                showInstallEngine = true
             } catch {
                 startError = error.localizedDescription
             }
+        }
+    }
+
+    /// Installa il motore gratuito sul Mac e, se va a buon fine, riprova subito l'invio.
+    private func installEngine(_ session: CaptureSession) async {
+        guard let client else { return }
+        isInstallingEngine = true
+        installProgressMessage = nil
+        defer { isInstallingEngine = false; installProgressMessage = nil }
+        do {
+            _ = try await client.installOpenEngine()
+            for _ in 0..<600 {   // ~20 minuti di attesa massima
+                try? await Task.sleep(for: .seconds(2))
+                let stato = try await client.installOpenEngineStatus()
+                installProgressMessage = stato.messaggio
+                if stato.stato == "fatto" {
+                    startUpload(session)
+                    return
+                } else if stato.stato == "fallito" {
+                    startError = stato.messaggio.isEmpty
+                        ? "Installazione del motore non riuscita." : stato.messaggio
+                    return
+                }
+            }
+            startError = "Installazione del motore: tempo scaduto."
+        } catch {
+            startError = error.localizedDescription
         }
     }
 
@@ -399,6 +446,7 @@ struct SessionDetailView: View {
             set: { v in mutate { $0.engine = v } })) {
             Text(verbatim: "Metashape").tag("metashape")
             Text("WebODM (gratuito)").tag("odm")
+            Text("Open (gratuito)").tag("open")
         }
         .disabled(serverStatus?.status == .processing || serverStatus?.status == .queued)
         if session.localStatus != .uploaded {

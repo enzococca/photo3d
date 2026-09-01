@@ -16,6 +16,13 @@ import Testing
         #expect(back == session)
     }
 
+    @Test func engineOpenSiDecodifica() throws {
+        // `engine` è una String semplice: nessun caso d'enum da aggiungere per il terzo motore.
+        let json = #"{"id":"0F1B2C3D-0000-4000-8000-000000000001","name":"Vaso","createdAt":"2026-08-28T14:50:12Z","preset":"medium","engine":"open"}"#
+        let session = try CaptureSession.makeDecoder().decode(CaptureSession.self, from: Data(json.utf8))
+        #expect(session.engine == "open")
+    }
+
     @Test func nextPhotoFilenameUsesMaxIndexPlusOne() {
         var s = CaptureSession(name: "x", preset: .medium)
         #expect(s.nextPhotoFilename() == "IMG_0001.jpg")

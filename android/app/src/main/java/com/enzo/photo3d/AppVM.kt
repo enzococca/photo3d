@@ -13,6 +13,9 @@ import java.io.File
 
 data class AvanzamentoInvio(val fatte: Int, val totale: Int)
 
+/** 409 dalla creazione sessione: il motore open non è ancora sul server, proponi di installarlo. */
+data class ProponiInstallazione(val idSessione: String, val megaByte: Int)
+
 class AppVM(app: Application) : AndroidViewModel(app) {
     val archivio = Archivio(app)
     val drone = DroneManager(app)
@@ -22,6 +25,9 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val invio = MutableStateFlow<AvanzamentoInvio?>(null)
     val statoServer = MutableStateFlow<StatoServer?>(null)
     val errore = MutableStateFlow<String?>(null)
+    val proponiInstallazione = MutableStateFlow<ProponiInstallazione?>(null)
+    /** Messaggio corrente dell'installazione del motore in corso, null quando non è in corso. */
+    val installazione = MutableStateFlow<String?>(null)
 
     fun ricarica() { sessioni.value = archivio.elenca() }
 
@@ -52,7 +58,17 @@ class AppVM(app: Application) : AndroidViewModel(app) {
             try {
                 errore.value = null
                 invio.value = AvanzamentoInvio(0, s.foto.size)
-                c.creaSessione(s, android.os.Build.MODEL)
+                try {
+                    c.creaSessione(s, android.os.Build.MODEL)
+                } catch (e: ServerException) {
+                    // L'unico 409 di POST /api/sessions è "motore open non installato": inconfondibile.
+                    if (e.codice == 409) {
+                        val mb = runCatching { c.salute().optInt("openDownloadMB", 0) }.getOrDefault(0)
+                        proponiInstallazione.value = ProponiInstallazione(id, mb)
+                        return@launch
+                    }
+                    throw e
+                }
                 s.foto.forEachIndexed { i, nome ->
                     c.inviaFoto(s.id, nome, archivio.fileFoto(s.id, nome).readBytes())
                     invio.value = AvanzamentoInvio(i + 1, s.foto.size)
@@ -65,6 +81,41 @@ class AppVM(app: Application) : AndroidViewModel(app) {
                 errore.value = getApplication<Application>().getString(R.string.invio_fallito, e.message ?: "")
             } finally {
                 invio.value = null
+            }
+        }
+    }
+
+    fun annullaInstallazione() { proponiInstallazione.value = null }
+
+    /** Installa il motore gratuito sul Mac e, se va a buon fine, riprova subito l'invio. */
+    fun installaMotoreOpen() {
+        val richiesta = proponiInstallazione.value ?: return
+        val c = client() ?: return
+        proponiInstallazione.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            installazione.value = ""
+            var stato = "in corso"
+            var messaggio = ""
+            try {
+                c.installaMotoreOpen()
+                var tentativi = 0
+                while ((stato == "in corso" || stato == "fermo") && tentativi < 600) {
+                    delay(2000)
+                    val j = c.statoInstallazione()
+                    stato = j.optString("stato", "fallito")
+                    messaggio = j.optString("messaggio", "")
+                    installazione.value = messaggio
+                    tentativi++
+                }
+                installazione.value = null
+                if (stato == "fatto") {
+                    invia(richiesta.idSessione)
+                } else {
+                    errore.value = getApplication<Application>().getString(R.string.motore_installazione_fallita, messaggio)
+                }
+            } catch (e: Exception) {
+                installazione.value = null
+                errore.value = getApplication<Application>().getString(R.string.invio_fallito, e.message ?: "")
             }
         }
     }
