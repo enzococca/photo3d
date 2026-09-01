@@ -51,6 +51,7 @@ struct LogWindow: View {
         .padding(12)
         .frame(minWidth: 720, minHeight: 460)
         .task { await caricaSessioni() }
+        .onDisappear { lettore?.ferma() }
     }
 
     private var barra: some View {
