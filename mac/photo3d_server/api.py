@@ -124,6 +124,26 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         except SessionNotFound:
             raise HTTPException(status_code=404, detail="Sessione sconosciuta")
 
+    _odm_cache = {"quando": 0.0, "esito": False}
+
+    def _odm_raggiungibile() -> bool:
+        """Il nodo ODM risponde su /info? Sonda breve, ricordata 30 s: la salute
+        viene chiesta spesso e un nodo spento non deve costare 2 s a chiamata."""
+        import time as _time
+        import urllib.request as _url
+
+        adesso = _time.monotonic()
+        if adesso - _odm_cache["quando"] < 30:
+            return _odm_cache["esito"]
+        esito = False
+        try:
+            with _url.urlopen(settings.odm_node.rstrip("/") + "/info", timeout=0.6) as r:
+                esito = r.status == 200
+        except OSError:
+            esito = False
+        _odm_cache.update(quando=adesso, esito=esito)
+        return esito
+
     @app.get("/api/health")
     def health() -> dict:
         return {
@@ -131,6 +151,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             "version": VERSION,
             "root": str(storage.root),
             "metashapeAvailable": settings.metashape_available,
+            "odmAvailable": _odm_raggiungibile(),
             "masksAvailable": settings.masks_available,
             "freeBytes": storage.free_bytes(),
             "openAvailable": engine_registry.available("open"),

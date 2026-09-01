@@ -30,6 +30,8 @@
 "Log" = "Log";
 "Looking for uv…" = "Looking for uv…";
 "Metashape found" = "Metashape found";
+"ODM found" = "ODM found";
+"ODM not found" = "ODM not found";
 "Metashape not found" = "Metashape not found";
 "Needed to drop the background and keep only the object. Downloads about 1 GB (torch) plus an 88 MB model." = "Needed to drop the background and keep only the object. Downloads about 1 GB (torch) plus an 88 MB model.";
 "Object recognition (SAM2)" = "Object recognition (SAM2)";

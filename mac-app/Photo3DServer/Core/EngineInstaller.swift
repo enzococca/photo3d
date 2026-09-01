@@ -9,6 +9,7 @@ final class EngineInstaller {
     private(set) var messaggio = ""
     private(set) var percentuale: Double = 0
     private(set) var disponibile = false
+    private(set) var odmDisponibile = false
     private(set) var pesoMB = 220
 
     private let porta: Int
@@ -20,8 +21,17 @@ final class EngineInstaller {
     }
 
     func aggiorna() async {
-        guard let salute: Salute = await chiedi("/api/health") else { return }
+        // Il server annuncia "running" un attimo prima di ascoltare davvero: qualche
+        // tentativo paziente invece di un colpo secco che perde per un soffio.
+        var salute: Salute?
+        for _ in 0..<6 {
+            salute = await chiedi("/api/health")
+            if salute != nil { break }
+            try? await Task.sleep(for: .seconds(1))
+        }
+        guard let salute else { return }
         disponibile = salute.openAvailable
+        odmDisponibile = salute.odmAvailable ?? false
         pesoMB = salute.openDownloadMB
     }
 
@@ -56,11 +66,28 @@ final class EngineInstaller {
             richiesta.httpBody = Data(corpo.utf8)
             richiesta.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        guard let (dati, _) = try? await URLSession.shared.data(for: richiesta) else { return nil }
-        return try? JSONDecoder().decode(T.self, from: dati)
+        do {
+            let (dati, risposta) = try await URLSession.shared.data(for: richiesta)
+            if let http = risposta as? HTTPURLResponse, http.statusCode != 200 {
+                AppLog.write("motore: \(percorso) → HTTP \(http.statusCode)")
+                return nil
+            }
+            do { return try JSONDecoder().decode(T.self, from: dati) }
+            catch {
+                AppLog.write("motore: \(percorso) → decodifica fallita: \(error)")
+                return nil
+            }
+        } catch {
+            AppLog.write("motore: \(percorso) → \(error.localizedDescription)")
+            return nil
+        }
     }
 
-    private struct Salute: Decodable { let openAvailable: Bool; let openDownloadMB: Int }
+    private struct Salute: Decodable {
+        let openAvailable: Bool
+        let openDownloadMB: Int
+        let odmAvailable: Bool?   // server più vecchi non la mandano
+    }
     private struct Stato: Decodable {
         let stato: String; let messaggio: String; let percentuale: Double
     }

@@ -30,6 +30,8 @@
 "Log" = "Registro";
 "Looking for uv…" = "Cerco uv…";
 "Metashape found" = "Metashape trovato";
+"ODM found" = "ODM trovato";
+"ODM not found" = "ODM non trovato";
 "Metashape not found" = "Metashape non trovato";
 "Needed to drop the background and keep only the object. Downloads about 1 GB (torch) plus an 88 MB model." = "Serve per togliere lo sfondo e tenere solo l'oggetto. Scarica circa 1 GB (torch) più 88 MB di modello.";
 "Object recognition (SAM2)" = "Riconoscimento oggetto (SAM2)";

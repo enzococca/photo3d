@@ -76,6 +76,12 @@ struct ServerWindowContent: View {
                           systemImage: server.metashapeOK ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(server.metashapeOK ? .green : .orange)
+                    if let motore {
+                        Label(motore.odmDisponibile ? String(localized: "ODM found") : String(localized: "ODM not found"),
+                              systemImage: motore.odmDisponibile ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                            .font(.caption)
+                            .foregroundStyle(motore.odmDisponibile ? .green : .orange)
+                    }
                 }
             }
             Spacer()
@@ -301,8 +307,9 @@ struct ServerWindowContent: View {
         // All'avvio automatico la prima richiesta parte quando il server sta ancora salendo e
         // fallisce in silenzio: il riquadro restava su "Installa" con il motore già installato.
         // Appena il server è davvero su, si richiede lo stato.
-        .onChange(of: server.isRunning) { _, adesso in
-            if adesso { Task { await motore?.aggiorna() } }
+        .onChange(of: server.status) { _, stato in
+            // isRunning è vero già in .starting, PRIMA del bind: il momento giusto è .running
+            if stato == .running { Task { await motore?.aggiorna() } }
         }
     }
 
