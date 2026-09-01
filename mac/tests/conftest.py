@@ -24,3 +24,10 @@ def _senza_token_di_sistema(monkeypatch):
     l'API risponderebbe 401 ovunque. Qui il default torna 'nessun token'."""
     monkeypatch.delenv("PHOTO3D_TOKEN", raising=False)
     monkeypatch.setattr(config, "_token_da_ambiente", lambda: None)
+
+
+@pytest.fixture(autouse=True)
+def _motori_in_cartella_temporanea(tmp_path, monkeypatch):
+    """Come per il token: la macchina che esegue i test può avere il motore open
+    installato davvero, e i test non devono accorgersene."""
+    monkeypatch.setenv("PHOTO3D_ENGINES", str(tmp_path / "engines-test"))

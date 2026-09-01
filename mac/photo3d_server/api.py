@@ -408,7 +408,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
                     stato_motore.update(stato="fallito", messaggio=str(exc))
 
         threading.Thread(target=lavora, name="photo3d-install", daemon=True).start()
-        return dict(stato_motore)
+        with lucchetto_motore:
+            return dict(stato_motore, righe=list(stato_motore["righe"]))
 
     @app.get("/api/engines/open/install")
     def stato_installazione() -> dict:
@@ -417,6 +418,9 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     @app.delete("/api/engines/open")
     def rimuovi_motore() -> dict:
+        with lucchetto_motore:
+            if stato_motore["stato"] == "in corso":
+                raise HTTPException(status_code=409, detail="Installazione in corso: attendi che finisca prima di rimuovere")
         engine_install.rimuovi()
         with lucchetto_motore:
             stato_motore.update(stato="fermo", messaggio="", percentuale=0.0, righe=[])
