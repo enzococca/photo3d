@@ -155,23 +155,29 @@ def main() -> int:
     o3d.io.write_point_cloud(str(uscite["pointCloud"]), nuvola)
     progress("exportPointCloud", 100.0)
 
-    dense.esegui(openmvs / "ReconstructMesh", [denso, "-w", spazio], "buildModel", info, progress)
-    mesh_mvs = spazio / "scene_dense_mesh.mvs"
-    if not mesh_mvs.is_file():
-        raise RuntimeError("ReconstructMesh non ha prodotto %s" % mesh_mvs.name)
+    # nomi di uscita espliciti con -o, verificati dal vivo su OpenMVS 2.4.0 il 2026-09-01 —
+    # ReconstructMesh altrimenti scrive scene_dense_mesh.ply, non un .mvs.
+    mesh_ply = spazio / "mesh_grezza.ply"
+    dense.esegui(openmvs / "ReconstructMesh", [denso, "-w", spazio, "-o", mesh_ply],
+                 "buildModel", info, progress)
+    if not mesh_ply.is_file():
+        raise RuntimeError("ReconstructMesh non ha prodotto %s" % mesh_ply.name)
     if cuda and preset != "preview":
-        dense.esegui(openmvs / "RefineMesh", [mesh_mvs, "-w", spazio], "buildModel", info, progress)
-        mesh_mvs = spazio / "scene_dense_mesh_refine.mvs"
-        if not mesh_mvs.is_file():
-            raise RuntimeError("RefineMesh non ha prodotto %s" % mesh_mvs.name)
+        raffinata = spazio / "mesh_raffinata.ply"
+        dense.esegui(openmvs / "RefineMesh", [denso, "-m", mesh_ply, "-w", spazio, "-o", raffinata],
+                     "buildModel", info, progress)
+        if not raffinata.is_file():
+            raise RuntimeError("RefineMesh non ha prodotto %s" % raffinata.name)
+        mesh_ply = raffinata
+    obj_prodotto = spazio / "modello_texture.obj"
     dense.esegui(openmvs / "TextureMesh",
-                 [mesh_mvs, "-w", spazio, "--export-type", "obj",
-                  *dense.opzioni_texture(preset)], "buildTexture", info, progress)
+                 [denso, "-m", mesh_ply, "-w", spazio, "-o", obj_prodotto,
+                  "--export-type", "obj", *dense.opzioni_texture(preset)],
+                 "buildTexture", info, progress)
+    if not obj_prodotto.is_file():
+        raise RuntimeError("TextureMesh non ha prodotto %s" % obj_prodotto.name)
 
-    prodotta = next(spazio.glob("*_texture.obj"), None) or next(spazio.glob("*mesh*.obj"), None)
-    if prodotta is None:
-        raise RuntimeError("TextureMesh non ha prodotto nessun .obj in %s" % spazio)
-    mesh = o3d.io.read_triangle_mesh(str(prodotta), enable_post_processing=True)
+    mesh = o3d.io.read_triangle_mesh(str(obj_prodotto), enable_post_processing=True)
     esporta.applica_fattore(mesh, fattore)
     o3d.io.write_triangle_mesh(str(uscite["model"]), mesh, write_triangle_uvs=True)
     progress("exportModel", 100.0)
