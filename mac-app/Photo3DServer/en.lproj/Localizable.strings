@@ -2,6 +2,7 @@
 
 "(restart the server to apply)" = "(restart the server to apply)";
 "Access from outside" = "Access from outside";
+"App" = "App";
 "Ask for a password" = "Ask for a password";
 "Ask for a password (token)" = "Ask for a password (token)";
 "Cannot reach %@. If macOS asked for access to the external volume, press Allow and try again; or pick another folder with “Change…”." = "Cannot reach %@. If macOS asked for access to the external volume, press Allow and try again; or pick another folder with “Change…”.";
@@ -9,6 +10,7 @@
 "Choose" = "Choose";
 "Close" = "Close";
 "Cloudflare (right away)" = "Cloudflare (right away)";
+"Copy all" = "Copy all";
 "Copy the address" = "Copy the address";
 "Copy the password" = "Copy the password";
 "Copying the server…" = "Copying the server…";
@@ -16,21 +18,27 @@
 "Downloading the SAM2 weights (88 MB)…" = "Downloading the SAM2 weights (88 MB)…";
 "Downloading torch and SAM2 (~1 GB)…" = "Downloading torch and SAM2 (~1 GB)…";
 "Downloading uv…" = "Downloading uv…";
+"Filter" = "Filter";
+"Follow" = "Follow";
 "Install object recognition" = "Install object recognition";
 "Installed: photos are cropped to the object" = "Installed: photos are cropped to the object";
 "Installing the base dependencies…" = "Installing the base dependencies…";
+"Log" = "Log";
 "Looking for uv…" = "Looking for uv…";
 "Metashape found" = "Metashape found";
 "Metashape not found" = "Metashape not found";
 "Needed to drop the background and keep only the object. Downloads about 1 GB (torch) plus an 88 MB model." = "Needed to drop the background and keep only the object. Downloads about 1 GB (torch) plus an 88 MB model.";
 "Object recognition (SAM2)" = "Object recognition (SAM2)";
+"Open the log…" = "Open the log…";
 "Open to the public" = "Open to the public";
 "Open window" = "Open window";
 "Port" = "Port";
+"Processing" = "Processing";
 "Quit" = "Quit";
 "Scan from the iPhone" = "Scan from the iPhone";
 "Scan: address and token" = "Scan: address and token";
 "Scan: public address and token" = "Scan: public address and token";
+"Server" = "Server";
 "Server off" = "Server off";
 "Server running" = "Server running";
 "Server source not found in the bundle" = "Server source not found in the bundle";

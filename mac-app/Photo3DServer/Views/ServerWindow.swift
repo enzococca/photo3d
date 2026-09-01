@@ -18,6 +18,7 @@ struct ServerWindowContent: View {
     @Environment(ServerController.self) private var server
     @Environment(ServerSettings.self) private var settings
     @Environment(AccessController.self) private var access
+    @Environment(\.openWindow) private var apriRegistro
     @State private var showLog = false
 
     var body: some View {
@@ -274,6 +275,10 @@ struct ServerWindowContent: View {
                         .textSelection(.enabled)
                 }
                 .frame(height: 160)
+                HStack {
+                    Spacer()
+                    Button(String(localized: "Open the log…")) { apriRegistro(id: "registro") }
+                }
             }
         }
     }

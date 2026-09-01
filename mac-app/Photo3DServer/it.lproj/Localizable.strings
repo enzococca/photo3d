@@ -2,6 +2,7 @@
 
 "(restart the server to apply)" = "(riavvia il server per applicare)";
 "Access from outside" = "Accesso da fuori casa";
+"App" = "App";
 "Ask for a password" = "Chiedi una parola d'ordine";
 "Ask for a password (token)" = "Chiedi una parola d'ordine (token)";
 "Cannot reach %@. If macOS asked for access to the external volume, press Allow and try again; or pick another folder with “Change…”." = "Non riesco ad accedere a %@. Se macOS ha mostrato la richiesta di accesso al volume esterno, premi Consenti e riprova; oppure scegli un'altra cartella con «Cambia…».";
@@ -9,6 +10,7 @@
 "Choose" = "Scegli";
 "Close" = "Chiudi";
 "Cloudflare (right away)" = "Cloudflare (subito)";
+"Copy all" = "Copia tutto";
 "Copy the address" = "Copia l'indirizzo";
 "Copy the password" = "Copia la parola d'ordine";
 "Copying the server…" = "Copio il server…";
@@ -16,21 +18,27 @@
 "Downloading the SAM2 weights (88 MB)…" = "Scarico i pesi SAM2 (88 MB)…";
 "Downloading torch and SAM2 (~1 GB)…" = "Scarico torch e SAM2 (~1 GB)…";
 "Downloading uv…" = "Scarico uv…";
+"Filter" = "Filtra";
+"Follow" = "Segui";
 "Install object recognition" = "Installa riconoscimento oggetto";
 "Installed: photos are cropped to the object" = "Installato: le foto vengono ritagliate sull'oggetto";
 "Installing the base dependencies…" = "Installo le dipendenze di base…";
+"Log" = "Registro";
 "Looking for uv…" = "Cerco uv…";
 "Metashape found" = "Metashape trovato";
 "Metashape not found" = "Metashape non trovato";
 "Needed to drop the background and keep only the object. Downloads about 1 GB (torch) plus an 88 MB model." = "Serve per togliere lo sfondo e tenere solo l'oggetto. Scarica circa 1 GB (torch) più 88 MB di modello.";
 "Object recognition (SAM2)" = "Riconoscimento oggetto (SAM2)";
+"Open the log…" = "Apri il registro…";
 "Open to the public" = "Apri al pubblico";
 "Open window" = "Apri finestra";
 "Port" = "Porta";
+"Processing" = "Elaborazione";
 "Quit" = "Esci";
 "Scan from the iPhone" = "Inquadra dall'iPhone";
 "Scan: address and token" = "Inquadra: indirizzo e token";
 "Scan: public address and token" = "Inquadra: indirizzo pubblico e token";
+"Server" = "Server";
 "Server off" = "Server spento";
 "Server running" = "Server acceso";
 "Server source not found in the bundle" = "Sorgente del server non trovato nel pacchetto";

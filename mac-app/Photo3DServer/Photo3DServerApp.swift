@@ -24,6 +24,10 @@ struct Photo3DServerApp: App {
         }
         .defaultSize(width: 560, height: 620)
 
+        Window(String(localized: "Log"), id: "registro") {
+            LogWindow(environment: environment, server: server, settings: settings, access: access)
+        }
+
         MenuBarExtra("Photo3D", systemImage: server.isRunning ? "cube.fill" : "cube") {
             MenuBarView()
                 .environment(environment)
