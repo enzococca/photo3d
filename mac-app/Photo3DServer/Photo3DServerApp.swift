@@ -38,9 +38,15 @@ struct Photo3DServerApp: App {
     }
 
     private func bootstrap() async {
-        guard case .notReady = environment.state else { return }
+        guard case .notReady = environment.state else {
+            AppLog.write("bootstrap: saltato, stato ambiente non è notReady")
+            return
+        }
         await environment.prepare()
-        if case .ready = environment.state, settings.autostart, !server.isRunning {
+        let pronto: Bool = { if case .ready = environment.state { return true }; return false }()
+        // se l'avvio automatico non parte, questa riga dice quale condizione l'ha fermato
+        AppLog.write("bootstrap: pronto=\(pronto) autostart=\(settings.autostart) inEsecuzione=\(server.isRunning)")
+        if pronto, settings.autostart, !server.isRunning {
             server.start(root: settings.rootURL, port: settings.port)
         }
     }

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 /// Avvia e ferma `photo3d-server` (il bottone dell'app) e tiene lo stato leggibile a colpo d'occhio.
 @MainActor @Observable
@@ -47,21 +48,31 @@ final class ServerController {
     /// appesa (e il server figlio si pianterebbe in silenzio). Meglio scoprirlo qui e dirlo chiaro.
     private func startChecked(root: URL, port: Int, uv: URL?) async {
         let path = root.path
-        let reachable = await withTaskGroup(of: Bool?.self) { group in
-            group.addTask {
+        // La sonda vive in un Task SGANCIATO e corre contro il timeout via continuation:
+        // un TaskGroup qui non funziona, perché aspetterebbe anche il figlio rimasto appeso
+        // dentro FileManager (successo davvero: permesso TCC del volume esterno mai risposto,
+        // gruppo che non ritorna, app ferma su "starting" senza un rigo di log).
+        let reachable: Bool = await withCheckedContinuation { seguito in
+            let consegnato = OSAllocatedUnfairLock(initialState: false)
+            @Sendable func consegna(_ valore: Bool) {
+                let primo = consegnato.withLock { fatto -> Bool in
+                    if fatto { return false }
+                    fatto = true
+                    return true
+                }
+                if primo { seguito.resume(returning: valore) }
+            }
+            Task.detached {
                 let fm = FileManager()
                 try? fm.createDirectory(atPath: path, withIntermediateDirectories: true)
-                return (try? fm.contentsOfDirectory(atPath: path)) != nil
+                consegna((try? fm.contentsOfDirectory(atPath: path)) != nil)
             }
-            group.addTask {
+            Task.detached {
                 try? await Task.sleep(for: .seconds(4))
-                return nil
+                consegna(false)
             }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
         }
-        guard reachable == true else {
+        guard reachable else {
             AppLog.write("accesso alla cartella \(path) non concesso o troppo lento")
             status = .failed(String(format: String(localized: "Cannot reach %@. If macOS asked for access to the external volume, press Allow and try again; or pick another folder with “Change…”."), path))
             return
