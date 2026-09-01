@@ -4,6 +4,8 @@ Ordine: piano RANSAC (il tavolo), grappolo DBSCAN che contiene il SEME del tocco
 grande: sulla ciotola oggetto e tavolo erano un corpo solo), rimozione outlier leggera.
 
 E sopra a tutto una guardia: se la pulizia toglie più del 90% dei punti NON si applica.
+Esiste perché un filtro a guscio visivo, pretendendo il 96% di consenso, ha cancellato
+un modello intero: da allora la pulizia che esagera si tira indietro.
 """
 from __future__ import annotations
 
