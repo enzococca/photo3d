@@ -455,6 +455,22 @@
       <pre><code><span class="p">$</span> docker run -d -p 3000:3000 --name nodeodm \
       --restart unless-stopped opendronemap/nodeodm</code></pre>
       <p>Da lì in poi il motore riparte da solo a ogni accensione. Con una scheda NVIDIA aggiungi <code>--gpus all</code>.</p>
+
+      <h3>Motore gratuito per gli oggetti (COLMAP + OpenMVS)</h3>
+      <p>Alternativa a Metashape che non costa niente. Si installa da sola: nell'app Mac, riquadro <b>Motore gratuito</b>, bottone <b>Installa</b>. Da terminale:</p>
+      <pre><code><span class="p">$</span> photo3d-server --installa-motore open</code></pre>
+      <p>Pesa circa 220 MB su Mac, 145 su Windows, 670 su Linux.</p>
+      <p><b>Prima di partire per il campo</b>, con la rete ancora buona:</p>
+      <pre><code><span class="p">$</span> photo3d-server --installa-motore open --solo-scarica</code></pre>
+      <p>riempie la cache, così l'installazione vera funziona anche senza connessione.</p>
+      <p><b>Cosa sapere:</b></p>
+      <ul>
+        <li>sul Mac è da tre a cinque volte più lento di Metashape, perché OpenMVS lì gira solo su CPU; con una GPU NVIDIA su Windows i tempi tornano paragonabili;</li>
+        <li>i <b>Mac Intel</b> non sono supportati (pycolmap pubblica solo la versione Apple Silicon);</li>
+        <li>la scala funziona col <b>tocco</b> e con la <b>stecca</b>; i marker codificati no, quelli restano solo su Metashape;</li>
+        <li>la fusione di due lati non è ancora disponibile su questo motore;</li>
+        <li>un primo ciclo completo su Apple Silicon (64 foto, preset veloce) ha richiesto circa dieci minuti.</li>
+      </ul>
     </section>
 
     <section class="passo" id="p3">

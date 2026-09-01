@@ -134,6 +134,8 @@ Serve un NodeODM in ascolto (Docker, una volta sola):
 docker run -d -p 3000:3000 --name nodeodm --restart unless-stopped opendronemap/nodeodm
 ```
 
+Motore gratuito per gli oggetti, senza Docker: `photo3d-server --installa-motore open`
+
 Il server lo cerca su `http://127.0.0.1:3000` (cambia con `PHOTO3D_ODM_NODE`). Cosa passa a ODM:
 le foto, le maschere SAM2 (convenzione `_mask.png`) e, se c'è, `gcp_list.txt`.
 

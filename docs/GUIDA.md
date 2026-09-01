@@ -57,6 +57,31 @@ docker run -d -p 3000:3000 --name nodeodm --restart unless-stopped opendronemap/
 
 Con scheda NVIDIA aggiungi `--gpus all`.
 
+### Motore gratuito per gli oggetti (COLMAP + OpenMVS)
+
+Alternativa a Metashape che non costa niente. Si installa da sola: nell'app Mac, riquadro
+**Motore gratuito**, bottone **Installa**. Da terminale:
+
+    photo3d-server --installa-motore open
+
+Pesa circa 220 MB su Mac, 145 su Windows, 670 su Linux.
+
+**Prima di partire per il campo**, con la rete ancora buona:
+
+    photo3d-server --installa-motore open --solo-scarica
+
+riempie la cache, così l'installazione vera funziona anche senza connessione.
+
+**Cosa sapere:**
+
+- sul Mac è da tre a cinque volte più lento di Metashape, perché OpenMVS lì gira solo su CPU;
+  con una GPU NVIDIA su Windows i tempi tornano paragonabili;
+- i **Mac Intel** non sono supportati (pycolmap pubblica solo la versione Apple Silicon);
+- la scala funziona col **tocco** e con la **stecca**; i marker codificati no, quelli restano
+  solo su Metashape;
+- la fusione di due lati non è ancora disponibile su questo motore;
+- un primo ciclo completo su Apple Silicon (64 foto, preset veloce) ha richiesto circa dieci minuti.
+
 ## 3. Installa l'app sul telefono
 
 - **iPhone / iPad**: accetta l'invito, installa **TestFlight** e da lì Photo3D.

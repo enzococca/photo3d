@@ -15,6 +15,7 @@
    - **Agisoft Metashape Pro** (licenza): installalo nel percorso standard
      (`C:\Program Files\Agisoft\Metashape Pro`), viene trovato da solo; percorso
      diverso → variabile `PHOTO3D_METASHAPE`.
+   - **Motore gratuito per gli oggetti**, senza Docker: `photo3d-server --installa-motore open`
 3. **Maschere SAM2** (facoltative, per isolare l'oggetto): nel terminale dentro `server\`:
    `uv sync --inexact --extra masks` (scarica ~1-2 GB; con NVIDIA usa la GPU da sola).
 4. **Dove salva**: nella prima unità esterna scrivibile (D:, E:, …) in `Photo3D\`,
