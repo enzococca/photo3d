@@ -287,6 +287,15 @@ public struct ServerClient: Sendable {
         if http.statusCode == 409, let envelope = try? JSONDecoder().decode(MismatchEnvelope.self, from: data) {
             throw ServerClientError.photoCountMismatch(expected: envelope.detail.expected, received: envelope.detail.received)
         }
+        // il finish ha TRE cause di 409: conteggio foto (sopra), "già in elaborazione"
+        // (resta un errore generico) e motore open mancante — che qui diventa lo stesso
+        // errore tipizzato della creazione, così la vista propone l'installazione
+        if http.statusCode == 409 {
+            let dettaglio = Self.detail(from: data)
+            if dettaglio.localizedCaseInsensitiveContains("non installato") {
+                throw ServerClientError.engineNotInstalled(dettaglio)
+            }
+        }
         return try Self.decode((data, http))
     }
 

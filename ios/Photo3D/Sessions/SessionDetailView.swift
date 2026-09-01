@@ -31,6 +31,7 @@ struct SessionDetailView: View {
     @State private var sharer = ModelSharer()
     @Environment(ModelDownloadCenter.self) private var downloads
     @State private var modelURL: URL?
+    @State private var dopoInstallazione: (() -> Void)?
     @State private var shareItem: ShareItem?
 
     struct ShareItem: Identifiable { let id = UUID(); let url: URL }
@@ -405,6 +406,7 @@ struct SessionDetailView: View {
                 try await uploader.start(session: session, endpoint: endpoint, device: UIDevice.current.name)
             } catch ServerClientError.engineNotInstalled {
                 installDownloadMB = (try? await client?.health())?.openDownloadMB ?? 0
+                dopoInstallazione = nil   // il ritorno predefinito è ritentare l'invio
                 showInstallEngine = true
             } catch {
                 startError = error.localizedDescription
@@ -425,7 +427,12 @@ struct SessionDetailView: View {
                 let stato = try await client.installOpenEngineStatus()
                 installProgressMessage = stato.messaggio
                 if stato.stato == "fatto" {
-                    startUpload(session)
+                    if let riprendi = dopoInstallazione {
+                        dopoInstallazione = nil
+                        riprendi()
+                    } else {
+                        startUpload(session)
+                    }
                     return
                 } else if stato.stato == "fallito" {
                     startError = stato.messaggio.isEmpty
@@ -519,6 +526,11 @@ struct SessionDetailView: View {
                                             autoRuler: session.autoRuler, rulerLengthMM: session.rulerLengthMM,
                                             engine: session.engine)
                 pollGeneration += 1
+            } catch ServerClientError.engineNotInstalled {
+                // stesso invito della creazione: installa e, a fine corsa, rilancia
+                installDownloadMB = (try? await client.health())?.openDownloadMB ?? 0
+                dopoInstallazione = { requeue(session) }
+                showInstallEngine = true
             } catch {
                 statusError = error.localizedDescription
             }
