@@ -344,7 +344,9 @@ avvio. La configurazione si prepara una volta sola con `cloudflared tunnel login
 `cloudflared tunnel run photo3d` al login e di rilanciarlo se cade (`KeepAlive`).
 Così l'indirizzo fisso vive per conto suo: non dipende né dal bottone dell'app né da
 un terminale aperto. Il diario sta in `~/Library/Logs/photo3d-tunnel.log`; per fermarlo
-davvero: `launchctl bootout gui/$(id -u)/com.enzo.photo3d.tunnel`.
+davvero: `launchctl bootout gui/$(id -u)/com.enzo.photo3d.tunnel`. Su Linux l'equivalente è
+pronto in `scripts/photo3d-tunnel.service` (istruzioni nell'intestazione); su Windows `tunnel.ps1`
+riconosce da solo la config del tunnel con nome.
 
 Su Windows: tasto destro su `tunnel.ps1` → *Esegui con PowerShell* (solo la parola d'ordine:
 `genera-token.ps1`).
