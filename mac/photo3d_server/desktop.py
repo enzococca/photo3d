@@ -117,13 +117,20 @@ class Finestra:
             side="left", fill="x", expand=True)
         ttk.Button(r2, text="Copia", command=lambda: self._copia(self.indirizzo_pubblico.get())).pack(side="left")
 
-        centro = ttk.Frame(self.radice)
-        centro.pack(fill="both", expand=True, **pad)
-        self.etichetta_qr = ttk.Label(centro)
+        quaderno = ttk.Notebook(self.radice)
+        quaderno.pack(fill="both", expand=True, **pad)
+
+        scheda_server = ttk.Frame(quaderno)
+        quaderno.add(scheda_server, text="Server")
+        self.etichetta_qr = ttk.Label(scheda_server)
         self.etichetta_qr.pack(side="left", padx=(0, 12))
-        self.diario = tk.Text(centro, height=12, wrap="none")
+        self.diario = tk.Text(scheda_server, height=12, wrap="none")
         self.diario.pack(side="left", fill="both", expand=True)
         self.diario.configure(state="disabled")
+
+        scheda_registro = ttk.Frame(quaderno)
+        quaderno.add(scheda_registro, text="Registro")
+        self._scheda_registro(scheda_registro)
 
         self._aggiorna_indirizzi()
 
@@ -309,6 +316,81 @@ class Finestra:
                 self._scrivi("Indirizzo pubblico pronto: inquadra il QR dall'app.")
                 self._aggiorna_qr()
         self.radice.after(300, self._pompa)
+
+    # ---------- registro
+
+    def _url(self, percorso: str) -> urllib.request.Request:
+        """Richiesta verso il server locale, con la parola d'ordine se impostata."""
+        import urllib.request
+
+        indirizzo = "http://127.0.0.1:%d%s" % (int(self.porta.get()), percorso)
+        richiesta = urllib.request.Request(indirizzo)
+        token = self.token.get().strip()
+        if token:
+            richiesta.add_header("Authorization", "Bearer %s" % token)
+        return richiesta
+
+    def _scheda_registro(self, genitore) -> None:
+        """Registro dell'elaborazione: stessa origine dell'app Mac, letta per offset."""
+        riga = ttk.Frame(genitore)
+        riga.pack(fill="x", padx=8, pady=6)
+        self._sessioni = ttk.Combobox(riga, state="readonly", width=32)
+        self._sessioni.pack(side="left")
+        self._sessioni.bind("<<ComboboxSelected>>", lambda _e: self._cambia_sessione())
+        self._etichetta_motore = ttk.Label(riga, text="")
+        self._etichetta_motore.pack(side="left", padx=8)
+        ttk.Button(riga, text="Aggiorna", command=self._carica_sessioni).pack(side="right")
+
+        self._elenco_sessioni: list[dict] = []
+        self._testo_registro = tk.Text(genitore, height=18, wrap="none", font="TkFixedFont")
+        self._testo_registro.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        self._offset_registro = 0
+        self._sessione_registro: str | None = None
+        self._carica_sessioni()
+        self._pompa_registro()
+
+    def _carica_sessioni(self) -> None:
+        import json
+        import urllib.request
+
+        try:
+            with urllib.request.urlopen(self._url("/api/sessions"), timeout=3) as r:
+                elenco = json.load(r)
+        except (OSError, ValueError):
+            return
+        self._elenco_sessioni = elenco
+        self._sessioni["values"] = [s["name"] for s in elenco]
+        if elenco and not self._sessione_registro:
+            self._sessioni.current(0)
+            self._cambia_sessione()
+
+    def _cambia_sessione(self) -> None:
+        i = self._sessioni.current()
+        if i < 0:
+            return
+        self._sessione_registro = self._elenco_sessioni[i]["id"]
+        self._offset_registro = 0
+        self._testo_registro.delete("1.0", "end")
+
+    def _pompa_registro(self) -> None:
+        import json
+        import urllib.request
+
+        if self._sessione_registro:
+            url = self._url("/api/sessions/%s/log?da=%d" % (self._sessione_registro,
+                                                            self._offset_registro))
+            try:
+                with urllib.request.urlopen(url, timeout=3) as r:
+                    dati = json.load(r)
+                self._offset_registro = dati["prossimo"]
+                if dati["righe"]:
+                    self._testo_registro.insert("end", "\n".join(dati["righe"]) + "\n")
+                    self._testo_registro.see("end")
+                self._etichetta_motore.config(
+                    text="%s · %s" % (dati["engine"], dati.get("fase") or "—"))
+            except (OSError, ValueError):
+                pass
+        self.radice.after(1500, self._pompa_registro)
 
     def _copia(self, testo: str) -> None:
         if not testo:
