@@ -88,9 +88,16 @@ class ProcessingQueue:
         env = dict(os.environ)
         env["PHOTO3D_SESSION_DIR"] = st["directory"]
         env["PHOTO3D_PRESET"] = st["preset"]
-        if (st.get("engine") or "metashape") == "odm":
+        motore = st.get("engine") or "metashape"
+        if motore == "odm":
             argv = [sys.executable, "-m", "photo3d_server.odm_job"]
             env["PHOTO3D_ODM_NODE"] = self.settings.odm_node
+        elif motore == "open":
+            from .engines import registry as engine_registry
+
+            argv = [str(engine_registry.python_open()), "-m", "photo3d_server.colmap_job"]
+            env["PYTHONPATH"] = str(Path(__file__).parent.parent)
+            env["PHOTO3D_OPENMVS"] = str(engine_registry.openmvs_dir())
         else:
             argv = [str(self.settings.metashape_app), "-r", str(JOB_SCRIPT)]
         return argv, env

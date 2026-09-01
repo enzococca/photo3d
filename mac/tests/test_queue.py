@@ -305,3 +305,18 @@ def test_il_log_riporta_il_comando_lanciato(storage, settings):
     testo = (storage.metashape_dir(SID) / "log.txt").read_text()
     assert "COMANDO " in testo
     assert str(settings.metashape_app) in testo
+
+
+def test_build_command_del_motore_open(storage, settings, monkeypatch, tmp_path):
+    """Il motore open si lancia col SUO interprete, non con quello del server."""
+    from photo3d_server.engines import registry
+
+    monkeypatch.setenv("PHOTO3D_ENGINES", str(tmp_path / "engines"))
+    prepare(storage)
+    storage.update(SID, engine="open")
+    q = ProcessingQueue(storage, settings)
+    argv, env = q.build_command(SID)
+    assert argv[0] == str(registry.python_open())
+    assert argv[1:] == ["-m", "photo3d_server.colmap_job"]
+    assert env["PHOTO3D_OPENMVS"] == str(registry.openmvs_dir())
+    assert "photo3d_server" not in env["PYTHONPATH"], "il PYTHONPATH punta alla cartella che CONTIENE il pacchetto"
