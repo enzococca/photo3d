@@ -106,4 +106,5 @@
         <item quantity="one">%d minute of flight</item>
         <item quantity="other">%d minutes of flight</item>
     </plurals>
+    <string name="inclinazione_camera">Camera pitch: %1$d°</string>
 </resources>

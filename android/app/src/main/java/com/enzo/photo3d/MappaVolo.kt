@@ -43,6 +43,7 @@ fun MappaVolo(
     satellite: Boolean = true,
     disegno: Boolean = false,
     vertici: List<PuntoVolo> = emptyList(),
+    posizioneDrone: PuntoVolo? = null,
     modifier: Modifier = Modifier,
     verticeAggiunto: (PuntoVolo) -> Unit = {},
     centroSpostato: (PuntoVolo) -> Unit,
@@ -88,6 +89,15 @@ fun MappaVolo(
                     })
                 }
             }
+        }
+        // il drone, dove sta adesso: pallino verde che segue la telemetria
+        posizioneDrone?.let { d ->
+            vista.overlays.add(Marker(vista).apply {
+                position = GeoPoint(d.lat, d.lon)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                icon = PallinoScatto(vista.context, Color.argb(255, 76, 175, 80))
+                setInfoWindow(null)
+            })
         }
         piano?.let { p ->
             val perimetro = Polygon().apply {

@@ -103,6 +103,8 @@ data class PianoVolo(
     val camera: ProfiloCamera = ProfiloCamera.TUTTI[1],
     /** Direzione delle strisciate, in gradi: 0 = nord-sud. Si allinea al lato lungo dell'area. */
     val orientamentoGradi: Double = 0.0,
+    /** Inclinazione della camera in gradi: -90 = a picco (mappatura), 0 = orizzonte (facciate). */
+    val inclinazioneGradi: Double = -90.0,
     /** Area disegnata a mano: se c'è, comanda lei al posto del quadrato attorno al centro. */
     val poligono: List<PuntoVolo> = emptyList(),
 ) {
@@ -401,7 +403,7 @@ class DroneManager(private val app: Application) {
                 }
                 gimbalHeadingParam = WaylineWaypointGimbalHeadingParam().apply {
                     headingMode = WaylineWaypointGimbalHeadingMode.FOLLOW_WAYLINE
-                    pitchAngle = -90.0
+                    pitchAngle = piano.inclinazioneGradi
                 }
             }
         }
@@ -422,7 +424,7 @@ class DroneManager(private val app: Application) {
                 isWaylineWaypointYawParamSet = true
                 gimbalHeadingParam = WaylineWaypointGimbalHeadingParam().apply {
                     headingMode = WaylineWaypointGimbalHeadingMode.FOLLOW_WAYLINE
-                    pitchAngle = -90.0            // fotocamera a picco: è la posa da mappatura
+                    pitchAngle = piano.inclinazioneGradi   // -90 mappatura, verso 0 per gli obliqui
                 }
                 isWaylineWaypointGimbalHeadingParamSet = true
             }

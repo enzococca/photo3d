@@ -34,6 +34,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var camera by remember { mutableStateOf(ProfiloCamera.TUTTI[1]) }
     var menuCamera by remember { mutableStateOf(false) }
     var orientamento by remember { mutableStateOf(0f) }
+    var inclinazione by remember { mutableStateOf(-90f) }
+    var posDrone by remember { mutableStateOf<PuntoVolo?>(null) }
     var centro by remember { mutableStateOf<PuntoVolo?>(null) }
     var seguiMappa by remember { mutableStateOf(true) }
     var satellite by remember { mutableStateOf(true) }
@@ -50,6 +52,13 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { vm.drone.avvia() }
+    // la posizione del drone, ogni due secondi: alimenta il pallino verde sulla mappa
+    LaunchedEffect(Unit) {
+        while (true) {
+            posDrone = vm.drone.posizioneDrone()
+            kotlinx.coroutines.delay(2000)
+        }
+    }
 
     // il centro parte dal drone (o dal telefono), poi lo comanda la mappa; se non c'è
     // posizione si riparte dall'ultimo volo preparato, così non si finisce in mezzo al mare
@@ -81,6 +90,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             sovrapposizioneLato = (lateraleSovrapp.toDoubleOrNull() ?: 65.0) / 100,
             camera = camera,
             orientamentoGradi = orientamento.toDouble(),
+            inclinazioneGradi = inclinazione.toDouble(),
             poligono = if (vertici.size >= 3) vertici else emptyList(),
         )
     }
@@ -115,6 +125,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             }
             Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(8.dp))) {
                 MappaVolo(piano = piano(), seguiCentroMappa = seguiMappa && !disegno,
+                          posizioneDrone = posDrone,
                           satellite = satellite, disegno = disegno, vertici = vertici,
                           modifier = Modifier.fillMaxSize(),
                           verticeAggiunto = { v -> vertici = vertici + v }) { nuovo -> centro = nuovo }
@@ -167,6 +178,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             Text(stringResource(R.string.direzione_strisciate, orientamento.toInt()),
                  style = MaterialTheme.typography.bodySmall)
             Slider(value = orientamento, onValueChange = { orientamento = it }, valueRange = 0f..90f)
+
+            Text(stringResource(R.string.inclinazione_camera, inclinazione.toInt()),
+                 style = MaterialTheme.typography.bodySmall)
+            Slider(value = inclinazione, onValueChange = { inclinazione = it }, valueRange = -90f..0f)
 
             Text(if (vm.drone.posizioneDrone() != null)
                      stringResource(R.string.griglia_su_drone)
