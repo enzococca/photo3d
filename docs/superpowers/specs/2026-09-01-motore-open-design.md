@@ -306,3 +306,9 @@ confrontando la misura della stecca (attesa entro l'1%) e l'aspetto del modello.
 - **Registro sulle app del telefono**: l'endpoint c'è, la schermata no.
 - **Build CUDA automatica** su Windows (`.7z`) e su Linux (non pubblicata): percorso indicato a mano,
   documentato nella guida.
+- **Accelerazione Metal/MPS su Mac**: non esiste per COLMAP né per OpenMVS (backend solo CUDA;
+  verificato sul motore installato: `pycolmap.Device` conosce solo auto/cpu/cuda). MPS lavora già
+  dove può: le maschere SAM2 lo usano (`masks.py`). La via Metal vera per la fotogrammetria su Mac
+  è **Apple PhotogrammetrySession / Object Capture** (macOS 12+): sarebbe un QUARTO motore, solo
+  Mac, veloce ma chiuso — niente controllo su maschere e tie point, scala da gestire a parte.
+  Porta lasciata aperta, decisione rimandata.
