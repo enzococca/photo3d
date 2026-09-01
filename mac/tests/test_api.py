@@ -107,6 +107,64 @@ def test_finish_while_processing_409(client, storage, queue):
     assert queue.enqueued == []
 
 
+def test_health_dice_se_il_motore_open_c_e_e_quanto_pesa(client):
+    body = client.get("/api/health").json()
+    assert body["openAvailable"] is False
+    assert body["openDownloadMB"] in (145, 220, 670)
+
+
+def test_motore_open_non_installato_risponde_409(client):
+    """409 = 'manca, te lo installo?'. 422 resta per i nomi sbagliati."""
+    r = client.post("/api/sessions", json={**BODY, "engine": "open"})
+    assert r.status_code == 409
+    assert "non installato" in r.json()["detail"]
+
+
+def test_motore_inesistente_resta_422(client):
+    r = client.post("/api/sessions", json={**BODY, "engine": "pippo"})
+    assert r.status_code == 422
+
+
+def test_installazione_parte_e_si_puo_seguire(client, monkeypatch):
+    from photo3d_server.engines import install as inst
+
+    def finta(log, solo_scarica=False, **kw):
+        log("INFO comincio")
+        log("PROGRESS install 100")
+        return {"openmvs": "2.4.0"}
+
+    monkeypatch.setattr(inst, "installa", finta)
+    r = client.post("/api/engines/open/install", json={"soloScarica": False})
+    assert r.status_code == 202
+    for _ in range(50):
+        stato = client.get("/api/engines/open/install").json()
+        if stato["stato"] in ("fatto", "fallito"):
+            break
+        import time
+        time.sleep(0.05)
+    assert stato["stato"] == "fatto"
+    assert stato["percentuale"] == 100.0
+    assert any("comincio" in r for r in stato["righe"])
+
+
+def test_installazione_fallita_riporta_la_ragione(client, monkeypatch):
+    from photo3d_server.engines import install as inst
+
+    def finta(log, solo_scarica=False, **kw):
+        raise RuntimeError("Su questo Mac non è disponibile")
+
+    monkeypatch.setattr(inst, "installa", finta)
+    client.post("/api/engines/open/install", json={"soloScarica": False})
+    for _ in range(50):
+        stato = client.get("/api/engines/open/install").json()
+        if stato["stato"] in ("fatto", "fallito"):
+            break
+        import time
+        time.sleep(0.05)
+    assert stato["stato"] == "fallito"
+    assert "non è disponibile" in stato["messaggio"]
+
+
 def test_finish_again_after_failure_requeues(client, storage, queue):
     client.post("/api/sessions", json=BODY)
     client.put(f"/api/sessions/{SID}/photos/IMG_0001.jpg", content=b"x")

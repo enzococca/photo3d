@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+import re
+import threading
 import zipfile
 from pathlib import Path
 from typing import Optional, Protocol
@@ -12,7 +14,11 @@ from pydantic import BaseModel, Field
 from . import VERSION
 from . import config as config_mod
 from .config import ENGINE_NAMES, PRESET_NAMES, Settings, destinations
+from .engines import install as engine_install
+from .engines import registry as engine_registry
 from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
+
+PROGRESS_INSTALL_RE = re.compile(r"PROGRESS install ([0-9.]+)")
 
 
 class QueueProtocol(Protocol):
@@ -79,8 +85,25 @@ class FinishBody(BaseModel):
     engine: Optional[str] = None
 
 
+class InstallBody(BaseModel):
+    soloScarica: bool = False
+
+
 def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings) -> FastAPI:
     app = FastAPI(title="photo3d-server", version=VERSION)
+
+    stato_motore: dict = {"stato": "fermo", "messaggio": "", "percentuale": 0.0, "righe": []}
+    lucchetto_motore = threading.Lock()
+
+    def _registra(riga: str) -> None:
+        with lucchetto_motore:
+            stato_motore["righe"].append(riga)
+            del stato_motore["righe"][:-300]
+            m = PROGRESS_INSTALL_RE.search(riga)
+            if m:
+                stato_motore["percentuale"] = float(m.group(1))
+            else:
+                stato_motore["messaggio"] = riga
 
     @app.middleware("http")
     async def _controllo_token(request, call_next):
@@ -110,6 +133,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             "metashapeAvailable": settings.metashape_available,
             "masksAvailable": settings.masks_available,
             "freeBytes": storage.free_bytes(),
+            "openAvailable": engine_registry.available("open"),
+            "openDownloadMB": engine_install.PESO_MB[engine_install.chiave_piattaforma()],
         }
 
     @app.get("/api/destinations")
@@ -126,6 +151,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             raise HTTPException(status_code=422, detail=f"Preset sconosciuto: {body.preset}")
         if body.engine not in ENGINE_NAMES:
             raise HTTPException(status_code=422, detail=f"Motore sconosciuto: {body.engine}")
+        if body.engine == "open" and not engine_registry.available("open"):
+            raise HTTPException(status_code=409, detail="Motore open non installato sul server")
         if body.destination is not None:
             target = Path(body.destination).expanduser()
             if not config_mod._is_writable(target):
@@ -355,11 +382,44 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         if body.engine is not None:
             if body.engine not in ENGINE_NAMES:
                 raise HTTPException(status_code=422, detail=f"Motore sconosciuto: {body.engine}")
+            if body.engine == "open" and not engine_registry.available("open"):
+                raise HTTPException(status_code=409, detail="Motore open non installato sul server")
             updates["engine"] = body.engine
         if body.rulerLengthMM is not None:
             updates["rulerLengthMM"] = body.rulerLengthMM
         data = storage.update(session_id, **updates)
         queue.enqueue(session_id)
         return data
+
+    @app.post("/api/engines/open/install", status_code=202)
+    def installa_motore(body: InstallBody) -> dict:
+        with lucchetto_motore:
+            if stato_motore["stato"] == "in corso":
+                raise HTTPException(status_code=409, detail="Installazione già in corso")
+            stato_motore.update(stato="in corso", messaggio="", percentuale=0.0, righe=[])
+
+        def lavora() -> None:
+            try:
+                engine_install.installa(_registra, solo_scarica=body.soloScarica)
+                with lucchetto_motore:
+                    stato_motore.update(stato="fatto", percentuale=100.0)
+            except Exception as exc:  # noqa: BLE001 - la ragione deve arrivare all'utente
+                with lucchetto_motore:
+                    stato_motore.update(stato="fallito", messaggio=str(exc))
+
+        threading.Thread(target=lavora, name="photo3d-install", daemon=True).start()
+        return dict(stato_motore)
+
+    @app.get("/api/engines/open/install")
+    def stato_installazione() -> dict:
+        with lucchetto_motore:
+            return dict(stato_motore, righe=list(stato_motore["righe"]))
+
+    @app.delete("/api/engines/open")
+    def rimuovi_motore() -> dict:
+        engine_install.rimuovi()
+        with lucchetto_motore:
+            stato_motore.update(stato="fermo", messaggio="", percentuale=0.0, righe=[])
+        return {"openAvailable": engine_registry.available("open")}
 
     return app
