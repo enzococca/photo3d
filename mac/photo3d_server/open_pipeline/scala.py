@@ -25,7 +25,13 @@ def raggio(camera, immagine, punto_px) -> tuple[np.ndarray, np.ndarray]:
 
 def punto_sul_raggio(punti: np.ndarray, origine: np.ndarray, direzione: np.ndarray,
                      raggio_cilindro: float) -> np.ndarray | None:
-    """Fra i punti entro un cilindro stretto attorno al raggio, il più vicino alla camera."""
+    """Fra i punti entro un cilindro stretto attorno al raggio, il più vicino alla camera.
+
+    La direzione può essere qualsiasi vettore non nullo; viene normalizzato automaticamente.
+    """
+    direzione = np.asarray(direzione, dtype=float)
+    direzione = direzione / np.linalg.norm(direzione)
+
     relativi = punti - origine
     lungo = relativi @ direzione
     davanti = lungo > 0

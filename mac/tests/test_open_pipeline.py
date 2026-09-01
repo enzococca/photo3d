@@ -96,3 +96,151 @@ def test_fattore_rifiuta_due_punti_coincidenti():
     a = np.array([1.0, 1.0, 1.0])
     with pytest.raises(ValueError):
         scala.fattore(a, a.copy(), lunghezza_mm=100.0)
+
+
+# ============================================================================
+# FINDING 1: Test coverage for calcola() and raggio() with duck-typed fakes
+# ============================================================================
+
+class FintaCamera:
+    """Pinhole senza distorsione: cam_from_img normalizza rispetto a f e centro."""
+    width, height = 100, 100
+    def cam_from_img(self, punti):
+        return (np.asarray(punti, dtype=float) - 50.0) / 100.0   # f=100, c=(50,50)
+
+
+class FintaPosa:
+    def inverse(self): return self
+    translation = np.zeros(3)
+    class rotation:
+        @staticmethod
+        def matrix(): return np.eye(3)
+
+
+class FintaImmagine:
+    def __init__(self, nome): self.name = nome; self.camera_id = 1
+    cam_from_world = FintaPosa()
+
+
+def test_raggio_dal_punto_principale():
+    """Pixel (50, 50) è il punto principale; ray deve essere (0,0,0) + t*(0,0,1)."""
+    camera = FintaCamera()
+    immagine = FintaImmagine("test.jpg")
+    origine, direzione = scala.raggio(camera, immagine, [50, 50])
+    assert np.allclose(origine, [0, 0, 0])
+    assert np.allclose(direzione, [0, 0, 1])
+
+
+def test_punto_sul_raggio_con_direzione_non_unitaria():
+    """Direzione (0, 0, 7.0) non unitaria deve dare lo stesso risultato che (0, 0, 1.0)."""
+    origine = np.array([0.0, 0.0, 0.0])
+    punti = np.array([
+        [0.001, 0.0, 5.0],
+        [0.002, 0.0, 2.0],
+        [1.000, 0.0, 1.0],
+    ])
+    trovato_unitario = scala.punto_sul_raggio(punti, origine, np.array([0.0, 0.0, 1.0]), 0.01)
+    trovato_non_unitario = scala.punto_sul_raggio(punti, origine, np.array([0.0, 0.0, 7.0]), 0.01)
+    assert np.allclose(trovato_unitario, trovato_non_unitario)
+
+
+def test_calcola_con_metodo_targets_dice_non_supportati():
+    """Metodo 'targets' (marker codificati) deve tornare None e loggare 'supportati'."""
+    scale_json = {
+        "method": "targets",
+        "photo": "test",
+        "a": [50, 50],
+        "b": [60, 60],
+        "lengthMM": 100.0,
+    }
+    logs = []
+    risultato = scala.calcola(scale_json, None, np.array([[0, 0, 0]]), log=logs.append)
+    assert risultato is None
+    assert any("supportati" in l for l in logs)
+
+
+def test_calcola_foto_non_allineata_torna_none():
+    """Foto non fra quelle allineate → None + log menzionando lo stem."""
+    class FintaRicostruzione:
+        images = {}
+        cameras = {}
+
+    scale_json = {
+        "method": "tap",
+        "photo": "missing",
+        "a": [50, 50],
+        "b": [60, 60],
+        "lengthMM": 100.0,
+    }
+    logs = []
+    risultato = scala.calcola(scale_json, FintaRicostruzione(), np.array([[0, 0, 0]]), log=logs.append)
+    assert risultato is None
+    assert any("missing" in l and "allineate" in l for l in logs)
+
+
+def test_calcola_misura_una_distanza_nota():
+    """Cloud sintetico con due punti a distanza nota, camera e tap misurati e controllati.
+
+    Setup:
+    - Camera a origine, guardando giù +z con focale 100, centro (50, 50).
+    - Tap ai pixel (50, 50) e (100, 50) per raggi divergenti:
+      * Raggio 1: origin (0,0,0), direction (0,0,1)
+      * Raggio 2: origin (0,0,0), direction (0.447, 0, 0.894) normalizzato
+    - Cloud: due punti su raggi a z=1.0: (0, 0, 1) e (0.5, 0, 1)
+    - Distanza 3D: 0.5 unità
+    - Dichiarata 50 mm → fattore = 50 / 0.5 = 100 mm/unità.
+    """
+    class FintaRicostruzione:
+        images = {"test.jpg": FintaImmagine("test.jpg")}
+        cameras = {1: FintaCamera()}
+
+    # Cloud: due punti su raggi divergenti + padding per geometria
+    punti = np.array([
+        [0.0, 0.0, 1.0],    # su raggio 1 a z=1
+        [0.5, 0.0, 1.0],    # su raggio 2 a z=1, distanza 0.5
+        [-1.0, -1.0, 0.0],  # padding
+        [1.5, 1.0, 2.0],    # padding
+    ])
+
+    scale_json = {
+        "method": "tap",
+        "photo": "test",
+        "a": [50, 50],      # pixel principale → raggio 1
+        "b": [100, 50],     # pixel divergente → raggio 2
+        "lengthMM": 50.0,
+    }
+    logs = []
+    risultato = scala.calcola(scale_json, FintaRicostruzione(), punti, log=logs.append)
+
+    assert risultato is not None
+    assert risultato["method"] == "tap"
+    assert risultato["factor"] == pytest.approx(100.0)
+    assert risultato["lengthMM"] == 50.0
+    assert risultato["photo"] == "test"
+    assert set(risultato.keys()) == {"method", "factor", "lengthMM", "photo"}
+    assert any("fattore" in l for l in logs)
+
+
+def test_calcola_tocco_nel_vuoto_lascia_senza_scala():
+    """Punti lontani dai raggi → None + log 'senza scala'."""
+    class FintaRicostruzione:
+        images = {"test.jpg": FintaImmagine("test.jpg")}
+        cameras = {1: FintaCamera()}
+
+    # Cloud lontano dai raggi
+    punti = np.array([
+        [10.0, 10.0, 10.0],
+    ])
+
+    scale_json = {
+        "method": "tap",
+        "photo": "test",
+        "a": [50, 50],
+        "b": [60, 50],
+        "lengthMM": 50.0,
+    }
+    logs = []
+    risultato = scala.calcola(scale_json, FintaRicostruzione(), punti, log=logs.append)
+
+    assert risultato is None
+    assert any("senza scala" in l for l in logs)
