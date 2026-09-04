@@ -2,6 +2,11 @@ name: Pacchetti
 
 on:
   workflow_dispatch:
+  # Pubblicare una Release dal sito (bozza -> Publish) crea il tag SENZA mandare
+  # un evento push: la v1.4.0 e' rimasta vuota proprio cosi'. Con questo trigger
+  # la pubblicazione compila e allega i pacchetti da sola.
+  release:
+    types: [published]
   push:
     tags: ["v*"]
     branches: [main]
