@@ -2,6 +2,11 @@ name: Pacchetti
 
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag di cui rifare e riallegare i pacchetti alla Release (es. v1.4.0). Vuoto: compila e basta."
+        required: false
+        default: ""
   # Pubblicare una Release dal sito (bozza -> Publish) crea il tag SENZA mandare
   # un evento push: la v1.4.0 e' rimasta vuota proprio cosi'. Con questo trigger
   # la pubblicazione compila e allega i pacchetti da sola.
@@ -19,11 +24,24 @@ on:
       - "packaging/**"
       - ".github/workflows/build.yml"
 
+# TAG e' il tag della Release a cui allegare i pacchetti: quello spinto, quello
+# pubblicato dal sito, o quello scritto a mano lanciando il workflow. Vuoto sui
+# push a main.
+#
+# Sul tag ogni job allega il suo pacchetto DIRETTAMENTE alla Release, senza
+# passare dagli artifact: hanno una quota di spazio piccola e quando e' piena
+# (4/9/2026) i job falliscono e la Release resta vuota. Sui push a main i
+# pacchetti restano artifact per pochi giorni, giusto per provarli.
+env:
+  TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
+
 jobs:
   windows:
     runs-on: windows-latest
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.tag }}" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - name: Dipendenze
@@ -42,18 +60,28 @@ jobs:
           cp dist/photo3d-server.exe out/Photo3DServer/
           cp windows/*.ps1 windows/LEGGIMI.md out/Photo3DServer/
           cd out && 7z a -tzip ../Photo3DServer-Windows.zip Photo3DServer
+      - name: Allega alla Release
+        if: env.TAG != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          files: Photo3DServer-Windows.zip
       - uses: actions/upload-artifact@v4
+        if: env.TAG == ''
         with:
           name: Photo3DServer-Windows
           path: Photo3DServer-Windows.zip
+          retention-days: 3
 
   linux:
     runs-on: ubuntu-latest
+    permissions: { contents: write }
     # Si compila DENTRO Debian 12: PyInstaller lega la glibc del sistema di build,
     # quindi un binario fatto su una distro nuova non parte su quelle piu' vecchie.
     container: python:3.12-slim-bookworm
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.tag }}" }
       - name: Dipendenze
         run: |
           apt-get update -qq && apt-get install -y -qq binutils dpkg-dev
@@ -66,20 +94,32 @@ jobs:
           pyinstaller --clean --noconfirm --distpath dist --workpath work packaging/photo3d-desktop.spec
       - name: Pacchetto .deb
         run: |
-          VERSIONE="${GITHUB_REF_NAME#v}"
+          VERSIONE="${TAG:-$GITHUB_REF_NAME}"; VERSIONE="${VERSIONE#v}"
           case "$VERSIONE" in *.*.*) ;; *) VERSIONE=1.0.0 ;; esac
           bash packaging/build-deb.sh dist/photo3d-server "dist/Photo3D Server" "$VERSIONE"
+      - name: Allega alla Release
+        if: env.TAG != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          files: |
+            *.deb
+            dist/photo3d-server
       - uses: actions/upload-artifact@v4
+        if: env.TAG == ''
         with:
           name: Photo3DServer-Linux
           path: |
             *.deb
             dist/photo3d-server
+          retention-days: 3
 
   android:
     runs-on: ubuntu-latest
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ inputs.tag }}" }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
       - uses: android-actions/setup-android@v3
@@ -102,19 +142,15 @@ jobs:
           else
             echo "APK compilato senza drone (nessuna chiave nei Secrets)"
           fi
+      - name: Allega alla Release
+        if: env.TAG != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          files: android/app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
+        if: env.TAG == ''
         with:
           name: Photo3D-Android
           path: android/app/build/outputs/apk/debug/app-debug.apk
-
-  rilascio:
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [windows, linux, android]
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { path: artefatti }
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: artefatti/**/*
+          retention-days: 3
