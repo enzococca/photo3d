@@ -68,7 +68,9 @@ final class EngineInstaller {
         }
         do {
             let (dati, risposta) = try await URLSession.shared.data(for: richiesta)
-            if let http = risposta as? HTTPURLResponse, http.statusCode != 200 {
+            // 2xx, non solo 200: la POST di installazione risponde 202 Accepted (parte in
+            // background) e prima veniva presa per un "server non ha risposto".
+            if let http = risposta as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
                 AppLog.write("motore: \(percorso) → HTTP \(http.statusCode)")
                 return nil
             }
