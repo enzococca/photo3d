@@ -125,7 +125,6 @@ jobs:
           DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }}
           ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           PHOTO3D_VERSION: ${{ env.TAG }}
         run: |
           cd android
