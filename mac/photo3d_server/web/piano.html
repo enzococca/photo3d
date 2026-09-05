@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo3D · Piano di volo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/piano/static/leaflet/leaflet.css">
+<link rel="stylesheet" href="/piano/static/piano.css">
+</head>
+<body>
+<aside id="pannello">
+  <header>
+    <h1 data-t="titolo">Piano di volo</h1>
+    <div class="riga">
+      <input id="nome" type="text" data-ph="nomePiano" placeholder="Nome del piano (es. Tell Tuqan)">
+      <button id="salva" class="primario" data-t="salva">Salva sul server</button>
+    </div>
+    <div class="riga">
+      <select id="salvati"><option value="" data-t="pianiSalvati">Piani salvati sul server…</option></select>
+      <button id="apri" data-t="apri">Apri</button>
+      <button id="elimina" class="pericolo" data-t="elimina">Elimina</button>
+    </div>
+  </header>
+
+  <section class="scheda">
+    <div class="riga tre">
+      <label><span data-t="camera">Drone / camera</span><select id="camera"></select></label>
+      <label><span data-t="minutiBatteria">Minuti per batteria</span><input id="minuti" type="number" min="3" max="60" step="1" value="18"></label>
+      <label class="spunta"><input id="alta" type="checkbox"><span>48 MP</span></label>
+    </div>
+    <div class="riga">
+      <button id="importa" data-t="importa">Importa KML / KMZ / GeoJSON</button>
+      <input id="file" type="file" accept=".kml,.kmz,.geojson,.json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/geo+json" hidden>
+      <input id="vai" type="text" data-ph="vai" placeholder="Vai a: lat, lon">
+    </div>
+    <div class="riga">
+      <span data-t="esporta">Esporta:</span>
+      <button data-esporta="kml">KML</button>
+      <button data-esporta="geojson">GeoJSON</button>
+      <button data-esporta="kmz" data-t="kmzZip">KMZ per DJI (zip)</button>
+    </div>
+  </section>
+
+  <section>
+    <div class="riga fra">
+      <h2 data-t="blocchi">Blocchi</h2>
+      <span>
+        <button id="piuGriglia" data-t="piuGriglia">+ Griglia</button>
+        <button id="piuAnello" data-t="piuAnello">+ Anello</button>
+      </span>
+    </div>
+    <div id="blocchi"></div>
+    <p id="totale" class="totale"></p>
+  </section>
+
+  <p id="istruzione" class="istruzione" hidden></p>
+  <p id="messaggio" class="messaggio"></p>
+  <footer data-t="pie">I file KMZ sono scritti come li scrive DJI Fly per il Mini 4 Pro. Sul telefono: Photo3D → Drone → Importa piano, oppure scaricali dal server.</footer>
+</aside>
+<main id="mappa"></main>
+<script src="/piano/static/leaflet/leaflet.js"></script>
+<script src="/piano/static/piano.js"></script>
+</body>
+</html>

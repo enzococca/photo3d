@@ -33,6 +33,8 @@ struct ServerWindowContent: View {
             Divider()
             motoreSection
             Divider()
+            droneSection
+            Divider()
             accessoSection
             Divider()
             logSection
@@ -205,6 +207,33 @@ struct ServerWindowContent: View {
         } else {
             server.start(root: settings.rootURL, port: settings.port)
         }
+    }
+
+    // MARK: - Volo del drone
+
+    /// Il pianificatore è una pagina servita dal server stesso: si apre nel browser, e se il
+    /// server chiede la parola d'ordine la si passa nell'indirizzo, così la pagina la conosce.
+    private var droneSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(String(localized: "Drone flight")).font(.headline)
+            Text(String(localized: "Plan grids, orbits and legs per battery on the big screen; the Android app fetches the plan from the server or imports the KML/KMZ."))
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
+                Button(String(localized: "Plan a flight…")) { apriPianificatore() }
+                    .disabled(!server.isRunning)
+                if !server.isRunning {
+                    Text(String(localized: "Start the server first.")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func apriPianificatore() {
+        var indirizzo = "http://127.0.0.1:\(settings.port)/piano"
+        if access.tokenAttivo, let token = access.token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
+            indirizzo += "?token=\(token)"
+        }
+        if let url = URL(string: indirizzo) { NSWorkspace.shared.open(url) }
     }
 
     // MARK: - Cartella e porta

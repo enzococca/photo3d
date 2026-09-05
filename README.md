@@ -146,6 +146,17 @@ le foto, le maschere SAM2 (convenzione `_mask.png`) e, se c'è, `gcp_list.txt`.
 - **Limiti**: la scala col tocco/stecca/target e la fusione di due sessioni restano solo
   Metashape; su Mac ODM gira in Docker solo CPU (più lento).
 
+## Piano di volo del drone (pianificatore web)
+
+Il server serve anche il pianificatore dei voli: `http://127.0.0.1:8765/piano` (bottone
+**Pianifica il volo…** nella finestra Mac e in quella Windows/Linux). Blocchi a griglia, anelli e
+percorsi importati da KML/KMZ/GeoJSON; per ogni blocco scatti, minuti, batterie, tratte, GSD e
+cadenza della camera, con un interruttore per accenderlo o spegnerlo. I piani salvati finiscono in
+`<root>/piani/<nome>/` (JSON, KML, GeoJSON, zip dei KMZ per tratta, scritti come li scrive DJI Fly
+per il Mini 4 Pro) e l'app Android li scarica con **Piano dal server**. API: `POST /api/piano/calcola`,
+`POST /api/piano/importa`, `POST /api/piano/esporta/{kml,geojson,kmz}`, `GET/PUT/DELETE /api/piani/{id}`.
+La logica è in `mac/photo3d_server/piano_volo.py`, gemella di `Missione.kt` nell'app Android.
+
 ## App iOS
 
 ```bash

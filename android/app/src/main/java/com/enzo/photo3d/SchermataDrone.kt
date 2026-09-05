@@ -83,7 +83,11 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val testoTrattaFinita = stringResource(R.string.tratta_finita)
     val testoVoloCompleto = stringResource(R.string.volo_completo)
     val testoCondividiPiano = stringResource(R.string.condividi_piano)
+    val testoNessunPianoServer = stringResource(R.string.nessun_piano_server)
     val nomeSessione = remember { vm.archivio.carica(idSessione)?.nome ?: "piano" }
+    // i piani disegnati sul computer col pianificatore del server
+    var pianiServer by remember { mutableStateOf<List<PianoServer>?>(null) }
+    var cercoPiani by remember { mutableStateOf(false) }
 
     // quando il drone si presenta, il profilo giusto si sceglie da solo
     LaunchedEffect(stato) {
@@ -206,6 +210,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         }
     }
 
+    var accogliDopo by remember { mutableStateOf<Pair<PianiImportati, String>?>(null) }
     // il file del piano: una traccia diventa un percorso, un poligono l'area della griglia
     val importaPiano = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri ?: return@rememberLauncherForActivityResult
@@ -213,20 +218,27 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         runCatching {
             val dati = contesto.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
             LettorePiani.leggi(nome, dati, camera, numero(avanti, 80.0) / 100, altaRisoluzione, numero(altezza, 50.0))
-        }.onSuccess { letto ->
-            if (letto.vuoto) { messaggio = testoPianoVuoto; return@onSuccess }
-            if (letto.percorsi.isNotEmpty()) { importati = letto.percorsi; scelto = 0 }
-            letto.aree.firstOrNull()?.let { area ->
-                vertici = area; disegno = false
-                if (letto.percorsi.isEmpty()) {
-                    scelto = -1; centroDeciso = true
-                    centro = centroide(area); inquadra = centro
-                }
-            }
-            ripresa = null
-            messaggio = testoPianoImportato.format(letto.percorsi.size, letto.aree.size, nome)
-        }.onFailure { messaggio = testoPianoErrore.format(it.message ?: it.javaClass.simpleName) }
+        }.onSuccess { letto -> accogliDopo = letto to nome }
+         .onFailure { messaggio = testoPianoErrore.format(it.message ?: it.javaClass.simpleName) }
     }
+
+    /** Un piano letto (da file o dal server) entra nello stato della schermata. */
+    fun accogli(letto: PianiImportati, nome: String) {
+        if (letto.vuoto) { messaggio = testoPianoVuoto; return }
+        if (letto.percorsi.isNotEmpty()) { importati = letto.percorsi; scelto = 0 }
+        letto.aree.firstOrNull()?.let { area ->
+            vertici = area; disegno = false
+            if (letto.percorsi.isEmpty()) {
+                scelto = -1; centroDeciso = true
+                centro = centroide(area); inquadra = centro
+            }
+        }
+        ripresa = null
+        messaggio = testoPianoImportato.format(letto.percorsi.size, letto.aree.size, nome)
+    }
+
+    // il risultato di un file o del server arriva in un callback: passa da uno stato e si accoglie qui
+    accogliDopo?.let { (letto, nome) -> accogliDopo = null; accogli(letto, nome) }
 
     val percorso = percorsoAttuale()
     val tratte = percorso?.tratte(minutiPerBatteria) ?: emptyList()
@@ -244,6 +256,32 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 messaggio = testoVoloCompleto
             }
         }
+    }
+
+    pianiServer?.let { lista ->
+        AlertDialog(onDismissRequest = { pianiServer = null },
+            title = { Text(stringResource(R.string.piani_sul_server)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    lista.forEach { p ->
+                        TextButton(onClick = {
+                            pianiServer = null
+                            vm.scaricaPiano(p.id) { dati, errore ->
+                                if (dati == null) { messaggio = testoPianoErrore.format(errore ?: ""); return@scaricaPiano }
+                                runCatching {
+                                    LettorePiani.leggi(p.nome + ".kml", dati, camera, numero(avanti, 80.0) / 100,
+                                                       altaRisoluzione, numero(altezza, 50.0))
+                                }.onSuccess { letto -> accogliDopo = letto to p.nome }
+                                 .onFailure { messaggio = testoPianoErrore.format(it.message ?: "") }
+                            }
+                        }) {
+                            Text(stringResource(R.string.piano_server_riga, p.nome, p.blocchi, p.scatti),
+                                 modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { pianiServer = null }) { Text(stringResource(R.string.annulla)) } })
     }
 
     // la tastiera si chiude toccando fuori dai campi, non solo col tasto Indietro
@@ -276,10 +314,19 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             Text(stringResource(R.string.piano_volo), style = MaterialTheme.typography.titleMedium)
 
             // ---- il piano: da file o disegnato qui
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { importaPiano.launch(arrayOf("*/*")) }) {
                     Text(stringResource(R.string.importa_piano))
                 }
+                OutlinedButton(enabled = !cercoPiani, onClick = {
+                    cercoPiani = true
+                    vm.drone.let { _ -> vm.pianiDalServer { lista, errore ->
+                        cercoPiani = false
+                        if (lista == null) messaggio = testoPianoErrore.format(errore ?: "")
+                        else if (lista.isEmpty()) messaggio = testoNessunPianoServer
+                        else pianiServer = lista
+                    } }
+                }) { Text(stringResource(R.string.piano_dal_server)) }
                 OutlinedButton(enabled = percorso != null, onClick = {
                     val p = percorso ?: return@OutlinedButton
                     val tutti = if (importati.isEmpty()) listOf(p)

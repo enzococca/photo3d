@@ -1,0 +1,934 @@
+"""Piano di volo per il rilievo da drone, lato server.
+
+Griglie a serpentina, anelli attorno a un centro, tratte che stanno in una batteria e i file
+che ne escono: il KMZ di DJI nella forma che DJI Fly scrive per il Mini 4 Pro, il KML e il
+GeoJSON per il GIS e per l'app Android, che li importa. È la stessa logica di Missione.kt
+nell'app Android: se si cambia una formula qui va cambiata anche là, e i test sul piano di
+Tell Tuqan (18 strisciate a passo 47 m, circa 650 scatti a 110 m) lo ricordano.
+"""
+from __future__ import annotations
+
+import io
+import json
+import math
+import re
+import zipfile
+from dataclasses import dataclass, replace
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Optional
+import xml.etree.ElementTree as ET
+
+METRI_PER_GRADO = 111_320.0
+INTERVALLI_DJI = (2.0, 3.0, 5.0, 7.0, 10.0, 15.0, 20.0, 30.0, 60.0)
+SECONDI_PER_SVOLTA = 4.0
+MAX_PUNTI_PER_TRATTA = 100
+NS_KML = "http://www.opengis.net/kml/2.2"
+NS_WPML = "http://www.dji.com/wpmz/1.0.2"
+
+Punto = tuple[float, float]  # (lat, lon)
+
+
+# ------------------------------------------------------------------ geometria
+
+def metri_per_grado_lon(lat: float) -> float:
+    return METRI_PER_GRADO * math.cos(math.radians(lat))
+
+
+def distanza(a: Punto, b: Punto) -> float:
+    dx = (b[1] - a[1]) * metri_per_grado_lon((a[0] + b[0]) / 2)
+    dy = (b[0] - a[0]) * METRI_PER_GRADO
+    return math.hypot(dx, dy)
+
+
+def lunghezza(punti: list[Punto]) -> float:
+    return sum(distanza(a, b) for a, b in zip(punti, punti[1:]))
+
+
+def centroide(punti: list[Punto]) -> Punto:
+    return (sum(p[0] for p in punti) / len(punti), sum(p[1] for p in punti) / len(punti))
+
+
+def interpola(a: Punto, b: Punto, t: float) -> Punto:
+    return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+
+
+def proietta(p: Punto, a: Punto, b: Punto) -> tuple[float, float]:
+    """Dove cade p lungo il segmento a→b: la frazione t e la distanza in metri dal segmento."""
+    k = metri_per_grado_lon(a[0])
+    bx, by = (b[1] - a[1]) * k, (b[0] - a[0]) * METRI_PER_GRADO
+    px, py = (p[1] - a[1]) * k, (p[0] - a[0]) * METRI_PER_GRADO
+    l2 = bx * bx + by * by
+    if l2 < 1e-9:
+        return 0.0, math.hypot(px, py)
+    t = (px * bx + py * by) / l2
+    tc = min(1.0, max(0.0, t))
+    return t, math.hypot(px - bx * tc, py - by * tc)
+
+
+def semplifica(punti: list[Punto], tolleranza_m: float) -> list[Punto]:
+    """Douglas-Peucker: restano solo i punti che deviano di più di `tolleranza_m`. Sulla griglia
+    a serpentina restano le svolte; su un anello restano i vertici che servono a stare sul cerchio."""
+    if len(punti) < 3:
+        return list(punti)
+    tieni = [False] * len(punti)
+    tieni[0] = tieni[-1] = True
+    pila = [(0, len(punti) - 1)]
+    while pila:
+        da, a = pila.pop()
+        peggiore, dmax = -1, 0.0
+        for i in range(da + 1, a):
+            d = proietta(punti[i], punti[da], punti[a])[1]
+            if d > dmax:
+                dmax, peggiore = d, i
+        if peggiore >= 0 and dmax > tolleranza_m:
+            tieni[peggiore] = True
+            pila.append((da, peggiore))
+            pila.append((peggiore, a))
+    return [p for p, t in zip(punti, tieni) if t]
+
+
+def densifica(punti: list[Punto], passo_m: float) -> list[Punto]:
+    """Rimette un punto ogni `passo_m` lungo la traccia, svolte comprese."""
+    if len(punti) < 2 or passo_m <= 0.5:
+        return list(punti)
+    uscita = [punti[0]]
+    for i in range(1, len(punti)):
+        a, b = punti[i - 1], punti[i]
+        lung = distanza(a, b)
+        percorsi = passo_m
+        while percorsi < lung - 1e-9:
+            uscita.append(interpola(a, b, percorsi / lung))
+            percorsi += passo_m
+        if distanza(uscita[-1], b) > passo_m * 0.3 or i == len(punti) - 1:
+            uscita.append(b)
+    return uscita
+
+
+# ------------------------------------------------------------------ la camera
+
+@dataclass(frozen=True)
+class Camera:
+    id: str
+    nome: str
+    larghezza_mm: float
+    altezza_mm: float
+    focale_mm: float
+    pixel: int = 4000
+    pixel_alta: Optional[int] = None
+    intervallo_min: float = 2.0
+    intervallo_min_alta: float = 5.0
+    # i codici con cui il WPML nomina drone e camera: 68 è quello che DJI Fly scrive per il Mini 4 Pro
+    codice_drone: int = 68
+    sottocodice_drone: int = 0
+    payload: Optional[int] = None
+    enterprise: bool = False
+
+    def impronta(self, quota: float) -> float:
+        return self.larghezza_mm / self.focale_mm * quota
+
+    def impronta_corta(self, quota: float) -> float:
+        return self.altezza_mm / self.focale_mm * quota
+
+    def pixel_per(self, alta: bool) -> int:
+        return (self.pixel_alta or self.pixel) if alta else self.pixel
+
+    def intervallo_minimo(self, alta: bool) -> float:
+        return self.intervallo_min_alta if (alta and self.pixel_alta) else self.intervallo_min
+
+    def gsd_cm(self, quota: float, alta: bool) -> float:
+        return self.larghezza_mm * quota * 100.0 / (self.focale_mm * self.pixel_per(alta))
+
+    def json(self) -> dict:
+        return {"id": self.id, "nome": self.nome, "altaRisoluzione": self.pixel_alta is not None,
+                "intervalloMinimo": self.intervallo_min, "intervalloMinimoAlta": self.intervallo_min_alta,
+                "enterprise": self.enterprise}
+
+
+CAMERE: list[Camera] = [
+    Camera("mini4pro", "DJI Mini 4 Pro", 9.6, 7.2, 6.7, 4032, 8064),
+    Camera("mini3", "DJI Mini 3 / Mini 3 Pro", 9.6, 7.2, 6.7, 4032, 8064),
+    Camera("mavic3e", "DJI Mavic 3E / 3M", 17.3, 13.0, 12.29, 5280, None, 2.0, 5.0, 77, 0, 66, True),
+    Camera("mavic3t", "DJI Mavic 3T (grandangolo)", 6.4, 4.8, 4.4, 8000, None, 3.0, 5.0, 77, 1, 67, True),
+    Camera("m30", "DJI Matrice 30 / 30T", 6.4, 4.8, 4.5, 4000, None, 2.0, 5.0, 67, 0, 52, True),
+    Camera("m4e", "DJI Matrice 4E / 4T", 17.3, 13.0, 12.29, 5280, None, 2.0, 5.0, 99, 0, None, True),
+    Camera("m300p1", "DJI Matrice 300 / 350 + P1 (35 mm)", 35.9, 24.0, 35.0, 8192, None, 2.0, 5.0, 60, 0, None, True),
+    Camera("altro", "Altro drone (24 mm equivalenti)", 9.6, 7.2, 6.7, 4000),
+]
+
+
+def camera(id_: str) -> Camera:
+    for c in CAMERE:
+        if c.id == id_:
+            return c
+    return CAMERE[0]
+
+
+# ------------------------------------------------------------------ griglia e anello
+
+def _tratti(x: float, bordo: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """I tratti in cui la retta verticale in x sta dentro il poligono (anche concavo)."""
+    incroci = []
+    j = len(bordo) - 1
+    for i in range(len(bordo)):
+        xi, yi = bordo[i]
+        xj, yj = bordo[j]
+        if (xi > x) != (xj > x):
+            incroci.append(yi + (x - xi) * (yj - yi) / (xj - xi))
+        j = i
+    incroci.sort()
+    return [(incroci[k], incroci[k + 1]) for k in range(0, len(incroci) - 1, 2) if incroci[k + 1] > incroci[k]]
+
+
+def griglia(area: list[Punto], quota: float, avanti: float, lato: float, cam: Camera,
+            orientamento_gradi: float = 0.0) -> list[Punto]:
+    """Gli scatti della griglia a serpentina dentro `area`, a mezzo passo dai bordi. La direzione
+    delle strisciate si ottiene ruotando il sistema di riferimento, non i punti: così anche
+    un'area stretta ruotata riceve la sua passata."""
+    if len(area) < 3:
+        return []
+    centro = centroide(area)
+    k_lon = metri_per_grado_lon(centro[0])
+    ang = math.radians(orientamento_gradi)
+    ca, sa = math.cos(ang), math.sin(ang)
+
+    def locali(p: Punto) -> tuple[float, float]:
+        return ((p[1] - centro[1]) * k_lon, (p[0] - centro[0]) * METRI_PER_GRADO)
+
+    def verso_griglia(x: float, y: float) -> tuple[float, float]:
+        return (x * ca + y * sa, -x * sa + y * ca)
+
+    def verso_mondo(x: float, y: float) -> tuple[float, float]:
+        return (x * ca - y * sa, x * sa + y * ca)
+
+    bordo = [verso_griglia(*locali(p)) for p in area]
+    min_x, max_x = min(b[0] for b in bordo), max(b[0] for b in bordo)
+    larghezza = max_x - min_x
+    passo_strisciata = cam.impronta(quota) * (1 - lato)
+    passo_foto = cam.impronta_corta(quota) * (1 - avanti)
+    strisciate = max(1, round(larghezza / max(passo_strisciata, 1.0)))
+    punti: list[Punto] = []
+    for s in range(strisciate):
+        x = min_x + larghezza * (s + 0.5) / strisciate
+        scatti = []
+        for da, a in _tratti(x, bordo):
+            lung = a - da
+            quanti = max(1, round(lung / max(passo_foto, 0.5)))
+            scatti.extend((x, da + lung * (k + 0.5) / quanti) for k in range(quanti))
+        if s % 2:
+            scatti.reverse()
+        for px, py in scatti:
+            xm, ym = verso_mondo(px, py)
+            punti.append((centro[0] + ym / METRI_PER_GRADO, centro[1] + xm / k_lon))
+    return punti
+
+
+def anello(centro: Punto, raggio_m: float, vertici: int = 36) -> list[Punto]:
+    """Un giro attorno al centro, chiuso sul primo punto: da nord, in senso orario."""
+    k_lon = metri_per_grado_lon(centro[0])
+    punti = []
+    for k in range(vertici):
+        a = 2 * math.pi * k / vertici
+        punti.append((centro[0] + raggio_m * math.cos(a) / METRI_PER_GRADO,
+                      centro[1] + raggio_m * math.sin(a) / k_lon))
+    punti.append(punti[0])
+    return punti
+
+
+# ------------------------------------------------------------------ il percorso
+
+@dataclass
+class Percorso:
+    nome: str
+    punti: list[Punto]
+    quota: float
+    inclinazione: float = -90.0
+    velocita: float = 5.0
+    passo_foto: float = 20.0
+    modo: str = "intervallo"          # oppure "per_punto"
+    poi: Optional[Punto] = None
+    intervallo_minimo: float = 2.0
+    scatti_dichiarati: Optional[int] = None
+
+    @property
+    def lunghezza(self) -> float:
+        return lunghezza(self.punti)
+
+    @property
+    def svolte(self) -> int:
+        return max(0, len(semplifica(self.punti, 1.0)) - 2)
+
+    @property
+    def intervallo(self) -> Optional[float]:
+        """Il più corto fra gli intervalli DJI che, alla velocità voluta, non stringe il passo
+        sotto quello richiesto; mai sotto il minimo della camera."""
+        if self.modo != "intervallo":
+            return None
+        ideale = max(self.passo_foto / max(self.velocita, 0.1), self.intervallo_minimo)
+        return next((t for t in INTERVALLI_DJI if t >= ideale - 1e-9), INTERVALLI_DJI[-1])
+
+    @property
+    def velocita_effettiva(self) -> float:
+        if self.modo == "intervallo":
+            return min(self.velocita, self.passo_foto / self.intervallo)
+        return min(self.velocita, self.passo_foto / max(self.intervallo_minimo, 0.1))
+
+    @property
+    def passo_effettivo(self) -> float:
+        return self.velocita_effettiva * self.intervallo if self.modo == "intervallo" else self.passo_foto
+
+    def scatti(self) -> int:
+        if self.modo == "per_punto":
+            return len(self.punti)
+        return round(self.lunghezza / max(self.passo_effettivo, 0.5)) + 1
+
+    def minuti(self) -> float:
+        return (self.lunghezza / max(self.velocita_effettiva, 0.1) + self.svolte * SECONDI_PER_SVOLTA) / 60.0
+
+    def batterie(self, minuti_batteria: float) -> float:
+        return self.minuti() / max(minuti_batteria, 1.0)
+
+    def avvisi(self, minuti_batteria: float) -> list[str]:
+        a = []
+        if self.quota > 120:
+            a.append("quota_oltre_120")
+        if self.velocita_effettiva < self.velocita - 0.05:
+            a.append("velocita_ridotta")
+        if len(self.tratte(minuti_batteria)) > 1:
+            a.append("piu_tratte")
+        if len(self.punti) < 2:
+            a.append("punti_pochi")
+        return a
+
+    def tratte(self, minuti_batteria: float, max_punti: int = MAX_PUNTI_PER_TRATTA) -> list["Tratta"]:
+        """Pezzi che stanno in una batteria e sotto il tetto di waypoint. Scattando a intervallo la
+        tratta nuova riparte dall'ultimo punto della vecchia; per punto, dal punto dopo."""
+        n = len(self.punti)
+        if n < 3:
+            return [Tratta(1, 1, 0, max(0, n - 1), self)]
+        limite = max(minuti_batteria, 1.0) * 60.0
+        v = max(self.velocita_effettiva, 0.1)
+        svolta = [1 <= i < n - 1 and proietta(self.punti[i], self.punti[i - 1], self.punti[i + 1])[1] > 1.0
+                  for i in range(n)]
+        intervalli: list[tuple[int, int]] = []
+        inizio, tempo, i = 0, 0.0, 1
+        while i < n:
+            costo = distanza(self.punti[i - 1], self.punti[i]) / v + (SECONDI_PER_SVOLTA if svolta[i] else 0.0)
+            troppi = i - inizio + 1 > max_punti
+            if (tempo + costo > limite or troppi) and i - 1 > inizio:
+                intervalli.append((inizio, i - 1))
+                tempo = 0.0
+                if self.modo == "intervallo":
+                    inizio = i - 1
+                else:
+                    inizio = i
+                    i += 1
+                continue
+            tempo += costo
+            i += 1
+        intervalli.append((inizio, n - 1))
+        totale = len(intervalli)
+        return [Tratta(k + 1, totale, da, a,
+                       replace(self, nome=self.nome if totale == 1 else f"{self.nome} {k + 1}/{totale}",
+                               punti=self.punti[da:a + 1], scatti_dichiarati=None))
+                for k, (da, a) in enumerate(intervalli)]
+
+    def json(self, minuti_batteria: float, cam: Camera, alta: bool, tipo: str = "percorso",
+             perimetro: Optional[list[Punto]] = None) -> dict:
+        tratte = self.tratte(minuti_batteria)
+        return {
+            "nome": self.nome, "tipo": tipo,
+            "punti": [list(p) for p in self.punti],
+            "perimetro": [list(p) for p in (perimetro or [])],
+            "poi": list(self.poi) if self.poi else None,
+            "quota": self.quota, "inclinazione": self.inclinazione,
+            "velocita": self.velocita, "velocitaEffettiva": round(self.velocita_effettiva, 2),
+            "modo": self.modo, "intervallo": self.intervallo, "passo": round(self.passo_effettivo, 1),
+            "scatti": self.scatti(), "scattiDichiarati": self.scatti_dichiarati,
+            "lunghezzaM": round(self.lunghezza), "minuti": round(self.minuti(), 1),
+            "batterie": round(self.batterie(minuti_batteria), 1),
+            "gsdCm": round(cam.gsd_cm(self.quota, alta), 2),
+            "waypoint": len(self.punti),
+            "tratte": [{"numero": t.numero, "totale": t.totale, "da": t.da, "a": t.a,
+                        "punti": len(t.percorso.punti), "minuti": round(t.percorso.minuti(), 1)} for t in tratte],
+            "avvisi": self.avvisi(minuti_batteria),
+        }
+
+
+@dataclass
+class Tratta:
+    numero: int
+    totale: int
+    da: int
+    a: int
+    percorso: Percorso
+
+
+# ------------------------------------------------------------------ KMZ (WPML di DJI)
+
+def _num(x: float) -> str:
+    if abs(x - round(x)) < 1e-9:
+        return str(int(round(x)))
+    return f"{x:.6f}".rstrip("0").rstrip(".")
+
+
+def _xml(s: str) -> str:
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def _mission_config(cam: Camera, velocita_trasferimento: float = 10.0) -> str:
+    righe = ["    <wpml:missionConfig>",
+             "      <wpml:flyToWaylineMode>safely</wpml:flyToWaylineMode>",
+             "      <wpml:finishAction>goHome</wpml:finishAction>",
+             "      <wpml:exitOnRCLost>executeLostAction</wpml:exitOnRCLost>",
+             "      <wpml:executeRCLostAction>goBack</wpml:executeRCLostAction>"]
+    if cam.enterprise:
+        righe.append("      <wpml:takeOffSecurityHeight>20</wpml:takeOffSecurityHeight>")
+    righe += [f"      <wpml:globalTransitionalSpeed>{_num(velocita_trasferimento)}</wpml:globalTransitionalSpeed>",
+              "      <wpml:droneInfo>",
+              f"        <wpml:droneEnumValue>{cam.codice_drone}</wpml:droneEnumValue>",
+              f"        <wpml:droneSubEnumValue>{cam.sottocodice_drone}</wpml:droneSubEnumValue>",
+              "      </wpml:droneInfo>"]
+    if cam.enterprise and cam.payload is not None:
+        righe += ["      <wpml:payloadInfo>",
+                  f"        <wpml:payloadEnumValue>{cam.payload}</wpml:payloadEnumValue>",
+                  "        <wpml:payloadSubEnumValue>0</wpml:payloadSubEnumValue>",
+                  "        <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>",
+                  "      </wpml:payloadInfo>"]
+    righe.append("    </wpml:missionConfig>")
+    return "\n".join(righe) + "\n"
+
+
+def template_kml(cam: Camera, adesso_ms: int, autore: str = "Photo3D") -> str:
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<kml xmlns="{NS_KML}" xmlns:wpml="{NS_WPML}">\n  <Document>\n'
+            f"    <wpml:author>{_xml(autore)}</wpml:author>\n"
+            f"    <wpml:createTime>{adesso_ms}</wpml:createTime>\n"
+            f"    <wpml:updateTime>{adesso_ms}</wpml:updateTime>\n"
+            + _mission_config(cam) + "  </Document>\n</kml>\n")
+
+
+def _gruppo(id_: int, indice: int, modo: str, azione: str) -> str:
+    return ("        <wpml:actionGroup>\n"
+            f"          <wpml:actionGroupId>{id_}</wpml:actionGroupId>\n"
+            f"          <wpml:actionGroupStartIndex>{indice}</wpml:actionGroupStartIndex>\n"
+            f"          <wpml:actionGroupEndIndex>{indice}</wpml:actionGroupEndIndex>\n"
+            f"          <wpml:actionGroupMode>{modo}</wpml:actionGroupMode>\n"
+            "          <wpml:actionTrigger>\n"
+            "            <wpml:actionTriggerType>reachPoint</wpml:actionTriggerType>\n"
+            "          </wpml:actionTrigger>\n" + azione + "        </wpml:actionGroup>\n")
+
+
+def waylines_wpml(p: Percorso, cam: Camera) -> str:
+    v = p.velocita_effettiva
+    modo_gruppo = "sequence" if cam.enterprise else "parallel"
+    svolta_ferma = p.modo == "intervallo" and p.poi is None
+    modo_svolta = ("toPointAndStopWithDiscontinuityCurvature" if svolta_ferma
+                   else "toPointAndPassWithContinuityCurvature")
+    poi = f"{p.poi[0]:.8f},{p.poi[1]:.8f},0.000000" if p.poi else "0.000000,0.000000,0.000000"
+    heading = "towardPOI" if p.poi else "followWayline"
+    out = [f'<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="{NS_KML}" xmlns:wpml="{NS_WPML}">\n  <Document>\n',
+           _mission_config(cam),
+           "    <Folder>\n      <wpml:templateId>0</wpml:templateId>\n"
+           "      <wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode>\n"
+           "      <wpml:waylineId>0</wpml:waylineId>\n"
+           f"      <wpml:distance>{_num(p.lunghezza)}</wpml:distance>\n"
+           f"      <wpml:duration>{_num(p.minuti() * 60)}</wpml:duration>\n"
+           f"      <wpml:autoFlightSpeed>{_num(v)}</wpml:autoFlightSpeed>\n"]
+    gruppo = azione = 0
+    suffisso = re.sub(r"[^A-Za-z0-9]", "", p.nome)[:8] or "P3D"
+    for i, (lat, lon) in enumerate(p.punti):
+        out.append("      <Placemark>\n        <Point>\n          <coordinates>\n"
+                   f"            {lon:.8f},{lat:.8f}\n          </coordinates>\n        </Point>\n"
+                   f"        <wpml:index>{i}</wpml:index>\n"
+                   f"        <wpml:executeHeight>{_num(p.quota)}</wpml:executeHeight>\n"
+                   f"        <wpml:waypointSpeed>{_num(v)}</wpml:waypointSpeed>\n"
+                   "        <wpml:waypointHeadingParam>\n"
+                   f"          <wpml:waypointHeadingMode>{heading}</wpml:waypointHeadingMode>\n"
+                   "          <wpml:waypointHeadingAngle>0</wpml:waypointHeadingAngle>\n"
+                   f"          <wpml:waypointPoiPoint>{poi}</wpml:waypointPoiPoint>\n"
+                   "          <wpml:waypointHeadingAngleEnable>0</wpml:waypointHeadingAngleEnable>\n"
+                   "          <wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode>\n"
+                   "          <wpml:waypointHeadingPoiIndex>0</wpml:waypointHeadingPoiIndex>\n"
+                   "        </wpml:waypointHeadingParam>\n"
+                   "        <wpml:waypointTurnParam>\n"
+                   f"          <wpml:waypointTurnMode>{modo_svolta}</wpml:waypointTurnMode>\n"
+                   "          <wpml:waypointTurnDampingDist>0</wpml:waypointTurnDampingDist>\n"
+                   "        </wpml:waypointTurnParam>\n"
+                   f"        <wpml:useStraightLine>{1 if (svolta_ferma and cam.enterprise) else 0}</wpml:useStraightLine>\n")
+        if i == 0:
+            gruppo += 1
+            azione += 1
+            out.append(_gruppo(gruppo, i, modo_gruppo,
+                "            <wpml:action>\n"
+                f"              <wpml:actionId>{azione}</wpml:actionId>\n"
+                "              <wpml:actionActuatorFunc>gimbalRotate</wpml:actionActuatorFunc>\n"
+                "              <wpml:actionActuatorFuncParam>\n"
+                "                <wpml:gimbalHeadingYawBase>aircraft</wpml:gimbalHeadingYawBase>\n"
+                "                <wpml:gimbalRotateMode>absoluteAngle</wpml:gimbalRotateMode>\n"
+                "                <wpml:gimbalPitchRotateEnable>1</wpml:gimbalPitchRotateEnable>\n"
+                f"                <wpml:gimbalPitchRotateAngle>{_num(p.inclinazione)}</wpml:gimbalPitchRotateAngle>\n"
+                "                <wpml:gimbalRollRotateEnable>0</wpml:gimbalRollRotateEnable>\n"
+                "                <wpml:gimbalRollRotateAngle>0</wpml:gimbalRollRotateAngle>\n"
+                "                <wpml:gimbalYawRotateEnable>0</wpml:gimbalYawRotateEnable>\n"
+                "                <wpml:gimbalYawRotateAngle>0</wpml:gimbalYawRotateAngle>\n"
+                "                <wpml:gimbalRotateTimeEnable>0</wpml:gimbalRotateTimeEnable>\n"
+                "                <wpml:gimbalRotateTime>0</wpml:gimbalRotateTime>\n"
+                "                <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>\n"
+                "              </wpml:actionActuatorFuncParam>\n"
+                "            </wpml:action>\n"))
+        if p.modo == "per_punto":
+            gruppo += 1
+            azione += 1
+            extra = ("" if not cam.enterprise else
+                     f"                <wpml:fileSuffix>{_xml(suffisso)}</wpml:fileSuffix>\n"
+                     "                <wpml:useGlobalPayloadLensIndex>1</wpml:useGlobalPayloadLensIndex>\n")
+            out.append(_gruppo(gruppo, i, modo_gruppo,
+                "            <wpml:action>\n"
+                f"              <wpml:actionId>{azione}</wpml:actionId>\n"
+                "              <wpml:actionActuatorFunc>takePhoto</wpml:actionActuatorFunc>\n"
+                "              <wpml:actionActuatorFuncParam>\n"
+                "                <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>\n"
+                + extra +
+                "              </wpml:actionActuatorFuncParam>\n"
+                "            </wpml:action>\n"))
+        out.append("        <wpml:waypointGimbalHeadingParam>\n"
+                   f"          <wpml:waypointGimbalPitchAngle>{_num(p.inclinazione)}</wpml:waypointGimbalPitchAngle>\n"
+                   "          <wpml:waypointGimbalYawAngle>0</wpml:waypointGimbalYawAngle>\n"
+                   "        </wpml:waypointGimbalHeadingParam>\n      </Placemark>\n")
+    out.append("    </Folder>\n  </Document>\n</kml>\n")
+    return "".join(out)
+
+
+def kmz(p: Percorso, cam: Camera, adesso_ms: Optional[int] = None) -> bytes:
+    """Il KMZ di DJI: template.kml minimo e waylines.wpml con i punti, come li scrive DJI Fly."""
+    adesso_ms = adesso_ms if adesso_ms is not None else int(datetime.now(timezone.utc).timestamp() * 1000)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("wpmz/template.kml", template_kml(cam, adesso_ms))
+        z.writestr("wpmz/waylines.wpml", waylines_wpml(p, cam))
+    return buffer.getvalue()
+
+
+# ------------------------------------------------------------------ KML e GeoJSON per il GIS
+
+def _descrizione(p: Percorso) -> str:
+    """La riga che l'app Android sa rileggere: quota, camera, scatti, minuti, velocità, intervallo."""
+    coda = f", scatto ogni {_num(p.intervallo)} s" if p.intervallo else ", uno scatto per punto"
+    return (f"quota {_num(p.quota)} m, camera {_num(p.inclinazione)} gradi, {p.scatti()} scatti, "
+            f"{p.minuti():.0f} min, velocita {_num(p.velocita_effettiva)} m/s{coda}")
+
+
+def kml(percorsi: list[Percorso], titolo: str) -> str:
+    out = ['<?xml version="1.0" encoding="UTF-8"?>\n',
+           f'<kml xmlns="{NS_KML}"><Document><name>{_xml(titolo)}</name>\n']
+    for p in percorsi:
+        coord = " ".join(f"{lon:.7f},{lat:.7f},{_num(p.quota)}" for lat, lon in p.punti)
+        out.append(f"<Placemark><name>{_xml(p.nome)}</name><description>{_xml(_descrizione(p))}</description>\n"
+                   "<LineString><altitudeMode>relativeToGround</altitudeMode><tessellate>1</tessellate>"
+                   f"<coordinates>{coord} </coordinates></LineString></Placemark>\n")
+        if p.poi:
+            out.append(f"<Placemark><name>{_xml(p.nome)} - centro</name><Point><coordinates>"
+                       f"{p.poi[1]:.7f},{p.poi[0]:.7f},0</coordinates></Point></Placemark>\n")
+    out.append("</Document></kml>\n")
+    return "".join(out)
+
+
+def geojson(percorsi: list[Percorso], cam: Camera, alta: bool, aree: Optional[list[list[Punto]]] = None) -> str:
+    features = []
+    for p in percorsi:
+        features.append({"type": "Feature",
+                         "properties": {"blocco": p.nome, "quota_m": p.quota, "camera_gradi": p.inclinazione,
+                                        "gsd_cm": round(cam.gsd_cm(p.quota, alta), 2), "scatti": p.scatti(),
+                                        "minuti": round(p.minuti(), 1), "velocita_ms": round(p.velocita_effettiva, 2),
+                                        "intervallo_s": p.intervallo, "passo_m": round(p.passo_effettivo, 1),
+                                        "modo": p.modo},
+                         "geometry": {"type": "LineString",
+                                      "coordinates": [[round(lon, 7), round(lat, 7), p.quota] for lat, lon in p.punti]}})
+        if p.poi:
+            features.append({"type": "Feature", "properties": {"blocco": p.nome, "ruolo": "centro"},
+                             "geometry": {"type": "Point", "coordinates": [round(p.poi[1], 7), round(p.poi[0], 7)]}})
+    for k, area in enumerate(aree or []):
+        anello_ = [[round(lon, 7), round(lat, 7)] for lat, lon in area]
+        if anello_ and anello_[0] != anello_[-1]:
+            anello_.append(anello_[0])
+        features.append({"type": "Feature", "properties": {"ruolo": "area", "indice": k},
+                         "geometry": {"type": "Polygon", "coordinates": [anello_]}})
+    return json.dumps({"type": "FeatureCollection", "features": features}, ensure_ascii=False, indent=1)
+
+
+# ------------------------------------------------------------------ import da file
+
+@dataclass
+class Importato:
+    percorsi: list[Percorso]
+    aree: list[list[Punto]]
+
+
+def _numero_dopo(testo: str, parola: str, prima: bool = False) -> Optional[float]:
+    r = (re.compile(rf"(-?\d+(?:[.,]\d+)?)\s*{parola}", re.I) if prima
+         else re.compile(rf"{parola}\w*\s*:?\s*(-?\d+(?:[.,]\d+)?)", re.I))
+    m = r.search(testo)
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def _coordinate(testo: str) -> list[tuple[Punto, Optional[float]]]:
+    letti = []
+    for terna in testo.split():
+        c = terna.split(",")
+        try:
+            lon, lat = float(c[0]), float(c[1])
+        except (ValueError, IndexError):
+            continue
+        quota = None
+        if len(c) > 2:
+            try:
+                quota = float(c[2])
+            except ValueError:
+                quota = None
+        letti.append(((lat, lon), quota))
+    return letti
+
+
+def _senza_chiusura(anello_: list[Punto]) -> list[Punto]:
+    return anello_[:-1] if len(anello_) > 3 and distanza(anello_[0], anello_[-1]) < 0.5 else anello_
+
+
+def _costruisci(nome: str, punti: list[Punto], quota: float, inclinazione: Optional[float],
+                velocita: Optional[float], scatti: Optional[int], cam: Camera, avanti: float, alta: bool) -> Percorso:
+    chiuso = len(punti) >= 8 and distanza(punti[0], punti[-1]) < 3.0
+    anello_ = punti[:-1] if chiuso else punti
+    return Percorso(nome=nome, punti=semplifica(punti, 1.0), quota=quota,
+                    inclinazione=inclinazione if inclinazione is not None else -90.0,
+                    velocita=velocita if velocita is not None else 5.0,
+                    passo_foto=cam.impronta_corta(quota) * (1 - avanti), modo="intervallo",
+                    poi=centroide(anello_) if chiuso else None,
+                    intervallo_minimo=cam.intervallo_minimo(alta), scatti_dichiarati=scatti)
+
+
+def _locale(el: ET.Element) -> str:
+    return el.tag.rsplit("}", 1)[-1]
+
+
+def _figli(el: ET.Element, nome: str) -> list[ET.Element]:
+    return [e for e in el.iter() if _locale(e) == nome]
+
+
+def _testo(el: ET.Element, nome: str) -> Optional[str]:
+    for e in el.iter():
+        if _locale(e) == nome and e.text:
+            return e.text.strip()
+    return None
+
+
+def leggi_kml(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: bool = False,
+              quota_se_manca: float = 50.0) -> Importato:
+    radice = ET.fromstring(testo)
+    percorsi, aree = [], []
+    for k, pm in enumerate(_figli(radice, "Placemark")):
+        nome_voce = _testo(pm, "name") or f"{nome} {k + 1}"
+        descrizione = _testo(pm, "description") or ""
+        for linea in _figli(pm, "LineString"):
+            coord = _testo(linea, "coordinates")
+            letti = _coordinate(coord) if coord else []
+            if len(letti) < 2:
+                continue
+            quote = sorted(q for _, q in letti if q is not None and q > 0.5)
+            quota = _numero_dopo(descrizione, "quota") or (quote[len(quote) // 2] if quote else quota_se_manca)
+            scatti = _numero_dopo(descrizione, "scatti", prima=True)
+            percorsi.append(_costruisci(nome_voce, [p for p, _ in letti], quota,
+                                        _numero_dopo(descrizione, "camera"), _numero_dopo(descrizione, "velocit"),
+                                        int(round(scatti)) if scatti else None, cam, avanti, alta))
+        for poligono in _figli(pm, "Polygon"):
+            esterno = (_figli(poligono, "outerBoundaryIs") or [poligono])[0]
+            coord = _testo(esterno, "coordinates")
+            punti = [p for p, _ in _coordinate(coord)] if coord else []
+            if len(punti) >= 3:
+                aree.append(_senza_chiusura(punti))
+    return Importato(percorsi, aree)
+
+
+def leggi_wpml(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: bool = False) -> Importato:
+    radice = ET.fromstring(testo)
+    punti, quote = [], []
+    velocita = _testo(radice, "autoFlightSpeed")
+    poi = inclinazione = None
+    con_scatto = False
+    for pm in _figli(radice, "Placemark"):
+        coord = _testo(pm, "coordinates")
+        letti = _coordinate(coord) if coord else []
+        if not letti:
+            continue
+        punti.append(letti[0][0])
+        q = _testo(pm, "executeHeight")
+        if q:
+            quote.append(float(q))
+        if velocita is None:
+            velocita = _testo(pm, "waypointSpeed")
+        if poi is None and _testo(pm, "waypointHeadingMode") == "towardPOI":
+            c = (_testo(pm, "waypointPoiPoint") or "").split(",")
+            try:
+                lat, lon = float(c[0]), float(c[1])
+                if abs(lat) > 1e-6 or abs(lon) > 1e-6:
+                    poi = (lat, lon)
+            except (ValueError, IndexError):
+                pass
+        if inclinazione is None:
+            t = _testo(pm, "gimbalPitchRotateAngle") or _testo(pm, "waypointGimbalPitchAngle")
+            inclinazione = float(t) if t else None
+        if any(e.text and e.text.strip() == "takePhoto" for e in _figli(pm, "actionActuatorFunc")):
+            con_scatto = True
+    if len(punti) < 2:
+        return Importato([], [])
+    quota = sorted(quote)[len(quote) // 2] if quote else 50.0
+    return Importato([Percorso(nome=nome, punti=punti, quota=quota,
+                               inclinazione=inclinazione if inclinazione is not None else -90.0,
+                               velocita=float(velocita) if velocita else 5.0,
+                               passo_foto=cam.impronta_corta(quota) * (1 - avanti),
+                               modo="per_punto" if con_scatto else "intervallo", poi=poi,
+                               intervallo_minimo=cam.intervallo_minimo(alta))], [])
+
+
+def leggi_geojson(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: bool = False,
+                  quota_se_manca: float = 50.0) -> Importato:
+    radice = json.loads(testo)
+    tipo = radice.get("type")
+    if tipo == "FeatureCollection":
+        geometrie = [(f.get("geometry") or {}, f.get("properties") or {}) for f in radice.get("features", [])]
+    elif tipo == "Feature":
+        geometrie = [(radice.get("geometry") or {}, radice.get("properties") or {})]
+    else:
+        geometrie = [(radice, {})]
+    percorsi, aree = [], []
+
+    def num(prop: dict, *chiavi: str) -> Optional[float]:
+        for c in chiavi:
+            v = prop.get(c)
+            if isinstance(v, (int, float)):
+                return float(v)
+        return None
+
+    def punti_di(coord: list) -> list[tuple[Punto, Optional[float]]]:
+        return [((c[1], c[0]), (float(c[2]) if len(c) > 2 else None)) for c in coord if len(c) >= 2]
+
+    for k, (g, prop) in enumerate(geometrie):
+        nome_voce = next((prop[c] for c in ("blocco", "name", "nome", "Name") if prop.get(c)), f"{nome} {k + 1}")
+        quota_prop = num(prop, "quota_m", "quota", "altitude", "height")
+        inclinazione = num(prop, "camera_gradi", "gimbal", "inclinazione", "pitch")
+        velocita = num(prop, "velocita_ms", "velocita", "speed")
+        scatti = num(prop, "scatti", "photos")
+
+        def linea(coord: list, suffisso: str = "") -> None:
+            letti = punti_di(coord)
+            if len(letti) < 2:
+                return
+            quote = sorted(q for _, q in letti if q is not None and q > 0.5)
+            quota = quota_prop or (quote[len(quote) // 2] if quote else quota_se_manca)
+            percorsi.append(_costruisci(str(nome_voce) + suffisso, [p for p, _ in letti], quota, inclinazione,
+                                        velocita, int(round(scatti)) if scatti else None, cam, avanti, alta))
+
+        t = g.get("type")
+        if t == "LineString":
+            linea(g.get("coordinates", []))
+        elif t == "MultiLineString":
+            parti = g.get("coordinates", [])
+            for i, parte in enumerate(parti):
+                linea(parte, f" {i + 1}" if len(parti) > 1 else "")
+        elif t == "Polygon":
+            anelli = g.get("coordinates", [])
+            if anelli:
+                punti = [p for p, _ in punti_di(anelli[0])]
+                if len(punti) >= 3:
+                    aree.append(_senza_chiusura(punti))
+        elif t == "MultiPolygon":
+            for poligono in g.get("coordinates", []):
+                if poligono:
+                    punti = [p for p, _ in punti_di(poligono[0])]
+                    if len(punti) >= 3:
+                        aree.append(_senza_chiusura(punti))
+    return Importato(percorsi, aree)
+
+
+def leggi_file(nome_file: str, dati: bytes, cam: Camera, avanti: float = 0.8, alta: bool = False,
+               quota_se_manca: float = 50.0) -> Importato:
+    """Riconosce dal contenuto: zip (KMZ di DJI o KML compresso), JSON (GeoJSON), altrimenti KML."""
+    nome = Path(nome_file).stem or "piano"
+    if dati[:2] == b"PK":
+        with zipfile.ZipFile(io.BytesIO(dati)) as z:
+            nomi = z.namelist()
+            wpml = next((n for n in nomi if n.endswith("waylines.wpml")), None)
+            if wpml:
+                return leggi_wpml(nome, z.read(wpml).decode("utf-8"), cam, avanti, alta)
+            kml_ = next((n for n in nomi if n.endswith(".kml")), None)
+            if not kml_:
+                return Importato([], [])
+            return leggi_kml(nome, z.read(kml_).decode("utf-8"), cam, avanti, alta, quota_se_manca)
+    testo = dati.decode("utf-8", errors="replace")
+    primo = testo.lstrip()[:1]
+    if primo in ("{", "["):
+        return leggi_geojson(nome, testo, cam, avanti, alta, quota_se_manca)
+    return leggi_kml(nome, testo, cam, avanti, alta, quota_se_manca)
+
+
+# ------------------------------------------------------------------ il piano intero (blocchi)
+
+def percorso_da_blocco(b: dict, piano: dict) -> tuple[Percorso, list[Punto]]:
+    """Da un blocco del piano (griglia, anello o percorso dato) al percorso da volare e al suo perimetro."""
+    cam = camera(piano.get("camera", "mini4pro"))
+    alta = bool(b.get("alta", piano.get("alta", False)))
+    tipo = b.get("tipo", "griglia")
+    quota = float(b.get("quota", 50))
+    avanti = float(b.get("avanti", 80)) / 100
+    lato = float(b.get("lato", 65)) / 100
+    modo = "per_punto" if b.get("modo") == "per_punto" else "intervallo"
+    passo = cam.impronta_corta(quota) * (1 - avanti)
+    comuni = dict(quota=quota, inclinazione=float(b.get("inclinazione", -90)), velocita=float(b.get("velocita", 5)),
+                  passo_foto=passo, modo=modo, intervallo_minimo=cam.intervallo_minimo(alta))
+    nome = b.get("nome") or tipo
+    if tipo == "griglia":
+        area = [tuple(p) for p in b.get("area", [])]
+        scatti = griglia(area, quota, avanti, lato, cam, float(b.get("orientamento", 0)))
+        punti = scatti if modo == "per_punto" else semplifica(scatti, 1.0)
+        return Percorso(nome, punti, scatti_dichiarati=len(scatti), **comuni), area
+    if tipo == "anello":
+        centro = tuple(b.get("centro") or (0.0, 0.0))
+        raggio = float(b.get("raggio", 100))
+        vertici = anello(centro, raggio, int(b.get("vertici", 36)))
+        punti = densifica(vertici, passo) if modo == "per_punto" else vertici
+        return Percorso(nome, punti, poi=centro, **comuni), []
+    # percorso dato punto per punto (importato o disegnato a mano)
+    punti = [tuple(p) for p in b.get("punti", [])]
+    poi = tuple(b["poi"]) if b.get("poi") else None
+    if modo == "per_punto":
+        punti = densifica(punti, passo)
+    return Percorso(nome, punti, poi=poi, **comuni), []
+
+
+def attivo(b: dict) -> bool:
+    """Un blocco si può spegnere senza toglierlo: resta nel piano ma non vola, non conta e non si esporta."""
+    return b.get("attivo", True) is not False
+
+
+def calcola(piano: dict) -> dict:
+    """Tutti i numeri del piano, blocco per blocco e in totale (solo i blocchi accesi), per la pagina web."""
+    cam = camera(piano.get("camera", "mini4pro"))
+    alta = bool(piano.get("alta", False))
+    minuti_batteria = float(piano.get("minutiBatteria", 18))
+    blocchi = []
+    for b in piano.get("blocchi", []):
+        p, perimetro = percorso_da_blocco(b, piano)
+        voce = p.json(minuti_batteria, cam, bool(b.get("alta", alta)), b.get("tipo", "griglia"), perimetro)
+        voce["attivo"] = attivo(b)
+        blocchi.append(voce)
+    accesi = [x for x in blocchi if x["attivo"]]
+    return {
+        "camera": cam.json(),
+        "blocchi": blocchi,
+        "totale": {"scatti": sum(x["scatti"] for x in accesi),
+                   "minuti": round(sum(x["minuti"] for x in accesi), 1),
+                   "batterie": round(sum(x["batterie"] for x in accesi), 1),
+                   "km": round(sum(x["lunghezzaM"] for x in accesi) / 1000, 1),
+                   "tratte": sum(len(x["tratte"]) for x in accesi),
+                   "blocchi": len(accesi)},
+    }
+
+
+def blocchi_attivi(piano: dict) -> list[dict]:
+    return [b for b in piano.get("blocchi", []) if attivo(b)]
+
+
+def aree_attive(piano: dict) -> list[list[Punto]]:
+    return [[tuple(p) for p in b.get("area", [])] for b in blocchi_attivi(piano) if b.get("tipo") == "griglia"]
+
+
+def percorsi_del_piano(piano: dict, solo_attivi: bool = True) -> list[Percorso]:
+    """I percorsi da volare: di regola solo i blocchi accesi, che sono quelli che escono nei file."""
+    blocchi = blocchi_attivi(piano) if solo_attivi else piano.get("blocchi", [])
+    return [percorso_da_blocco(b, piano)[0] for b in blocchi]
+
+
+def slug(nome: str) -> str:
+    s = re.sub(r"[^A-Za-z0-9]+", "-", nome).strip("-").lower()
+    return s[:40] or "piano"
+
+
+def zip_kmz(piano: dict) -> bytes:
+    """Un archivio con un KMZ per tratta di ogni blocco, più il KML del piano intero."""
+    cam = camera(piano.get("camera", "mini4pro"))
+    base = slug(piano.get("nome", "piano"))
+    percorsi = percorsi_del_piano(piano)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+        for k, p in enumerate(percorsi):
+            tratte = p.tratte(float(piano.get("minutiBatteria", 18)))
+            for t in tratte:
+                nome = f"{base}-{k + 1}-{slug(p.nome)}" if len(percorsi) > 1 else base
+                nome_file = f"{nome}.kmz" if len(tratte) == 1 else f"{nome}-tratta{t.numero}.kmz"
+                z.writestr(nome_file, kmz(t.percorso, cam))
+        z.writestr(f"{base}.kml", kml(percorsi, piano.get("nome", "piano")))
+    return buffer.getvalue()
+
+
+class Piani:
+    """I piani salvati: una cartella per piano sotto <radice>/piani, con dentro JSON, KML,
+    GeoJSON e lo zip dei KMZ. L'app Android li scarica da qui."""
+
+    def __init__(self, radice: Path):
+        self.cartella = Path(radice) / "piani"
+
+    def elenca(self) -> list[dict]:
+        voci = []
+        if not self.cartella.exists():
+            return voci
+        for d in sorted(self.cartella.iterdir()):
+            f = d / "piano.json"
+            if not f.is_file():
+                continue
+            try:
+                piano = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            riassunto = piano.get("riassunto") or {}
+            voci.append({"id": d.name, "nome": piano.get("nome", d.name), "salvato": piano.get("salvato"),
+                         "blocchi": len(blocchi_attivi(piano)), "blocchiTotali": len(piano.get("blocchi", [])),
+                         "scatti": riassunto.get("scatti"), "minuti": riassunto.get("minuti"),
+                         "batterie": riassunto.get("batterie")})
+        return voci
+
+    def salva(self, piano: dict) -> str:
+        id_ = slug(piano.get("nome", "piano"))
+        d = self.cartella / id_
+        d.mkdir(parents=True, exist_ok=True)
+        cam = camera(piano.get("camera", "mini4pro"))
+        alta = bool(piano.get("alta", False))
+        risultato = calcola(piano)
+        piano = dict(piano, salvato=datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+                     riassunto=risultato["totale"])
+        percorsi = percorsi_del_piano(piano)
+        aree = aree_attive(piano)
+        (d / "piano.json").write_text(json.dumps(piano, ensure_ascii=False, indent=1), encoding="utf-8")
+        (d / "piano.kml").write_text(kml(percorsi, piano.get("nome", id_)), encoding="utf-8")
+        (d / "piano.geojson").write_text(geojson(percorsi, cam, alta, aree), encoding="utf-8")
+        (d / "piano-kmz.zip").write_bytes(zip_kmz(piano))
+        return id_
+
+    def carica(self, id_: str) -> Optional[dict]:
+        f = self.cartella / slug(id_) / "piano.json"
+        if not f.is_file():
+            return None
+        return json.loads(f.read_text(encoding="utf-8"))
+
+    def file(self, id_: str, nome: str) -> Optional[Path]:
+        if nome not in ("piano.json", "piano.kml", "piano.geojson", "piano-kmz.zip"):
+            return None
+        f = self.cartella / slug(id_) / nome
+        return f if f.is_file() else None
+
+    def elimina(self, id_: str) -> bool:
+        d = self.cartella / slug(id_)
+        if not d.is_dir():
+            return False
+        for f in d.iterdir():
+            f.unlink()
+        d.rmdir()
+        return True

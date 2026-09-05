@@ -10,6 +10,9 @@ import java.net.URL
  *  può distinguere (es. 409 = motore open non installato) senza analizzare stringhe. */
 class ServerException(val codice: Int, val dettaglio: String) : IOException("HTTP $codice: $dettaglio")
 
+/** Un piano di volo salvato sul server, come lo elenca GET /api/piani. */
+data class PianoServer(val id: String, val nome: String, val blocchi: Int, val scatti: Int, val minuti: Double)
+
 /** Parla col server photo3d (stessa API dell'app iOS). Tutte le chiamate sono bloccanti:
  *  vanno eseguite fuori dal main thread (Dispatchers.IO). */
 class ClientServer(host: String, porta: Int, private val token: String? = null) {
@@ -82,6 +85,25 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
 
     /** Avanzamento dell'installazione in corso: {stato, messaggio, percentuale, righe}. */
     fun statoInstallazione(): JSONObject = JSONObject(esegui(apri("GET", "/api/engines/open/install")))
+
+    /** I piani di volo salvati sul server dal pianificatore: id, nome, blocchi, scatti. */
+    fun piani(): List<PianoServer> {
+        val lista = org.json.JSONArray(esegui(apri("GET", "/api/piani")))
+        return (0 until lista.length()).map { i ->
+            val j = lista.getJSONObject(i)
+            PianoServer(j.getString("id"), j.optString("nome", j.getString("id")), j.optInt("blocchi", 0),
+                        j.optInt("scatti", 0), j.optDouble("minuti", 0.0))
+        }
+    }
+
+    /** Il KML del piano, che l'app legge come un file importato. */
+    fun pianoKml(id: String): ByteArray {
+        val c = apri("GET", "/api/piani/${java.net.URLEncoder.encode(id, "UTF-8")}/piano.kml")
+        try {
+            if (c.responseCode !in 200..299) throw ServerException(c.responseCode, "piano non trovato")
+            return c.inputStream.use { it.readBytes() }
+        } finally { c.disconnect() }
+    }
 
     /** Scarica la nuvola di punti colorata (PLY) in un file locale e lo restituisce. */
     fun scaricaNuvola(idSessione: String, destinazione: File): File {

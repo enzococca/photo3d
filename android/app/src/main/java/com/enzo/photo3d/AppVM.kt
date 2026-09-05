@@ -59,6 +59,24 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     private fun client(): ClientServer? =
         scoperta.attuale()?.let { ClientServer(it.host, it.porta, scoperta.token) }
 
+    /** I piani di volo disegnati sul computer: null se il server non risponde. */
+    fun pianiDalServer(al: (List<PianoServer>?, String?) -> Unit) {
+        val c = client() ?: run { al(null, getApplication<Application>().getString(R.string.nessun_mac)); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val esito = runCatching { c.piani() }
+            withContext(Dispatchers.Main) { al(esito.getOrNull(), esito.exceptionOrNull()?.message) }
+        }
+    }
+
+    /** Il KML di un piano del server, pronto per l'importazione. */
+    fun scaricaPiano(id: String, al: (ByteArray?, String?) -> Unit) {
+        val c = client() ?: run { al(null, getApplication<Application>().getString(R.string.nessun_mac)); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val esito = runCatching { c.pianoKml(id) }
+            withContext(Dispatchers.Main) { al(esito.getOrNull(), esito.exceptionOrNull()?.message) }
+        }
+    }
+
     fun invia(id: String) {
         val s = archivio.carica(id) ?: return
         val c = client() ?: run { errore.value = "Nessun server: impostalo o accendi il Mac"; return }

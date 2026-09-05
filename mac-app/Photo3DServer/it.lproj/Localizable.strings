@@ -70,3 +70,6 @@
 "port" = "porta";
 "restart the server to apply it" = "riavvia il server per applicarla";
 "uv not found in the downloaded archive" = "uv non trovato nell'archivio scaricato";
+"Drone flight" = "Volo del drone";
+"Plan grids, orbits and legs per battery on the big screen; the Android app fetches the plan from the server or imports the KML/KMZ." = "Griglie, anelli e tratte per batteria sullo schermo grande; l'app Android scarica il piano dal server o importa il KML/KMZ.";
+"Plan a flight…" = "Pianifica il volo…";

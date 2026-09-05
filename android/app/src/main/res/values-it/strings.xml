@@ -156,4 +156,8 @@
     <string name="kmz_controllo">Controllo DJI del file: %1$s</string>
     <string name="scatto_avviato">Camera: scatto ogni %1$s s</string>
     <string name="scatto_non_avviato">Scatto a intervallo non avviato: %1$s</string>
+    <string name="piano_dal_server">Piano dal server</string>
+    <string name="piani_sul_server">Piani di volo sul server</string>
+    <string name="piano_server_riga">%1$s · %2$d blocchi · %3$d scatti</string>
+    <string name="nessun_piano_server">Sul server non c\'è nessun piano: disegnalo dal computer (Pianifica il volo) e salvalo.</string>
 </resources>

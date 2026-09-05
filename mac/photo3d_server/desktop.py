@@ -18,6 +18,7 @@ import sys
 import threading
 import tkinter as tk
 import uuid
+import webbrowser
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -122,6 +123,14 @@ class Finestra:
         ttk.Button(motore, text="Installa il motore gratuito",
                    command=self._installa_motore).pack(anchor="w", pady=4, padx=8)
 
+        drone = ttk.LabelFrame(self.radice, text="Volo del drone")
+        drone.pack(fill="x", **pad)
+        rd = ttk.Frame(drone)
+        rd.pack(fill="x", padx=8, pady=6)
+        ttk.Button(rd, text="Pianifica il volo…", command=self._apri_pianificatore).pack(side="left")
+        ttk.Label(rd, text="Griglie, anelli, tratte per batteria; KMZ e KML per l'app Android e per DJI Fly."
+                  ).pack(side="left", padx=10)
+
         quaderno = ttk.Notebook(self.radice)
         quaderno.pack(fill="both", expand=True, **pad)
 
@@ -138,6 +147,16 @@ class Finestra:
         self._scheda_registro(scheda_registro)
 
         self._aggiorna_indirizzi()
+
+    def _apri_pianificatore(self) -> None:
+        """Il pianificatore è una pagina servita dal server stesso: serve il server acceso."""
+        if self._uvicorn is None:
+            messagebox.showinfo("Photo3D Server", "Avvia prima il server: il pianificatore è una sua pagina.")
+            return
+        indirizzo = "http://127.0.0.1:%d/piano" % int(self.porta.get())
+        if self.usa_token.get() and self.token.get():
+            indirizzo += "?token=" + self.token.get()
+        webbrowser.open(indirizzo)
 
     # ---------- token
 

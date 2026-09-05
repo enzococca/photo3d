@@ -7,7 +7,7 @@ import zipfile
 from pathlib import Path
 from typing import Optional, Protocol
 
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
@@ -16,9 +16,13 @@ from . import config as config_mod
 from .config import ENGINE_NAMES, PRESET_NAMES, Settings, destinations
 from .engines import install as engine_install
 from .engines import registry as engine_registry
+from . import piano_volo
 from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
 PROGRESS_INSTALL_RE = re.compile(r"PROGRESS install ([0-9.]+)")
+# la pagina del pianificatore di volo e i suoi file (Leaflet compreso): dentro il pacchetto,
+# così funziona anche senza rete e dentro gli eseguibili
+WEB = Path(__file__).parent / "web"
 
 
 class QueueProtocol(Protocol):
@@ -467,5 +471,107 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             engine_install.rimuovi()
             stato_motore.update(stato="fermo", messaggio="", percentuale=0.0, righe=[])
         return {"openAvailable": engine_registry.available("open")}
+
+    # ---- il piano di volo del drone: si disegna sul computer, si scarica dal telefono
+
+    piani = piano_volo.Piani(storage.root)
+
+    @app.get("/piano", response_class=HTMLResponse)
+    def pagina_piano() -> str:
+        return (WEB / "piano.html").read_text(encoding="utf-8")
+
+    @app.get("/piano/static/{percorso:path}")
+    def file_piano(percorso: str):
+        radice = WEB.resolve()
+        f = (radice / percorso).resolve()
+        if radice not in f.parents or not f.is_file():
+            raise HTTPException(status_code=404, detail="File sconosciuto")
+        return FileResponse(f)
+
+    @app.get("/api/piano/camere")
+    def camere() -> list:
+        return [c.json() for c in piano_volo.CAMERE]
+
+    @app.post("/api/piano/calcola")
+    def calcola_piano(piano: dict) -> dict:
+        try:
+            return piano_volo.calcola(piano)
+        except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
+            raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
+
+    @app.post("/api/piano/importa")
+    async def importa_piano(request: Request, nome: str = "piano", camera: str = "mini4pro",
+                            avanti: float = 80.0, alta: bool = False, quota: float = 50.0) -> dict:
+        """Un KML, KMZ o GeoJSON: le tracce diventano percorsi, i poligoni aree."""
+        dati = await request.body()
+        try:
+            letto = piano_volo.leggi_file(nome, dati, piano_volo.camera(camera), avanti / 100, alta, quota)
+        except Exception as e:  # file rotto o di un altro tipo: si dice il perché
+            raise HTTPException(status_code=400, detail=f"File non letto: {e}")
+        return {
+            "percorsi": [{"nome": p.nome, "punti": [list(q) for q in p.punti], "quota": p.quota,
+                          "inclinazione": p.inclinazione, "velocita": p.velocita,
+                          "poi": list(p.poi) if p.poi else None, "scattiDichiarati": p.scatti_dichiarati}
+                         for p in letto.percorsi],
+            "aree": [[list(q) for q in area] for area in letto.aree],
+        }
+
+    @app.post("/api/piano/esporta/{formato}")
+    def esporta_piano(formato: str, piano: dict):
+        nome = piano_volo.slug(piano.get("nome", "piano"))
+        cam = piano_volo.camera(piano.get("camera", "mini4pro"))
+        try:
+            if formato == "kml":
+                dati = piano_volo.kml(piano_volo.percorsi_del_piano(piano), piano.get("nome", nome)).encode("utf-8")
+                tipo, estensione = "application/vnd.google-earth.kml+xml", "kml"
+            elif formato == "geojson":
+                dati = piano_volo.geojson(piano_volo.percorsi_del_piano(piano), cam, bool(piano.get("alta")),
+                                          piano_volo.aree_attive(piano)).encode("utf-8")
+                tipo, estensione = "application/geo+json", "geojson"
+            elif formato == "kmz":
+                dati = piano_volo.zip_kmz(piano)
+                tipo, estensione = "application/zip", "kmz.zip"
+            else:
+                raise HTTPException(status_code=404, detail="Formato sconosciuto: kml, geojson o kmz")
+        except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
+            raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
+        return Response(content=dati, media_type=tipo,
+                        headers={"Content-Disposition": f'attachment; filename="{nome}.{estensione}"'})
+
+    @app.get("/api/piani")
+    def elenca_piani() -> list:
+        return piani.elenca()
+
+    @app.put("/api/piani/{id_piano}")
+    def salva_piano(id_piano: str, piano: dict) -> dict:
+        piano = dict(piano)
+        piano.setdefault("nome", id_piano)
+        try:
+            return {"id": piani.salva(piano)}
+        except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
+            raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
+
+    @app.get("/api/piani/{id_piano}")
+    def leggi_piano(id_piano: str) -> dict:
+        piano = piani.carica(id_piano)
+        if piano is None:
+            raise HTTPException(status_code=404, detail="Piano sconosciuto")
+        return piano
+
+    @app.get("/api/piani/{id_piano}/{nome_file}")
+    def file_del_piano(id_piano: str, nome_file: str):
+        f = piani.file(id_piano, nome_file)
+        if f is None:
+            raise HTTPException(status_code=404, detail="File sconosciuto")
+        tipi = {"json": "application/json", "kml": "application/vnd.google-earth.kml+xml",
+                "geojson": "application/geo+json", "zip": "application/zip"}
+        return FileResponse(f, media_type=tipi.get(f.suffix.lstrip("."), "application/octet-stream"),
+                            filename=f"{piano_volo.slug(id_piano)}-{f.name}")
+
+    @app.delete("/api/piani/{id_piano}")
+    def elimina_piano(id_piano: str) -> dict:
+        if not piani.elimina(id_piano):
+            raise HTTPException(status_code=404, detail="Piano sconosciuto")
+        return {"ok": True}
 
     return app

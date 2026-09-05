@@ -156,4 +156,8 @@
     <string name="kmz_controllo">DJI file check: %1$s</string>
     <string name="scatto_avviato">Camera: shooting every %1$s s</string>
     <string name="scatto_non_avviato">Timed shooting did not start: %1$s</string>
+    <string name="piano_dal_server">Plan from the server</string>
+    <string name="piani_sul_server">Flight plans on the server</string>
+    <string name="piano_server_riga">%1$s · %2$d blocks · %3$d shots</string>
+    <string name="nessun_piano_server">No plan on the server: draw it on the computer (Plan a flight) and save it.</string>
 </resources>

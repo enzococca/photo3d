@@ -1,0 +1,122 @@
+"""Le rotte del pianificatore di volo: pagina, calcolo, import, export e piani salvati."""
+import io
+import json
+import zipfile
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from photo3d_server.api import create_app
+
+DATI = Path(__file__).parent / "data"
+CENTRO = (35.8277, 36.9588)
+
+
+class FakeQueue:
+    def enqueue(self, session_id):
+        pass
+
+
+def client(storage, settings):
+    return TestClient(create_app(storage, FakeQueue(), settings))
+
+
+def rettangolo(larghezza_m, altezza_m):
+    import math
+    d_lat = altezza_m / 2 / 111_320.0
+    d_lon = larghezza_m / 2 / (111_320.0 * math.cos(math.radians(CENTRO[0])))
+    return [[CENTRO[0] - d_lat, CENTRO[1] - d_lon], [CENTRO[0] - d_lat, CENTRO[1] + d_lon],
+            [CENTRO[0] + d_lat, CENTRO[1] + d_lon], [CENTRO[0] + d_lat, CENTRO[1] - d_lon]]
+
+
+def piano_tuqan():
+    return {"nome": "Tell Tuqan", "camera": "mini4pro", "alta": True, "minutiBatteria": 18,
+            "blocchi": [{"tipo": "griglia", "nome": "A nadirale", "area": rettangolo(846, 822), "quota": 110,
+                         "inclinazione": -90, "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "intervallo"},
+                        {"tipo": "anello", "nome": "D anello alto", "centro": list(CENTRO), "raggio": 200, "quota": 75,
+                         "inclinazione": -35, "avanti": 80, "velocita": 4, "alta": False}]}
+
+
+def test_la_pagina_e_i_suoi_file_si_servono(storage, settings):
+    c = client(storage, settings)
+    r = c.get("/piano")
+    assert r.status_code == 200 and "piano.js" in r.text and "leaflet" in r.text
+    assert c.get("/piano/static/piano.js").status_code == 200
+    assert c.get("/piano/static/leaflet/leaflet.js").status_code == 200
+    assert c.get("/piano/static/leaflet/images/marker-icon.png").status_code == 200
+    assert c.get("/piano/static/../api.py").status_code in (404, 400)
+    assert c.get("/piano/static/non-esiste.js").status_code == 404
+
+
+def test_camere_e_calcolo(storage, settings):
+    c = client(storage, settings)
+    camere = c.get("/api/piano/camere").json()
+    assert camere[0]["id"] == "mini4pro" and camere[0]["altaRisoluzione"] is True
+    r = c.post("/api/piano/calcola", json=piano_tuqan())
+    assert r.status_code == 200
+    d = r.json()
+    a = d["blocchi"][0]
+    assert a["waypoint"] == 36 and 600 <= a["scatti"] <= 700 and a["intervallo"] == 5.0
+    assert d["blocchi"][1]["poi"] == list(CENTRO)
+    assert d["totale"]["scatti"] == a["scatti"] + d["blocchi"][1]["scatti"]
+    assert c.post("/api/piano/calcola", json={"blocchi": [{"tipo": "griglia", "quota": "alta"}]}).status_code == 400
+
+
+def test_import_del_kml_del_tell(storage, settings):
+    c = client(storage, settings)
+    r = c.post("/api/piano/importa", params={"nome": "piano_volo_mini4pro.kml", "camera": "mini4pro", "alta": "true"},
+               content=(DATI / "piano_volo_mini4pro.kml").read_bytes(), headers={"Content-Type": "application/octet-stream"})
+    assert r.status_code == 200
+    d = r.json()
+    assert len(d["percorsi"]) == 5 and d["aree"] == []
+    assert d["percorsi"][0]["nome"] == "A  nadirale" and len(d["percorsi"][0]["punti"]) == 36
+    assert d["percorsi"][4]["poi"] is not None and d["percorsi"][0]["scattiDichiarati"] == 648
+    assert c.post("/api/piano/importa", params={"nome": "x.kml"}, content=b"<questo non e' xml").status_code == 400
+
+
+def test_export_nei_tre_formati(storage, settings):
+    c = client(storage, settings)
+    kml = c.post("/api/piano/esporta/kml", json=piano_tuqan())
+    assert kml.status_code == 200 and 'filename="tell-tuqan.kml"' in kml.headers["content-disposition"]
+    assert b"<LineString>" in kml.content and b"towardPOI" not in kml.content
+    geo = c.post("/api/piano/esporta/geojson", json=piano_tuqan()).json()
+    assert geo["type"] == "FeatureCollection"
+    assert [f["properties"].get("blocco") for f in geo["features"]][:2] == ["A nadirale", "D anello alto"]
+    assert any(f["geometry"]["type"] == "Polygon" for f in geo["features"])
+    kmz = c.post("/api/piano/esporta/kmz", json=piano_tuqan())
+    assert kmz.status_code == 200 and kmz.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(kmz.content)) as z:
+        nomi = z.namelist()
+        assert "tell-tuqan.kml" in nomi and any(n.endswith(".kmz") for n in nomi)
+        primo = next(n for n in nomi if n.endswith(".kmz"))
+        with zipfile.ZipFile(io.BytesIO(z.read(primo))) as k:
+            assert sorted(k.namelist()) == ["wpmz/template.kml", "wpmz/waylines.wpml"]
+    assert c.post("/api/piano/esporta/pdf", json=piano_tuqan()).status_code == 404
+
+
+def test_i_piani_si_salvano_e_il_telefono_li_scarica(storage, settings):
+    c = client(storage, settings)
+    assert c.get("/api/piani").json() == []
+    r = c.put("/api/piani/Tell%20Tuqan", json=piano_tuqan())
+    assert r.status_code == 200 and r.json() == {"id": "tell-tuqan"}
+    voci = c.get("/api/piani").json()
+    assert len(voci) == 1 and voci[0]["id"] == "tell-tuqan" and voci[0]["blocchi"] == 2 and voci[0]["scatti"] > 600
+    piano = c.get("/api/piani/tell-tuqan").json()
+    assert piano["nome"] == "Tell Tuqan" and piano["riassunto"]["tratte"] >= 4
+    kml = c.get("/api/piani/tell-tuqan/piano.kml")
+    assert kml.status_code == 200 and b"A nadirale" in kml.content
+    assert c.get("/api/piani/tell-tuqan/piano-kmz.zip").status_code == 200
+    assert c.get("/api/piani/tell-tuqan/piano.json").status_code == 200
+    assert c.get("/api/piani/tell-tuqan/altro.txt").status_code == 404
+    assert c.get("/api/piani/non-c-e").status_code == 404
+    assert c.delete("/api/piani/tell-tuqan").status_code == 200
+    assert c.get("/api/piani").json() == [] and c.delete("/api/piani/tell-tuqan").status_code == 404
+
+
+def test_con_il_token_la_pagina_e_libera_ma_le_api_no(storage, settings):
+    from dataclasses import replace
+    c = client(storage, replace(settings, token="segreto"))
+    assert c.get("/piano").status_code == 200
+    assert c.get("/piano/static/piano.css").status_code == 200
+    assert c.get("/api/piano/camere").status_code == 401
+    assert c.get("/api/piano/camere", headers={"X-Photo3D-Token": "segreto"}).status_code == 200

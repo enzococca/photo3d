@@ -39,6 +39,11 @@ journalctl -u photo3d -f      # cosa sta facendo
 > **Dove finiscono le foto.** Il server usa il primo disco esterno che trova, altrimenti la
 > cartella Immagini. La cambi dalla finestra sul Mac o dall'app, per ogni sessione.
 
+**Volo del drone.** La finestra ha anche il bottone **Pianifica il volo…**: apre nel browser il
+pianificatore dei voli del drone (griglie, anelli, tratte per batteria, file KMZ e KML), che gira
+dentro il server e i cui piani il telefono scarica con «Piano dal server». È descritto nel
+capitolo 5b, *Pianificare dal computer*.
+
 ## 2. Scegli il motore di calcolo
 
 | Motore | Costo | Quando conviene |
@@ -217,6 +222,26 @@ condivide. Il KMZ è scritto come lo scrive DJI Fly per il Mini 4 Pro: si può c
 dei waypoint di DJI Fly (`Android/data/dji.go.v5/files/waypoint/<cartella>/<cartella>.kmz`, al posto
 di una missione salvata apposta) e volarlo da lì se il telefono non può pilotare, oppure aprirlo in
 Google Earth e in QGIS.
+
+### Pianificare dal computer
+
+Sullo schermo grande si lavora meglio: l'app del server ha il bottone **Pianifica il volo…** (su
+Mac nella sezione «Volo del drone», su Windows e Linux nella finestra) che apre il pianificatore nel
+browser, all'indirizzo `http://127.0.0.1:8765/piano`. Sulla mappa satellitare si aggiungono
+**blocchi**: una **griglia** (clicca gli angoli dell'area, poi Fine; i punti si trascinano, col tasto
+destro si tolgono), un **anello** (centro e raggio, camera verso il centro) o un percorso importato
+da KML, KMZ o GeoJSON, anche solo come poligono dell'area disegnato in QGIS. Per ogni blocco si
+regolano quota, camera, sovrapposizioni, direzione delle strisciate, velocità e modo di scatto, e
+si leggono subito scatti, minuti, batterie, tratte, GSD e cadenza della camera; in fondo il totale
+del piano. Ogni blocco ha un **interruttore**: spento resta nel piano ma non conta nei totali, non
+finisce nei file e non arriva al telefono, così tieni pronti i blocchi «se avanza tempo». I conti
+sono gli stessi dell'app Android.
+
+**Salva sul server** mette il piano nella cartella `piani` dentro la cartella delle foto, con KML,
+GeoJSON e lo zip dei KMZ (uno per tratta). Sul telefono, nella schermata Drone, **Piano dal server**
+lo scarica e lo apre come un file importato: i blocchi compaiono come pulsanti e si vola uno alla
+volta. **Esporta** scarica gli stessi file per Google Earth, QGIS o la cartella dei waypoint di
+DJI Fly.
 
 ### Quota, sovrapposizioni, scatto e minuti di volo
 

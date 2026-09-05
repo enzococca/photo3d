@@ -1,6 +1,6 @@
 # PyInstaller: la finestra grafica (Windows e Linux). Come l'eseguibile del server,
 # ma senza console e con Tkinter e il generatore di QR dentro.
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 pacchetti = ("fastapi", "starlette", "uvicorn", "zeroconf", "pydantic", "PIL", "anyio",
              "click", "h11", "qrcode")
@@ -12,6 +12,9 @@ for nome in pacchetti:
     datas += d
     binaries += b
     hiddenimports += h
+
+# la pagina del pianificatore di volo (HTML, JS, Leaflet) sta nel pacchetto, non nei .py
+datas += collect_data_files("photo3d_server", subdir="web")
 
 a = Analysis(["avvio-finestra.py"], pathex=["mac"], binaries=binaries, datas=datas,
              hiddenimports=hiddenimports, noarchive=False)
