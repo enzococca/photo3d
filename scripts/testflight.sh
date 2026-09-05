@@ -51,8 +51,20 @@ IPA="$(find "$BUILD/export" -name '*.ipa' | head -1)"
 echo "==> Fatto: $IPA"
 
 if [ "$UPLOAD" = "1" ]; then
-  : "${ASC_KEY_ID:?serve ASC_KEY_ID}"
-  : "${ASC_ISSUER_ID:?serve ASC_ISSUER_ID}"
+  # Le credenziali stanno gia' in ~/.appstoreconnect: pretenderle nell'ambiente faceva
+  # fermare lo script QUI, a ipa gia' costruito, e da fuori sembrava tutto riuscito
+  # mentre su TestFlight non arrivava niente.
+  CHIAVI=~/.appstoreconnect/private_keys
+  if [ -z "${ASC_KEY_ID:-}" ]; then
+    P8=$(ls "$CHIAVI"/AuthKey_*.p8 2>/dev/null | head -1)
+    [ -n "$P8" ] && ASC_KEY_ID=$(basename "$P8" .p8 | sed 's/^AuthKey_//')
+  fi
+  if [ -z "${ASC_ISSUER_ID:-}" ] && [ -f ~/.appstoreconnect/issuer_id ]; then
+    ASC_ISSUER_ID=$(tr -d '[:space:]' < ~/.appstoreconnect/issuer_id)
+  fi
+  : "${ASC_KEY_ID:?serve ASC_KEY_ID (o una chiave in ~/.appstoreconnect/private_keys)}"
+  : "${ASC_ISSUER_ID:?serve ASC_ISSUER_ID (o ~/.appstoreconnect/issuer_id)}"
+  echo "==> Chiave $ASC_KEY_ID"
   echo "==> Carico su App Store Connect"
   xcrun altool --upload-app -f "$IPA" -t ios \
     --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
