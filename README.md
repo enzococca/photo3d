@@ -150,7 +150,7 @@ le foto, le maschere SAM2 (convenzione `_mask.png`) e, se c'è, `gcp_list.txt`.
 
 ```bash
 cd ios
-xcodegen generate          # solo se hai modificato project.yml (brew install xcodegen)
+xcodegen generate          # il progetto non e' nel repo: lo genera project.yml (brew install xcodegen)
 open Photo3D.xcodeproj
 ```
 

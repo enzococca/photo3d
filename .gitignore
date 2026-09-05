@@ -31,4 +31,7 @@ mac/dist/
 ios/build/
 mac-app/build/
 mac-app/Photo3DServer.xcodeproj/
+# lo genera xcodegen da project.yml: tenerlo tracciato faceva risultare l'albero
+# sporco dopo ogni build iOS, bloccando scripts/rilascia.sh
+ios/Photo3D.xcodeproj/
 build/
