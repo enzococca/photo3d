@@ -25,6 +25,98 @@ from tkinter import filedialog, messagebox, ttk
 from .config import DEFAULT_PORT, Settings, resolve_root
 
 URL_PUBBLICO = re.compile(r"https://[\w.-]+\.(?:trycloudflare\.com|ts\.net)")
+
+# ---------- la lingua della finestra: italiano se il sistema parla italiano, altrimenti inglese.
+# Il codice resta leggibile in italiano; l'inglese sta qui, riga per riga.
+TRADUZIONI = {
+    "Server spento": "Server off",
+    "Server acceso": "Server running",
+    "Avvia": "Start",
+    "Ferma": "Stop",
+    "Dove salvare le foto": "Where to save the photos",
+    "Cambia…": "Change…",
+    "Porta": "Port",
+    "nessuna rete": "no network",
+    "Accesso da fuori casa": "Access from outside",
+    "Chiedi una parola d'ordine (token)": "Ask for a password (token)",
+    "Copia": "Copy",
+    "Cloudflare (subito)": "Cloudflare (right away)",
+    "Tailscale (indirizzo fisso)": "Tailscale (fixed address)",
+    "Apri al pubblico": "Open to the public",
+    "Chiudi": "Close",
+    "Motore gratuito · COLMAP + OpenMVS": "Free engine · COLMAP + OpenMVS",
+    "Installa il motore gratuito": "Install the free engine",
+    "Volo del drone": "Drone flight",
+    "Pianifica il volo…": "Plan a flight…",
+    "Griglie, anelli, tratte per batteria; KMZ e KML per l'app Android e per DJI Fly.":
+        "Grids, orbits, legs per battery; KMZ and KML for the Android app and DJI Fly.",
+    "Server": "Server",
+    "Registro": "Log",
+    "Aggiorna": "Refresh",
+    "Avvia prima il server: il pianificatore è una sua pagina.": "Start the server first: the planner is one of its pages.",
+    "Avvia prima il server.": "Start the server first.",
+    "Manca cloudflared: scaricalo da\nhttps://github.com/cloudflare/cloudflared/releases":
+        "cloudflared is missing: download it from\nhttps://github.com/cloudflare/cloudflared/releases",
+    "Installa Tailscale e accedi col tuo account.": "Install Tailscale and sign in with your account.",
+    "Collegamento pubblico in corso…": "Opening the public link…",
+    "Collegamento pubblico chiuso.": "Public link closed.",
+    "Indirizzo pubblico pronto: inquadra il QR dall'app.": "Public address ready: scan the QR from the app.",
+    "Installazione del motore avviata: guarda la scheda Registro": "Engine installation started: see the Log tab",
+    "Installazione non avviata: %s": "Installation not started: %s",
+    "(QR non disponibile)": "(QR not available)",
+    "Server avviato sulla porta %d, cartella %s": "Server started on port %d, folder %s",
+    "Server fermato.": "Server stopped.",
+    "ODM: raggiungibile su %s": "ODM: reachable at %s",
+    "ODM: non raggiungibile (docker non avviato?)": "ODM: not reachable (is Docker running?)",
+    "Motore open: %s": "Open engine: %s",
+    "installato": "installed",
+    "non installato": "not installed",
+    "Le richieste devono portare la parola d'ordine.": "Requests must carry the password.",
+}
+
+
+def lingua_sistema(ambiente: dict | None = None, sistema: str | None = None) -> str:
+    """'it' se il sistema parla italiano, altrimenti 'en'. PHOTO3D_LINGUA forza la scelta;
+    su Windows si chiede all'API di sistema, altrove alle variabili d'ambiente."""
+    env = os.environ if ambiente is None else ambiente
+    forzata = env.get("PHOTO3D_LINGUA")
+    if forzata:
+        return "it" if forzata.lower().startswith("it") else "en"
+    if (sistema or platform.system()) == "Windows":
+        try:
+            import ctypes
+
+            if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0xFF == 0x10:   # 0x10 = italiano
+                return "it"
+            return "en"
+        except (AttributeError, OSError):
+            pass
+    for nome in ("LC_ALL", "LC_MESSAGES", "LANG", "LANGUAGE"):
+        valore = env.get(nome)
+        if valore and valore not in ("C", "POSIX", "C.UTF-8"):
+            return "it" if valore.lower().startswith("it") else "en"
+    try:
+        import locale
+
+        locale_corrente = locale.getlocale()[0] or ""
+        if locale_corrente:
+            return "it" if locale_corrente.lower().startswith("it") else "en"
+    except (ValueError, TypeError):
+        pass
+    return "en"
+
+
+LINGUA = lingua_sistema()
+
+
+def traduci(testo: str, lingua: str | None = None) -> str:
+    """Il testo così com'è in italiano, la traduzione in inglese altrimenti."""
+    if (lingua or LINGUA) == "it":
+        return testo
+    return TRADUZIONI.get(testo, testo)
+
+
+_ = traduci
 FILE_TOKEN = Path.home() / ".photo3d_token"
 
 
@@ -60,10 +152,10 @@ class Finestra:
 
         self.cartella = tk.StringVar(value=str(resolve_root()))
         self.porta = tk.IntVar(value=DEFAULT_PORT)
-        self.stato = tk.StringVar(value="Server spento")
+        self.stato = tk.StringVar(value=_("Server spento"))
         self.token = tk.StringVar(value=self._leggi_token())
         self.usa_token = tk.BooleanVar(value=bool(self.token.get()))
-        self.servizio = tk.StringVar(value="Cloudflare (subito)")
+        self.servizio = tk.StringVar(value=_("Cloudflare (subito)"))
         self.indirizzo_pubblico = tk.StringVar(value="")
 
         self._server_thread: threading.Thread | None = None
@@ -83,59 +175,59 @@ class Finestra:
         testa = ttk.Frame(self.radice)
         testa.pack(fill="x", **pad)
         ttk.Label(testa, textvariable=self.stato, font=("", 15, "bold")).pack(side="left")
-        self.bottone = ttk.Button(testa, text="Avvia", command=self._interruttore)
+        self.bottone = ttk.Button(testa, text=_("Avvia"), command=self._interruttore)
         self.bottone.pack(side="right")
 
-        cartelle = ttk.LabelFrame(self.radice, text="Dove salvare le foto")
+        cartelle = ttk.LabelFrame(self.radice, text=_("Dove salvare le foto"))
         cartelle.pack(fill="x", **pad)
         riga = ttk.Frame(cartelle)
         riga.pack(fill="x", padx=8, pady=6)
         ttk.Entry(riga, textvariable=self.cartella).pack(side="left", fill="x", expand=True)
-        ttk.Button(riga, text="Cambia…", command=self._scegli_cartella).pack(side="left", padx=6)
+        ttk.Button(riga, text=_("Cambia…"), command=self._scegli_cartella).pack(side="left", padx=6)
         riga2 = ttk.Frame(cartelle)
         riga2.pack(fill="x", padx=8, pady=(0, 8))
-        ttk.Label(riga2, text="Porta").pack(side="left")
+        ttk.Label(riga2, text=_("Porta")).pack(side="left")
         ttk.Entry(riga2, textvariable=self.porta, width=8).pack(side="left", padx=6)
         self.etichetta_indirizzi = ttk.Label(riga2, text="")
         self.etichetta_indirizzi.pack(side="left", padx=12)
 
-        accesso = ttk.LabelFrame(self.radice, text="Accesso da fuori casa")
+        accesso = ttk.LabelFrame(self.radice, text=_("Accesso da fuori casa"))
         accesso.pack(fill="x", **pad)
         r1 = ttk.Frame(accesso)
         r1.pack(fill="x", padx=8, pady=6)
-        ttk.Checkbutton(r1, text="Chiedi una parola d'ordine (token)",
+        ttk.Checkbutton(r1, text=_("Chiedi una parola d'ordine (token)"),
                         variable=self.usa_token, command=self._cambia_token).pack(side="left")
         ttk.Entry(r1, textvariable=self.token, state="readonly").pack(side="left", fill="x",
                                                                      expand=True, padx=8)
-        ttk.Button(r1, text="Copia", command=lambda: self._copia(self.token.get())).pack(side="left")
+        ttk.Button(r1, text=_("Copia"), command=lambda: self._copia(self.token.get())).pack(side="left")
         r2 = ttk.Frame(accesso)
         r2.pack(fill="x", padx=8, pady=(0, 8))
         ttk.Combobox(r2, textvariable=self.servizio, state="readonly", width=26,
-                     values=["Cloudflare (subito)", "Tailscale (indirizzo fisso)"]).pack(side="left")
-        self.bottone_tunnel = ttk.Button(r2, text="Apri al pubblico", command=self._interruttore_tunnel)
+                     values=[_("Cloudflare (subito)"), _("Tailscale (indirizzo fisso)")]).pack(side="left")
+        self.bottone_tunnel = ttk.Button(r2, text=_("Apri al pubblico"), command=self._interruttore_tunnel)
         self.bottone_tunnel.pack(side="left", padx=8)
         ttk.Entry(r2, textvariable=self.indirizzo_pubblico, state="readonly").pack(
             side="left", fill="x", expand=True)
-        ttk.Button(r2, text="Copia", command=lambda: self._copia(self.indirizzo_pubblico.get())).pack(side="left")
+        ttk.Button(r2, text=_("Copia"), command=lambda: self._copia(self.indirizzo_pubblico.get())).pack(side="left")
 
-        motore = ttk.LabelFrame(self.radice, text="Motore gratuito · COLMAP + OpenMVS")
+        motore = ttk.LabelFrame(self.radice, text=_("Motore gratuito · COLMAP + OpenMVS"))
         motore.pack(fill="x", **pad)
-        ttk.Button(motore, text="Installa il motore gratuito",
+        ttk.Button(motore, text=_("Installa il motore gratuito"),
                    command=self._installa_motore).pack(anchor="w", pady=4, padx=8)
 
-        drone = ttk.LabelFrame(self.radice, text="Volo del drone")
+        drone = ttk.LabelFrame(self.radice, text=_("Volo del drone"))
         drone.pack(fill="x", **pad)
         rd = ttk.Frame(drone)
         rd.pack(fill="x", padx=8, pady=6)
-        ttk.Button(rd, text="Pianifica il volo…", command=self._apri_pianificatore).pack(side="left")
-        ttk.Label(rd, text="Griglie, anelli, tratte per batteria; KMZ e KML per l'app Android e per DJI Fly."
+        ttk.Button(rd, text=_("Pianifica il volo…"), command=self._apri_pianificatore).pack(side="left")
+        ttk.Label(rd, text=_("Griglie, anelli, tratte per batteria; KMZ e KML per l'app Android e per DJI Fly.")
                   ).pack(side="left", padx=10)
 
         quaderno = ttk.Notebook(self.radice)
         quaderno.pack(fill="both", expand=True, **pad)
 
         scheda_server = ttk.Frame(quaderno)
-        quaderno.add(scheda_server, text="Server")
+        quaderno.add(scheda_server, text=_("Server"))
         self.etichetta_qr = ttk.Label(scheda_server)
         self.etichetta_qr.pack(side="left", padx=(0, 12))
         self.diario = tk.Text(scheda_server, height=12, wrap="none")
@@ -143,7 +235,7 @@ class Finestra:
         self.diario.configure(state="disabled")
 
         scheda_registro = ttk.Frame(quaderno)
-        quaderno.add(scheda_registro, text="Registro")
+        quaderno.add(scheda_registro, text=_("Registro"))
         self._scheda_registro(scheda_registro)
 
         self._aggiorna_indirizzi()
@@ -151,7 +243,7 @@ class Finestra:
     def _apri_pianificatore(self) -> None:
         """Il pianificatore è una pagina servita dal server stesso: serve il server acceso."""
         if self._uvicorn is None:
-            messagebox.showinfo("Photo3D Server", "Avvia prima il server: il pianificatore è una sua pagina.")
+            messagebox.showinfo("Photo3D Server", _("Avvia prima il server: il pianificatore è una sua pagina."))
             return
         indirizzo = "http://127.0.0.1:%d/piano" % int(self.porta.get())
         if self.usa_token.get() and self.token.get():
@@ -214,22 +306,22 @@ class Finestra:
 
         self._server_thread = threading.Thread(target=gira, daemon=True)
         self._server_thread.start()
-        self.stato.set("Server acceso")
-        self.bottone.configure(text="Ferma")
-        self._scrivi("Server avviato sulla porta %d, cartella %s" % (impostazioni.port, radice))
+        self.stato.set(_("Server acceso"))
+        self.bottone.configure(text=_("Ferma"))
+        self._scrivi(_("Server avviato sulla porta %d, cartella %s") % (impostazioni.port, radice))
         # la stessa verita' che mostra l'app Mac: i motori ci sono?
         try:
             import urllib.request as _u
 
             with _u.urlopen(impostazioni.odm_node.rstrip("/") + "/info", timeout=0.6) as _r:
-                self._scrivi("ODM: raggiungibile su %s" % impostazioni.odm_node)
+                self._scrivi(_("ODM: raggiungibile su %s") % impostazioni.odm_node)
         except OSError:
-            self._scrivi("ODM: non raggiungibile (docker non avviato?)")
+            self._scrivi(_("ODM: non raggiungibile (docker non avviato?)"))
         from . import engines as _eng
 
-        self._scrivi("Motore open: %s" % ("installato" if _eng.available("open") else "non installato"))
+        self._scrivi(_("Motore open: %s") % (_("installato") if _eng.available("open") else _("non installato")))
         if impostazioni.token:
-            self._scrivi("Le richieste devono portare la parola d'ordine.")
+            self._scrivi(_("Le richieste devono portare la parola d'ordine."))
         self._aggiorna_indirizzi()
         self._aggiorna_qr()
 
@@ -237,9 +329,9 @@ class Finestra:
         if self._uvicorn is not None:
             self._uvicorn.should_exit = True
             self._uvicorn = None
-        self.stato.set("Server spento")
-        self.bottone.configure(text="Avvia")
-        self._scrivi("Server fermato.")
+        self.stato.set(_("Server spento"))
+        self.bottone.configure(text=_("Avvia"))
+        self._scrivi(_("Server fermato."))
 
     # ---------- tunnel
 
@@ -251,7 +343,7 @@ class Finestra:
 
     def _avvia_tunnel(self) -> None:
         if self._uvicorn is None:
-            messagebox.showinfo("Photo3D", "Avvia prima il server.")
+            messagebox.showinfo("Photo3D", _("Avvia prima il server."))
             return
         if not self.usa_token.get():
             self.usa_token.set(True)
@@ -260,22 +352,22 @@ class Finestra:
         if self.servizio.get().startswith("Cloudflare"):
             exe = eseguibile(["cloudflared", "cloudflared.exe"])
             if not exe:
-                messagebox.showwarning("Photo3D", "Manca cloudflared: scaricalo da\n"
-                                                  "https://github.com/cloudflare/cloudflared/releases")
+                messagebox.showwarning("Photo3D", _("Manca cloudflared: scaricalo da\n"
+                                                    "https://github.com/cloudflare/cloudflared/releases"))
                 return
             argomenti = [exe, "tunnel", "--url", "http://localhost:%d" % porta, "--no-autoupdate"]
         else:
             exe = eseguibile(["tailscale", "tailscale.exe"])
             if not exe:
-                messagebox.showwarning("Photo3D", "Installa Tailscale e accedi col tuo account.")
+                messagebox.showwarning("Photo3D", _("Installa Tailscale e accedi col tuo account."))
                 return
             argomenti = [exe, "funnel", str(porta)]
 
         creazione = subprocess.CREATE_NO_WINDOW if platform.system() == "Windows" else 0
         self._tunnel = subprocess.Popen(argomenti, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, bufsize=1, creationflags=creazione)
-        self.bottone_tunnel.configure(text="Chiudi")
-        self._scrivi("Collegamento pubblico in corso…")
+        self.bottone_tunnel.configure(text=_("Chiudi"))
+        self._scrivi(_("Collegamento pubblico in corso…"))
 
         def leggi() -> None:
             for riga in self._tunnel.stdout:      # type: ignore[union-attr]
@@ -289,8 +381,8 @@ class Finestra:
             self._tunnel.terminate()
             self._tunnel = None
         self.indirizzo_pubblico.set("")
-        self.bottone_tunnel.configure(text="Apri al pubblico")
-        self._scrivi("Collegamento pubblico chiuso.")
+        self.bottone_tunnel.configure(text=_("Apri al pubblico"))
+        self._scrivi(_("Collegamento pubblico chiuso."))
         self._aggiorna_qr()
 
     # ---------- motore gratuito
@@ -308,15 +400,15 @@ class Finestra:
         richiesta.method = "POST"
         try:
             urllib.request.urlopen(richiesta, timeout=5).read()
-            self._scrivi("Installazione del motore avviata: guarda la scheda Registro")
+            self._scrivi(_("Installazione del motore avviata: guarda la scheda Registro"))
         except OSError as exc:
-            self._scrivi("Installazione non avviata: %s" % exc)
+            self._scrivi(_("Installazione non avviata: %s") % exc)
 
     # ---------- QR e diario
 
     def _aggiorna_indirizzi(self) -> None:
         indirizzi = ", ".join("%s:%d" % (ip, int(self.porta.get())) for ip in indirizzi_locali())
-        self.etichetta_indirizzi.configure(text=indirizzi or "nessuna rete")
+        self.etichetta_indirizzi.configure(text=indirizzi or _("nessuna rete"))
 
     def _testo_qr(self) -> str:
         base = self.indirizzo_pubblico.get()
@@ -333,7 +425,7 @@ class Finestra:
             import qrcode
             from PIL import ImageTk
         except ImportError:
-            self.etichetta_qr.configure(text="(QR non disponibile)")
+            self.etichetta_qr.configure(text=_("(QR non disponibile)"))
             return
         immagine = qrcode.make(self._testo_qr()).resize((190, 190))
         buffer = io.BytesIO()
@@ -357,8 +449,8 @@ class Finestra:
             except queue.Empty:
                 break
             if riga == "__server_fermo__":
-                self.stato.set("Server spento")
-                self.bottone.configure(text="Avvia")
+                self.stato.set(_("Server spento"))
+                self.bottone.configure(text=_("Avvia"))
                 continue
             if riga == "__tunnel_chiuso__":
                 self._ferma_tunnel()
@@ -367,7 +459,7 @@ class Finestra:
             trovato = URL_PUBBLICO.search(riga)
             if trovato and not self.indirizzo_pubblico.get():
                 self.indirizzo_pubblico.set(trovato.group(0))
-                self._scrivi("Indirizzo pubblico pronto: inquadra il QR dall'app.")
+                self._scrivi(_("Indirizzo pubblico pronto: inquadra il QR dall'app."))
                 self._aggiorna_qr()
         self.radice.after(300, self._pompa)
 
@@ -393,7 +485,7 @@ class Finestra:
         self._sessioni.bind("<<ComboboxSelected>>", lambda _e: self._cambia_sessione())
         self._etichetta_motore = ttk.Label(riga, text="")
         self._etichetta_motore.pack(side="left", padx=8)
-        ttk.Button(riga, text="Aggiorna", command=self._carica_sessioni).pack(side="right")
+        ttk.Button(riga, text=_("Aggiorna"), command=self._carica_sessioni).pack(side="right")
 
         self._elenco_sessioni: list[dict] = []
         self._testo_registro = tk.Text(genitore, height=18, wrap="none", font="TkFixedFont")

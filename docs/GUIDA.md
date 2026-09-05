@@ -23,7 +23,8 @@ salvataggio e un **QR** per l'app.
 
 **Windows** — scompatta `Photo3DServer-Windows.zip` e fai doppio click su `photo3d-server.exe`
 (oppure tasto destro su `avvia-server.ps1` → *Esegui con PowerShell*). Alla richiesta di
-Windows sulla rete, scegli **Consenti** sulle reti private.
+Windows sulla rete, scegli **Consenti** sulle reti private. La finestra parla italiano o inglese
+secondo la lingua del sistema (`PHOTO3D_LINGUA=it` o `en` per forzarla).
 
 ![La finestra su Windows e Linux](img/finestra-linux.jpg)
 
