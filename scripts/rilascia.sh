@@ -25,8 +25,15 @@ if [ -n "$NOTE" ]; then git tag -a "$VERSIONE" -m "$NOTE"; else git tag -a "$VER
 git push -q origin "$VERSIONE"
 
 echo "==> Attendo la compilazione su GitHub (exe, deb, APK)…"
-sleep 20
-RUN=$(gh run list --workflow=build.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+# Si cerca la corsa DEL TAG: prendere "l'ultima corsa" pescava quella di un push a main
+# ancora in corso, e si finiva ad aspettare la compilazione sbagliata.
+RUN=""
+for _ in $(seq 1 30); do
+  RUN=$(gh run list --workflow=build.yml --branch "$VERSIONE" --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+  [ -n "$RUN" ] && break
+  sleep 10
+done
+[ -n "$RUN" ] || { echo "GitHub non ha avviato nessuna compilazione per $VERSIONE"; exit 1; }
 gh run watch "$RUN" --exit-status >/dev/null 2>&1 || { echo "La build su GitHub è fallita: $RUN"; exit 1; }
 echo "    build completata"
 

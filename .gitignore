@@ -5,6 +5,9 @@ CLAUDE.md
 # macOS
 .DS_Store
 
+# scarti lasciati dai motori quando girano dalla radice del progetto
+InterfaceCOLMAP-*.log
+
 # Xcode / Swift
 ios/**/xcuserdata/
 ios/**/DerivedData/
