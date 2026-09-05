@@ -1,33 +1,40 @@
 package com.enzo.photo3d
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.draw.clip
-import android.Manifest
-import android.content.Context
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
- * Il drone in tre gesti: collega il telecomando, manda il piano di volo, riprendi le foto.
- * Tutto quello che serve alla fotogrammetria, niente di più.
+ * Il drone in pochi gesti: collega il telecomando, scegli o importa il piano, manda la tratta,
+ * decolla; se il drone rientra prima della fine, riprendi da dove ha lasciato. Poi le foto.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +47,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var altezza by remember { mutableStateOf("40") }
     var avanti by remember { mutableStateOf("80") }
     var lateraleSovrapp by remember { mutableStateOf("65") }
+    var velocita by remember { mutableStateOf("5") }
+    var minutiBatteria by remember { mutableStateOf("18") }
+    var modo by remember { mutableStateOf(ModoScatto.INTERVALLO) }
+    var altaRisoluzione by remember { mutableStateOf(false) }
     var occupato by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf(ProfiloCamera.TUTTI[1]) }
     var menuCamera by remember { mutableStateOf(false) }
@@ -49,16 +60,30 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var occhioAperto by remember { mutableStateOf(false) }
     var centro by remember { mutableStateOf<PuntoVolo?>(null) }
     var inquadra by remember { mutableStateOf<PuntoVolo?>(null) }   // dove riportare la mappa
-    // vero appena il centro è deciso: dal GPS, dal drone o dal dito dell'utente
+    // vero appena il centro è deciso: dal GPS, dal drone, dal dito dell'utente o da un file
     var centroDeciso by remember { mutableStateOf(false) }
     var seguiMappa by remember { mutableStateOf(true) }
     var satellite by remember { mutableStateOf(true) }
     var disegno by remember { mutableStateOf(false) }
     var vertici by remember { mutableStateOf<List<PuntoVolo>>(emptyList()) }
+    // i percorsi letti da un file (KML, KMZ, GeoJSON) e quale si sta volando: -1 è la griglia
+    var importati by remember { mutableStateOf<List<Percorso>>(emptyList()) }
+    var scelto by remember { mutableStateOf(-1) }
+    var versoCentro by remember { mutableStateOf<Boolean?>(null) }
+    var trattaScelta by remember { mutableStateOf(1) }
+    // un volo lasciato a metà in una sessione precedente: si può riprendere da lì
+    var ripresa by remember { mutableStateOf(vm.drone.avanzamentoSalvato(idSessione)) }
     // i testi mostrati dentro i callback vanno letti qui: stringResource vive solo nelle viste
     val testoServePosizione = stringResource(R.string.serve_pos_breve)
     val testoNessunaFoto = stringResource(R.string.nessuna_foto)
     val testoFotoAggiunte = stringResource(R.string.foto_aggiunte)
+    val testoPianoImportato = stringResource(R.string.piano_importato)
+    val testoPianoVuoto = stringResource(R.string.piano_non_letto)
+    val testoPianoErrore = stringResource(R.string.piano_errore)
+    val testoTrattaFinita = stringResource(R.string.tratta_finita)
+    val testoVoloCompleto = stringResource(R.string.volo_completo)
+    val testoCondividiPiano = stringResource(R.string.condividi_piano)
+    val nomeSessione = remember { vm.archivio.carica(idSessione)?.nome ?: "piano" }
 
     // quando il drone si presenta, il profilo giusto si sceglie da solo
     LaunchedEffect(stato) {
@@ -123,20 +148,102 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         }
     }
 
+    fun numero(testo: String, seManca: Double): Double = testo.replace(',', '.').toDoubleOrNull() ?: seManca
+    val minutiPerBatteria = numero(minutiBatteria, 18.0).coerceAtLeast(3.0)
+
     fun piano(): PianoVolo? {
         val c = centro ?: vm.drone.posizione() ?: return null
         return PianoVolo(
-            nome = "photo3d_${System.currentTimeMillis() / 1000}",
+            nome = nomeSessione,
             centro = c,
-            latoMetri = lato.toDoubleOrNull() ?: 60.0,
-            altezzaMetri = altezza.toDoubleOrNull() ?: 40.0,
-            sovrapposizioneAvanti = (avanti.toDoubleOrNull() ?: 80.0) / 100,
-            sovrapposizioneLato = (lateraleSovrapp.toDoubleOrNull() ?: 65.0) / 100,
+            latoMetri = numero(lato, 60.0),
+            altezzaMetri = numero(altezza, 40.0),
+            sovrapposizioneAvanti = numero(avanti, 80.0) / 100,
+            sovrapposizioneLato = numero(lateraleSovrapp, 65.0) / 100,
+            velocita = numero(velocita, 5.0),
             camera = camera,
             orientamentoGradi = orientamento.toDouble(),
             inclinazioneGradi = inclinazione.toDouble(),
             poligono = if (vertici.size >= 3) vertici else emptyList(),
         )
+    }
+
+    /** Un percorso importato con la camera e il modo di scatto attuali, ma con i suoi parametri. */
+    fun conCamera(base: Percorso): Percorso = base.copy(
+        passoFoto = camera.improntaCortaMetri(base.quota) * (1 - numero(avanti, 80.0) / 100),
+        modoScatto = modo, intervalloMinimo = camera.intervalloMinimo(altaRisoluzione),
+        punti = if (modo == ModoScatto.PER_PUNTO) densifica(base.punti, camera.improntaCortaMetri(base.quota) * (1 - numero(avanti, 80.0) / 100)) else base.punti,
+    )
+
+    /** Il percorso che si sta per volare: il blocco importato scelto, coi valori dei campi, o la griglia. */
+    fun percorsoAttuale(): Percorso? {
+        val base = importati.getOrNull(scelto)
+        if (base != null) {
+            val quota = numero(altezza, base.quota)
+            val passo = camera.improntaCortaMetri(quota) * (1 - numero(avanti, 80.0) / 100)
+            val poi = when (versoCentro) {
+                true -> base.poi ?: centroide(base.punti)
+                false -> null
+                null -> base.poi
+            }
+            return base.copy(quota = quota, inclinazione = inclinazione.toDouble(), velocita = numero(velocita, 5.0),
+                             passoFoto = passo, modoScatto = modo, intervalloMinimo = camera.intervalloMinimo(altaRisoluzione),
+                             poi = poi, punti = if (modo == ModoScatto.PER_PUNTO) densifica(base.punti, passo) else base.punti)
+        }
+        return piano()?.percorso(modo, camera.intervalloMinimo(altaRisoluzione))
+    }
+
+    // quando si sceglie un blocco importato, i campi prendono i suoi valori e la mappa va lì
+    LaunchedEffect(scelto, importati) {
+        importati.getOrNull(scelto)?.let { p ->
+            altezza = p.quota.roundToInt().toString()
+            inclinazione = p.inclinazione.toFloat()
+            velocita = Wpml.num(p.velocita)
+            versoCentro = null
+            trattaScelta = 1
+            centroDeciso = true
+            inquadra = centroide(p.punti)
+        }
+    }
+
+    // il file del piano: una traccia diventa un percorso, un poligono l'area della griglia
+    val importaPiano = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        uri ?: return@rememberLauncherForActivityResult
+        val nome = nomeFile(contesto, uri)
+        runCatching {
+            val dati = contesto.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+            LettorePiani.leggi(nome, dati, camera, numero(avanti, 80.0) / 100, altaRisoluzione, numero(altezza, 50.0))
+        }.onSuccess { letto ->
+            if (letto.vuoto) { messaggio = testoPianoVuoto; return@onSuccess }
+            if (letto.percorsi.isNotEmpty()) { importati = letto.percorsi; scelto = 0 }
+            letto.aree.firstOrNull()?.let { area ->
+                vertici = area; disegno = false
+                if (letto.percorsi.isEmpty()) {
+                    scelto = -1; centroDeciso = true
+                    centro = centroide(area); inquadra = centro
+                }
+            }
+            ripresa = null
+            messaggio = testoPianoImportato.format(letto.percorsi.size, letto.aree.size, nome)
+        }.onFailure { messaggio = testoPianoErrore.format(it.message ?: it.javaClass.simpleName) }
+    }
+
+    val percorso = percorsoAttuale()
+    val tratte = percorso?.tratte(minutiPerBatteria) ?: emptyList()
+    if (tratte.isNotEmpty() && trattaScelta > tratte.size) trattaScelta = tratte.size
+    val tratta = tratte.getOrNull((trattaScelta - 1).coerceAtLeast(0))
+
+    // a tratta finita si passa alla successiva: cambio batteria e si ricarica
+    LaunchedEffect(missione.fase) {
+        if (missione.fase == FaseMissione.FINITA) {
+            ripresa = null
+            if (trattaScelta < tratte.size) {
+                messaggio = testoTrattaFinita.format(trattaScelta, trattaScelta + 1)
+                trattaScelta += 1
+            } else {
+                messaggio = testoVoloCompleto
+            }
+        }
     }
 
     // la tastiera si chiude toccando fuori dai campi, non solo col tasto Indietro
@@ -168,7 +275,41 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             HorizontalDivider()
             Text(stringResource(R.string.piano_volo), style = MaterialTheme.typography.titleMedium)
 
-            if (centro == null) {
+            // ---- il piano: da file o disegnato qui
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { importaPiano.launch(arrayOf("*/*")) }) {
+                    Text(stringResource(R.string.importa_piano))
+                }
+                OutlinedButton(enabled = percorso != null, onClick = {
+                    val p = percorso ?: return@OutlinedButton
+                    val tutti = if (importati.isEmpty()) listOf(p)
+                                else importati.mapIndexed { i, base -> if (i == scelto) p else conCamera(base) }
+                    val file = vm.drone.esporta(nomeSessione, tutti, minutiPerBatteria, camera.codici)
+                    val uri = ArrayList(file.map { FileProvider.getUriForFile(contesto, "com.enzo.photo3d.files", it) })
+                    contesto.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                        type = "application/octet-stream"
+                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }, testoCondividiPiano))
+                }) { Text(stringResource(R.string.esporta_kmz)) }
+            }
+            if (importati.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = scelto < 0, onClick = { scelto = -1; trattaScelta = 1 },
+                               label = { Text(stringResource(R.string.griglia_disegnata)) })
+                    importati.forEachIndexed { i, p ->
+                        FilterChip(selected = scelto == i, onClick = { scelto = i }, label = { Text(p.nome) })
+                    }
+                }
+                if (scelto >= 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = percorso?.poi != null, onCheckedChange = { versoCentro = it })
+                        Text(stringResource(R.string.verso_centro), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+
+            if (centro == null && scelto < 0) {
                 Text(stringResource(if (!permessoPosizione) R.string.posizione_negata
                                     else R.string.nessuna_posizione),
                      style = MaterialTheme.typography.bodySmall)
@@ -180,8 +321,21 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     }
                 }
             }
+            val griglia = if (scelto < 0) piano() else null
+            val inVolo = missione.fase == FaseMissione.IN_VOLO || missione.fase == FaseMissione.INTERROTTA ||
+                         missione.fase == FaseMissione.FINITA
             Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(8.dp))) {
-                MappaVolo(piano = piano(), seguiCentroMappa = seguiMappa && !disegno,
+                MappaVolo(rotta = percorso?.punti ?: emptyList(),
+                          perimetro = griglia?.perimetro() ?: emptyList(),
+                          scatti = when {
+                              percorso == null -> emptyList()
+                              modo == ModoScatto.PER_PUNTO -> percorso.punti
+                              else -> griglia?.punti() ?: emptyList()
+                          },
+                          tratta = tratta?.let { it.da..it.a },
+                          volati = if (inVolo) missione.raggiunto + 1 else 0,
+                          poi = percorso?.poi,
+                          seguiCentroMappa = seguiMappa && !disegno && scelto < 0,
                           inquadra = inquadra, posizioneDrone = posDrone,
                           satellite = satellite, disegno = disegno, vertici = vertici,
                           modifier = Modifier.fillMaxSize(),
@@ -197,47 +351,51 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 Text(stringResource(R.string.attribuzione),
                      style = MaterialTheme.typography.labelSmall)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (!disegno) {
-                    OutlinedButton(onClick = { disegno = true; vertici = emptyList() }) {
-                        Text(stringResource(R.string.disegna_area))
-                    }
-                    if (vertici.size >= 3) {
-                        TextButton(onClick = { vertici = emptyList() }) {
-                            Text(stringResource(R.string.cancella_area))
+
+            // ---- la griglia disegnata qui: area, direzione, lato
+            if (scelto < 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (!disegno) {
+                        OutlinedButton(onClick = { disegno = true; vertici = emptyList() }) {
+                            Text(stringResource(R.string.disegna_area))
+                        }
+                        if (vertici.size >= 3) {
+                            TextButton(onClick = { vertici = emptyList() }) {
+                                Text(stringResource(R.string.cancella_area))
+                            }
+                        }
+                    } else {
+                        Text(stringResource(R.string.tocca_vertici, vertici.size),
+                             style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { vertici = vertici.dropLast(1) },
+                                   enabled = vertici.isNotEmpty()) {
+                            Text(stringResource(R.string.annulla_punto))
+                        }
+                        Button(onClick = { disegno = false }, enabled = vertici.size >= 3) {
+                            Text(stringResource(R.string.fine))
                         }
                     }
-                } else {
-                    Text(stringResource(R.string.tocca_vertici, vertici.size),
-                         style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { vertici = vertici.dropLast(1) },
-                               enabled = vertici.isNotEmpty()) {
-                        Text(stringResource(R.string.annulla_punto))
-                    }
-                    Button(onClick = { disegno = false }, enabled = vertici.size >= 3) {
-                        Text(stringResource(R.string.fine))
-                    }
                 }
-            }
-            if (vertici.size >= 3) {
-                Text(stringResource(R.string.area_disegnata), style = MaterialTheme.typography.bodySmall)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = seguiMappa, onCheckedChange = { seguiMappa = it })
-                Text(stringResource(R.string.segui_mappa), style = MaterialTheme.typography.bodySmall)
-            }
-            if (vertici.size < 3) {
-                Text(stringResource(R.string.area_lato, lato.toIntOrNull() ?: 60),
+                if (vertici.size >= 3) {
+                    Text(stringResource(R.string.area_disegnata), style = MaterialTheme.typography.bodySmall)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = seguiMappa, onCheckedChange = { seguiMappa = it })
+                    Text(stringResource(R.string.segui_mappa), style = MaterialTheme.typography.bodySmall)
+                }
+                if (vertici.size < 3) {
+                    Text(stringResource(R.string.area_lato, lato.toIntOrNull() ?: 60),
+                         style = MaterialTheme.typography.bodySmall)
+                    Slider(value = (lato.toFloatOrNull() ?: 60f).coerceIn(20f, 1500f),
+                           onValueChange = { lato = it.toInt().toString() },
+                           valueRange = 20f..1500f)
+                }
+                Text(stringResource(R.string.direzione_strisciate, orientamento.toInt()),
                      style = MaterialTheme.typography.bodySmall)
-                Slider(value = (lato.toFloatOrNull() ?: 60f).coerceIn(20f, 300f),
-                       onValueChange = { lato = it.toInt().toString() },
-                       valueRange = 20f..300f)
+                Slider(value = orientamento, onValueChange = { orientamento = it }, valueRange = 0f..179f)
             }
-            Text(stringResource(R.string.direzione_strisciate, orientamento.toInt()),
-                 style = MaterialTheme.typography.bodySmall)
-            Slider(value = orientamento, onValueChange = { orientamento = it }, valueRange = 0f..90f)
 
             Text(stringResource(R.string.inclinazione_camera, inclinazione.toInt()),
                  style = MaterialTheme.typography.bodySmall)
@@ -273,13 +431,16 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 }
             }
 
-            Text(if (vm.drone.posizioneDrone() != null)
-                     stringResource(R.string.griglia_su_drone)
-                 else stringResource(R.string.griglia_su_telefono),
-                 style = MaterialTheme.typography.bodySmall)
+            if (scelto < 0) {
+                Text(if (vm.drone.posizioneDrone() != null)
+                         stringResource(R.string.griglia_su_drone)
+                     else stringResource(R.string.griglia_su_telefono),
+                     style = MaterialTheme.typography.bodySmall)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CampoNumero(lato, { lato = it }, stringResource(R.string.lato_area), Modifier.weight(1f))
+                if (scelto < 0) CampoNumero(lato, { lato = it }, stringResource(R.string.lato_area), Modifier.weight(1f))
                 CampoNumero(altezza, { altezza = it }, stringResource(R.string.quota), Modifier.weight(1f))
+                CampoNumero(velocita, { velocita = it }, stringResource(R.string.velocita), Modifier.weight(1f), decimali = true)
             }
             ExposedDropdownMenuBox(expanded = menuCamera, onExpandedChange = { menuCamera = it }) {
                 OutlinedTextField(
@@ -298,31 +459,116 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 CampoNumero(avanti, { avanti = it }, stringResource(R.string.sovr_avanti), Modifier.weight(1f))
                 CampoNumero(lateraleSovrapp, { lateraleSovrapp = it },
                             stringResource(R.string.sovr_lato), Modifier.weight(1f))
+                CampoNumero(minutiBatteria, { minutiBatteria = it }, stringResource(R.string.minuti_batteria), Modifier.weight(1f))
             }
-            piano()?.let { p ->
-                Text(stringResource(R.string.stima_volo,
-                    pluralStringResource(R.plurals.scatti_n, p.punti().size, p.punti().size),
-                    pluralStringResource(R.plurals.minuti_volo, p.minutiStimati(), p.minutiStimati()),
-                                    p.improntaMetri.toInt()),
+            // come si scatta: la camera a tempo (poche svolte, tante foto) o un waypoint per foto
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = modo == ModoScatto.INTERVALLO, onClick = { modo = ModoScatto.INTERVALLO },
+                           label = { Text(stringResource(R.string.modo_intervallo)) })
+                FilterChip(selected = modo == ModoScatto.PER_PUNTO, onClick = { modo = ModoScatto.PER_PUNTO },
+                           label = { Text(stringResource(R.string.modo_per_punto)) })
+                if (camera.haAltaRisoluzione) {
+                    FilterChip(selected = altaRisoluzione, onClick = { altaRisoluzione = !altaRisoluzione },
+                               label = { Text("48 MP") })
+                }
+            }
+
+            // ---- i conti
+            percorso?.let { p ->
+                val n = p.scatti()
+                val min = p.minuti().roundToInt().coerceAtLeast(1)
+                Text(stringResource(R.string.riepilogo_volo,
+                        pluralStringResource(R.plurals.scatti_n, n, n),
+                        pluralStringResource(R.plurals.minuti_volo, min, min),
+                        String.format(Locale.getDefault(), "%.1f", p.batterie(minutiPerBatteria)),
+                        String.format(Locale.getDefault(), "%.1f", camera.gsdCm(p.quota, altaRisoluzione))),
                      style = MaterialTheme.typography.bodySmall)
+                Text(if (p.modoScatto == ModoScatto.INTERVALLO)
+                         stringResource(R.string.scatto_ogni, Wpml.num(p.intervallo ?: 0.0),
+                                        String.format(Locale.getDefault(), "%.1f", p.velocitaEffettiva),
+                                        String.format(Locale.getDefault(), "%.0f", p.passoEffettivo))
+                     else stringResource(R.string.scatto_per_punto_riga,
+                                         String.format(Locale.getDefault(), "%.1f", p.velocitaEffettiva), p.punti.size),
+                     style = MaterialTheme.typography.bodySmall)
+                p.avvisi(minutiPerBatteria).forEach { avviso ->
+                    Text(when (avviso) {
+                            Avviso.QUOTA_OLTRE_120 -> stringResource(R.string.avviso_quota)
+                            Avviso.VELOCITA_RIDOTTA -> stringResource(R.string.avviso_velocita,
+                                Wpml.num(p.intervallo ?: p.intervalloMinimo),
+                                String.format(Locale.getDefault(), "%.1f", p.velocitaEffettiva))
+                            Avviso.PIU_TRATTE -> stringResource(R.string.avviso_tratte, tratte.size)
+                            Avviso.PUNTI_POCHI -> stringResource(R.string.avviso_punti)
+                         },
+                         color = if (avviso == Avviso.QUOTA_OLTRE_120) MaterialTheme.colorScheme.error
+                                 else MaterialTheme.colorScheme.tertiary,
+                         style = MaterialTheme.typography.bodySmall)
+                }
             } ?: Text(stringResource(R.string.serve_posizione),
                       style = MaterialTheme.typography.bodySmall)
 
-            missione?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            // ---- il volo, tratta per tratta
+            HorizontalDivider()
+            Text(stringResource(R.string.volo), style = MaterialTheme.typography.titleMedium)
+            tratta?.let { t ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(enabled = trattaScelta > 1, onClick = { trattaScelta -= 1 }) { Text("◀") }
+                    Text(stringResource(R.string.tratta_riga, t.numero, t.totale, t.da + 1, t.a + 1,
+                                        t.percorso.minuti().roundToInt().coerceAtLeast(1)),
+                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    TextButton(enabled = trattaScelta < tratte.size, onClick = { trattaScelta += 1 }) { Text("▶") }
+                }
+            }
+            if (missione.fase != FaseMissione.NESSUNA) {
+                Text(stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti) +
+                     " · " + stringResource(when (missione.fase) {
+                         FaseMissione.CARICAMENTO -> R.string.fase_caricamento
+                         FaseMissione.PRONTA -> R.string.fase_pronta
+                         FaseMissione.IN_VOLO -> R.string.fase_in_volo
+                         FaseMissione.INTERROTTA -> R.string.fase_interrotta
+                         FaseMissione.FINITA -> R.string.fase_finita
+                         FaseMissione.NESSUNA -> R.string.nessuna_missione
+                     }), style = MaterialTheme.typography.bodySmall)
+                missione.messaggio?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
+            val ripresaSalvata = ripresa
+            if (ripresaSalvata != null && missione.fase == FaseMissione.NESSUNA && tratte.size >= ripresaSalvata.tratta) {
+                Text(stringResource(R.string.ripresa_salvata, ripresaSalvata.raggiunto + 1, ripresaSalvata.tratta),
+                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+            }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(enabled = stato is StatoDrone.Collegato && !occupato, onClick = {
-                    val p = piano()
-                    if (p == null) { messaggio = testoServePosizione; return@Button }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = stato is StatoDrone.Collegato && !occupato && tratta != null, onClick = {
+                    val t = tratta
+                    if (t == null) { messaggio = testoServePosizione; return@Button }
                     occupato = true
-                    vm.drone.preparaMissione(p) { ok, testo -> occupato = false; messaggio = testo }
-                }) { Text(stringResource(R.string.prepara_volo)) }
-                Button(enabled = stato is StatoDrone.Collegato && !occupato, onClick = {
+                    ripresa = null
+                    vm.drone.preparaMissione(idSessione, t.numero, t.percorso, camera.codici) { _, testo ->
+                        occupato = false; messaggio = testo
+                    }
+                }) { Text(stringResource(R.string.prepara_tratta, tratta?.numero ?: trattaScelta)) }
+                Button(enabled = stato is StatoDrone.Collegato && !occupato && missione.fase == FaseMissione.PRONTA, onClick = {
                     vm.drone.avviaMissione { _, testo -> messaggio = testo }
                 }) { Text(stringResource(R.string.decolla)) }
                 OutlinedButton(enabled = stato is StatoDrone.Collegato, onClick = {
                     vm.drone.fermaMissione { _, testo -> messaggio = testo }
                 }) { Text(stringResource(R.string.ferma)) }
+            }
+            // la ripresa: dopo un rientro in questa sessione, o da un volo lasciato a metà l'altra volta
+            val daInterruzione = missione.fase == FaseMissione.INTERROTTA && missione.raggiunto >= 0
+            if (daInterruzione || (ripresaSalvata != null && missione.fase == FaseMissione.NESSUNA)) {
+                Button(enabled = stato is StatoDrone.Collegato && !occupato && tratte.isNotEmpty(), onClick = {
+                    val numero: Int
+                    val raggiunto: Int
+                    val dove: PuntoVolo?
+                    if (daInterruzione) { numero = trattaScelta; raggiunto = missione.raggiunto; dove = missione.fermatoA }
+                    else { numero = ripresaSalvata!!.tratta; raggiunto = ripresaSalvata.raggiunto; dove = ripresaSalvata.fermatoA }
+                    val t = tratte.getOrNull(numero - 1) ?: return@Button
+                    trattaScelta = numero
+                    occupato = true
+                    vm.drone.riprendiMissione(idSessione, t.numero, t.percorso, raggiunto, dove, camera.codici) { _, testo ->
+                        occupato = false; messaggio = testo
+                    }
+                }) { Text(stringResource(R.string.riprendi_volo)) }
             }
 
             HorizontalDivider()
@@ -346,6 +592,19 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     }
 }
 
+/** Il nome del file scelto, per dire da dove viene il piano. */
+private fun nomeFile(contesto: Context, uri: Uri): String {
+    runCatching {
+        contesto.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (i >= 0) c.getString(i)?.let { return it }
+            }
+        }
+    }
+    return uri.lastPathSegment ?: "piano"
+}
+
 /**
  * Un numero e basta: tastierino numerico, una riga sola e il tasto "Fine" che chiude la
  * tastiera. Con la tastiera normale il tasto invio andava a capo e restava aperta, coprendo
@@ -353,14 +612,14 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
  */
 @Composable
 private fun CampoNumero(valore: String, alCambio: (String) -> Unit,
-                        etichetta: String, modifier: Modifier = Modifier) {
+                        etichetta: String, modifier: Modifier = Modifier, decimali: Boolean = false) {
     val fuoco = LocalFocusManager.current
     OutlinedTextField(
         value = valore,
-        onValueChange = { alCambio(it.filter(Char::isDigit)) },
+        onValueChange = { alCambio(it.filter { c -> c.isDigit() || (decimali && (c == '.' || c == ',')) }) },
         label = { Text(etichetta) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number,
+        keyboardOptions = KeyboardOptions(keyboardType = if (decimali) KeyboardType.Decimal else KeyboardType.Number,
                                           imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { fuoco.clearFocus() }),
         modifier = modifier,

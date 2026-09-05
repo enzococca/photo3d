@@ -127,4 +127,7 @@ dependencies {
     compileOnly(libs.dji.aircraft.provided)
     runtimeOnly(libs.dji.network)
     implementation(libs.osmdroid)   // mappa OpenStreetMap: nessuna chiave da registrare
+    // prove sulla logica pura del piano di volo (griglia, KMZ, import, tratte): girano sul Mac
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20220924")   // org.json vero: quello di android.jar è vuoto
 }

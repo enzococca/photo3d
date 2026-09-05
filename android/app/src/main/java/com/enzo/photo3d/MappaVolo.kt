@@ -21,7 +21,8 @@ import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 
 /**
- * Anteprima del volo su mappa: l'area, il percorso a serpentina e i punti di scatto.
+ * Anteprima del volo su mappa: l'area, il percorso, la tratta scelta in evidenza, la parte già
+ * volata in verde, i punti di scatto e il centro verso cui guarda la camera negli anelli.
  * La mappa si sposta e si ingrandisce con le dita; il centro della griglia è il centro
  * dello schermo, così "spostare la griglia" è semplicemente spostare la mappa.
  */
@@ -38,7 +39,17 @@ val SATELLITE: OnlineTileSourceBase = object : XYTileSource(
 
 @Composable
 fun MappaVolo(
-    piano: PianoVolo?,
+    /** Il percorso intero, svolta per svolta (o scatto per scatto). */
+    rotta: List<PuntoVolo>,
+    perimetro: List<PuntoVolo> = emptyList(),
+    /** I punti di scatto da segnare con un pallino; con griglie fitte se ne mostra uno ogni tot. */
+    scatti: List<PuntoVolo> = emptyList(),
+    /** La tratta scelta, come intervallo di indici sulla rotta: si disegna più marcata. */
+    tratta: IntRange? = null,
+    /** Quanti punti della tratta il drone ha già toccato: quel pezzo si colora di verde. */
+    volati: Int = 0,
+    /** Il centro verso cui guarda la camera (anelli). */
+    poi: PuntoVolo? = null,
     seguiCentroMappa: Boolean,
     inquadra: PuntoVolo? = null,
     satellite: Boolean = true,
@@ -53,13 +64,13 @@ fun MappaVolo(
     val context = LocalContext.current
     val mappa = remember { creaMappa(context) }
 
-    // ogni posizione nuova (telefono, drone, ultimo volo) riporta la mappa lì: senza,
-    // osmdroid resta a (0,0), l'Atlantico al largo dell'Africa. Lo stesso punto due volte
+    // ogni posizione nuova (telefono, drone, ultimo volo, piano importato) riporta la mappa lì:
+    // senza, osmdroid resta a (0,0), l'Atlantico al largo dell'Africa. Lo stesso punto due volte
     // non muove niente, così una panoramica fatta a mano non viene annullata.
     LaunchedEffect(inquadra) {
         val punto = inquadra ?: return@LaunchedEffect
         fun vaiLi() {
-            mappa.controller.setZoom(18.5)
+            mappa.controller.setZoom(if (rotta.size > 50 || lunghezzaMetri(rotta) > 1500) 16.0 else 18.5)
             mappa.controller.setCenter(GeoPoint(punto.lat, punto.lon))
         }
         // prima del primo layout osmdroid non sa quanto è grande e butta via il centro:
@@ -86,7 +97,7 @@ fun MappaVolo(
     AndroidView(factory = { mappa }, modifier = modifier, update = { vista ->
         val sorgente = if (satellite) SATELLITE else TileSourceFactory.MAPNIK
         if (vista.tileProvider.tileSource.name() != sorgente.name()) vista.setTileSource(sorgente)
-        // il piano si ridisegna a ogni modifica (area, quota, sovrapposizioni, rotazione)
+        // il piano si ridisegna a ogni modifica (area, quota, sovrapposizioni, rotazione, tratta)
         vista.overlays.clear()
 
         // mentre si disegna, ogni tocco sulla mappa aggiunge un vertice
@@ -116,35 +127,44 @@ fun MappaVolo(
                 }
             }
         }
-        // il drone, dove sta adesso: pallino verde che segue la telemetria
-        posizioneDrone?.let { d ->
-            vista.overlays.add(Marker(vista).apply {
-                position = GeoPoint(d.lat, d.lon)
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                icon = PallinoScatto(vista.context, Color.argb(255, 76, 175, 80))
-                setInfoWindow(null)
-            })
-        }
-        piano?.let { p ->
-            val perimetro = Polygon().apply {
-                points = p.perimetro().map { GeoPoint(it.lat, it.lon) } +
-                         listOf(p.perimetro().first().let { GeoPoint(it.lat, it.lon) })
+        if (perimetro.size >= 3) {
+            vista.overlays.add(Polygon().apply {
+                points = perimetro.map { GeoPoint(it.lat, it.lon) } + listOf(GeoPoint(perimetro.first().lat, perimetro.first().lon))
                 fillPaint.color = Color.argb(40, 33, 150, 243)
                 outlinePaint.color = Color.argb(200, 33, 150, 243)
                 outlinePaint.strokeWidth = 4f
+            })
+        }
+        if (rotta.size >= 2) {
+            // il percorso intero, leggero; poi la tratta scelta, marcata; poi il pezzo già volato, verde
+            vista.overlays.add(Polyline().apply {
+                setPoints(rotta.map { GeoPoint(it.lat, it.lon) })
+                outlinePaint.color = Color.argb(if (tratta == null) 220 else 110, 244, 67, 54)
+                outlinePaint.strokeWidth = if (tratta == null) 5f else 3f
+            })
+            tratta?.let { t ->
+                val da = t.first.coerceIn(0, rotta.lastIndex)
+                val a = t.last.coerceIn(da, rotta.lastIndex)
+                vista.overlays.add(Polyline().apply {
+                    setPoints(rotta.subList(da, a + 1).map { GeoPoint(it.lat, it.lon) })
+                    outlinePaint.color = Color.argb(230, 244, 67, 54)
+                    outlinePaint.strokeWidth = 7f
+                })
+                if (volati >= 2) {
+                    val fine = (da + volati - 1).coerceIn(da, a)
+                    vista.overlays.add(Polyline().apply {
+                        setPoints(rotta.subList(da, fine + 1).map { GeoPoint(it.lat, it.lon) })
+                        outlinePaint.color = Color.argb(240, 76, 175, 80)
+                        outlinePaint.strokeWidth = 7f
+                    })
+                }
             }
-            val punti = p.punti()
-            val percorso = Polyline().apply {
-                setPoints(punti.map { GeoPoint(it.lat, it.lon) })
-                outlinePaint.color = Color.argb(220, 244, 67, 54)
-                outlinePaint.strokeWidth = 5f
-            }
-            vista.overlays.add(perimetro)
-            vista.overlays.add(percorso)
-            // un pallino per ogni scatto: con griglie fitte se ne mostra uno ogni tot,
-            // altrimenti la mappa diventa illeggibile e lenta
-            val passo = maxOf(1, punti.size / 120)
-            punti.filterIndexed { i, _ -> i % passo == 0 }.forEach { punto ->
+        }
+        // un pallino per ogni scatto: con griglie fitte se ne mostra uno ogni tot,
+        // altrimenti la mappa diventa illeggibile e lenta
+        if (scatti.isNotEmpty()) {
+            val passo = maxOf(1, scatti.size / 120)
+            scatti.filterIndexed { i, _ -> i % passo == 0 }.forEach { punto ->
                 vista.overlays.add(Marker(vista).apply {
                     position = GeoPoint(punto.lat, punto.lon)
                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
@@ -152,6 +172,24 @@ fun MappaVolo(
                     setInfoWindow(null)
                 })
             }
+        }
+        // il centro dell'anello: dove guarda la camera
+        poi?.let { c ->
+            vista.overlays.add(Marker(vista).apply {
+                position = GeoPoint(c.lat, c.lon)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                icon = PallinoScatto(vista.context, Color.argb(255, 255, 152, 0), grande = true)
+                setInfoWindow(null)
+            })
+        }
+        // il drone, dove sta adesso: pallino verde che segue la telemetria
+        posizioneDrone?.let { d ->
+            vista.overlays.add(Marker(vista).apply {
+                position = GeoPoint(d.lat, d.lon)
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                icon = PallinoScatto(vista.context, Color.argb(255, 76, 175, 80), grande = true)
+                setInfoWindow(null)
+            })
         }
         vista.invalidate()
     })
@@ -200,10 +238,11 @@ private fun creaMappa(context: Context): MapView {
     }
 }
 
-/** Pallino rosso per il punto di scatto. */
+/** Pallino rosso per il punto di scatto; più grande per drone e centro dell'anello. */
 private class PallinoScatto(
     context: Context,
     colore: Int = Color.argb(230, 244, 67, 54),
+    grande: Boolean = false,
 ) : android.graphics.drawable.Drawable() {
     private val pittura = android.graphics.Paint().apply {
         isAntiAlias = true
@@ -216,7 +255,7 @@ private class PallinoScatto(
         style = android.graphics.Paint.Style.STROKE
         strokeWidth = 2f
     }
-    private val raggio = 7f * context.resources.displayMetrics.density / 2
+    private val raggio = (if (grande) 11f else 7f) * context.resources.displayMetrics.density / 2
 
     override fun draw(canvas: android.graphics.Canvas) {
         canvas.drawCircle(raggio, raggio, raggio, pittura)

@@ -196,32 +196,90 @@ al quadrato col cursore.
 > resta quella disegnata: ruotano solo le passate interne, e scatti, minuti e percorso si
 > ricalcolano. Su una trincea stretta conviene provare entrambi i versi.
 
-### Quota, sovrapposizioni e minuti di volo
+### Importare o esportare il piano (KML, KMZ, GeoJSON)
+
+Il piano si può preparare fuori dall'app, nel GIS o in Google Earth, e portarlo dentro con
+**Importa piano**. L'app legge:
+
+- **KML e GeoJSON**: ogni traccia diventa un percorso da volare (le sue svolte sono i waypoint),
+  ogni poligono diventa l'area della griglia. Quota, inclinazione della camera e velocità si leggono
+  dal file quando ci sono (`quota 110 m, camera -45gradi` nella descrizione, o gli attributi
+  `quota_m`, `camera_gradi`, `velocita_ms` del GeoJSON). Una traccia chiusa è un **anello**: si vola
+  col muso verso il centro.
+- **KMZ di DJI**, cioè il file dei waypoint di DJI Fly o di un'altra app di volo: si ricostruiscono
+  punti, quota, velocità e inclinazione.
+
+Con più tracce nel file compaiono i **blocchi** come pulsanti sopra la mappa: si vola un blocco alla
+volta, e i campi quota, velocità e inclinazione prendono i valori del blocco (si possono correggere).
+
+**Esporta KMZ** scrive un KMZ per ogni tratta (vedi sotto) più un KML con tutti i percorsi, e li
+condivide. Il KMZ è scritto come lo scrive DJI Fly per il Mini 4 Pro: si può copiare nella cartella
+dei waypoint di DJI Fly (`Android/data/dji.go.v5/files/waypoint/<cartella>/<cartella>.kmz`, al posto
+di una missione salvata apposta) e volarlo da lì se il telefono non può pilotare, oppure aprirlo in
+Google Earth e in QGIS.
+
+### Quota, sovrapposizioni, scatto e minuti di volo
 
 ![Parametri e stima del volo](img/drone-parametri.jpg)
 
 La **quota** decide tutto: raddoppiandola ogni foto copre il doppio di terreno, gli scatti calano
 in fretta ma cala anche il dettaglio. Le **sovrapposizioni** consigliate sono 80% avanti e 65%
-laterale.
+laterale (70% per un rilievo topografico). Sotto i campi l'app dice scatti, minuti, batterie, GSD e
+come scatterà la camera.
 
-| Area | Quota | Impronta | Scatti | Volo | Dettaglio |
-|---|---|---|---|---|---|
-| 50×50 m | 30 m | 45 m | 24 | ~2 min | ~0,6 cm/px |
-| 100×100 m | 30 m | 45 m | 84 | ~4 min | ~0,6 cm/px |
-| 100×100 m | 50 m | 75 m | 28 | ~3 min | ~0,9 cm/px |
-| 150×150 m | 30 m | 45 m | 170 | ~7 min | ~0,6 cm/px |
-| 150×150 m | 50 m | 75 m | 66 | ~5 min | ~0,9 cm/px |
-| 200×200 m | 30 m | 45 m | 299 | ~12 min | ~0,6 cm/px |
-| 200×200 m | 50 m | 75 m | 112 | ~8 min | ~0,9 cm/px |
+**Come si scatta.** Due modi:
 
-Una batteria dura circa **15–20 minuti reali**: resta sotto i 10 di volo pianificato. Per un'area
-di scavo, **30–40 m di quota** danno meno di un centimetro per pixel.
+- **Scatto a intervallo** (consigliato): i waypoint sono solo le svolte e la camera scatta da sola
+  a tempo; l'app la accende al primo waypoint e la spegne a fine tratta. La camera DJI accetta
+  intervalli fissi (2, 3, 5, 7, 10 s…): l'app sceglie il più corto che regge il passo fra le foto e,
+  se serve, **abbassa la velocità**. Esempio: a 110 m con l'80% il passo è 23,6 m; a 5 m/s
+  servirebbero 4,7 s, la camera dà 5 s, si vola a 4,7 m/s. A **48 MP** l'intervallo minimo sale a 5 s.
+- **Uno scatto per punto**: un waypoint per ogni foto, con l'azione di scatto dentro il file. È il
+  modo che DJI Fly capisce senza toccare la camera, ma pesa: un centinaio di waypoint per
+  missione, quindi più tratte.
 
-### Far volare
+| Area | Quota | Impronta | Scatti | Volo | Scatto | Dettaglio (12 MP) |
+|---|---|---|---|---|---|---|
+| 50×50 m | 30 m | 43 m | 24 | ~2 min | 2 s a 3,2 m/s | ~1,1 cm/px |
+| 100×100 m | 30 m | 43 m | 112 | ~5 min | 2 s a 3,2 m/s | ~1,1 cm/px |
+| 100×100 m | 50 m | 72 m | 36 | ~3 min | 3 s a 3,6 m/s | ~1,8 cm/px |
+| 150×150 m | 30 m | 43 m | 230 | ~10 min | 2 s a 3,2 m/s | ~1,1 cm/px |
+| 150×150 m | 50 m | 72 m | 84 | ~6 min | 3 s a 3,6 m/s | ~1,8 cm/px |
+| 200×200 m | 30 m | 43 m | 403 | ~16 min | 2 s a 3,2 m/s | ~1,1 cm/px |
+| 200×200 m | 50 m | 72 m | 152 | ~9 min | 3 s a 3,6 m/s | ~1,8 cm/px |
+| 300×300 m | 60 m | 86 m | 230 | ~14 min | 3 s a 4,3 m/s | ~2,1 cm/px |
+| 600×600 m | 110 m | 158 m | 275 | ~26 min | 5 s a 4,7 m/s | ~3,9 cm/px |
 
-1. **Prepara il volo** — la missione viene generata e caricata sul drone.
-2. **Decolla** — il drone vola la griglia scattando e poi rientra da solo.
-3. **Ferma** — interrompe; i comandi del telecomando restano sempre prioritari.
+Valori per il Mini 4 Pro a 12 MP con le sovrapposizioni consigliate e 5 m/s richiesti; a 48 MP il
+dettaglio raddoppia (0,5 cm/px a 30 m, 1,95 a 110 m) e l'intervallo minimo sale a 5 s. Per un'area di
+scavo **30–40 m di quota** bastano; per un tell si sale a 90–110 m, sempre sotto i 120 m dal terreno,
+e l'app avvisa se si sfora.
+
+### Far volare, una batteria alla volta
+
+Un volo lungo non sta in una batteria. Con **Minuti per batteria** (18 per il Mini 4 Pro: 34
+nominali, ma serve margine per andata, rientro e vento) l'app spezza il percorso in **tratte** al
+capo di una strisciata, ciascuna sotto i 100 waypoint. Sopra ai pulsanti leggi «Tratta 2 di 4 ·
+punti 9–17 · 14 min», con le frecce per scegliere quale caricare.
+
+1. **Prepara la tratta N**: il KMZ della tratta si genera, passa il controllo formale di DJI e si
+   carica sul drone (vedi la percentuale di invio).
+2. **Decolla**: il drone va al primo punto, vola la tratta scattando e a fine tratta **rientra da
+   solo**. L'app passa alla tratta successiva: cambia la batteria, **Prepara**, **Decolla**.
+3. **Ferma** interrompe in qualunque momento; i comandi del telecomando restano sempre prioritari.
+4. **Riprendi da dove ha lasciato**: se il drone rientra prima della fine (batteria bassa, vento, un
+   tuo Ferma), l'app ricorda l'ultimo punto toccato e dov'era. Al tocco costruisce il KMZ di quel che
+   resta, arretrando di 20 m per non lasciare buchi, lo carica e riparte. L'avanzamento resta
+   salvato anche chiudendo l'app: riaprendo la sessione trovi «Volo interrotto al punto 12 della
+   tratta 2: puoi riprendere da lì».
+
+Sulla mappa la tratta scelta è marcata, la parte già volata diventa verde, il pallino arancione è il
+centro verso cui guarda la camera negli anelli, quello verde è il drone.
+
+> **Prova tutto prima di partire**, con una tratta corta sopra casa: che il drone accetti il KMZ,
+> che la camera scatti a tempo, che a fine tratta l'app proponga la seguente e che «Riprendi» riparta
+> dal punto giusto. Se il drone rifiuta il file dell'app, esporta il KMZ e volalo da DJI Fly, dove
+> dopo il cambio batteria si sceglie a mano da quale waypoint ripartire (l'app te lo dice).
 
 ### Oppure vola come vuoi
 

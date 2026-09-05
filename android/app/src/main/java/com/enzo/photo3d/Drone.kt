@@ -8,27 +8,33 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
 import android.os.Looper
+import android.view.Surface
 import androidx.core.content.ContextCompat
-import com.dji.wpmzsdk.common.data.Template
 import com.dji.wpmzsdk.manager.WPMZManager
+import dji.sdk.keyvalue.key.CameraKey
 import dji.sdk.keyvalue.key.FlightControllerKey
 import dji.sdk.keyvalue.key.KeyTools
 import dji.sdk.keyvalue.key.ProductKey
+import dji.sdk.keyvalue.value.camera.CameraMode
 import dji.sdk.keyvalue.value.camera.MediaFileType
-import dji.sdk.wpmz.value.mission.*
+import dji.sdk.keyvalue.value.camera.PhotoIntervalShootSettings
+import dji.sdk.keyvalue.value.common.ComponentIndexType
+import dji.sdk.keyvalue.value.common.EmptyMsg
 import dji.v5.common.callback.CommonCallbacks
 import dji.v5.common.error.IDJIError
 import dji.v5.common.register.DJISDKInitEvent
 import dji.v5.manager.KeyManager
 import dji.v5.manager.SDKManager
+import dji.v5.manager.aircraft.waypoint3.WaylineExecutingInfoListener
+import dji.v5.manager.aircraft.waypoint3.WaypointMissionExecuteStateListener
 import dji.v5.manager.aircraft.waypoint3.WaypointMissionManager
+import dji.v5.manager.aircraft.waypoint3.model.WaylineExecutingInfo
+import dji.v5.manager.aircraft.waypoint3.model.WaypointMissionExecuteState
 import dji.v5.manager.datacenter.MediaDataCenter
-import dji.v5.manager.interfaces.ICameraStreamManager
-import dji.sdk.keyvalue.value.common.ComponentIndexType
-import android.view.Surface
 import dji.v5.manager.datacenter.media.MediaFile
 import dji.v5.manager.datacenter.media.MediaFileDownloadListener
 import dji.v5.manager.datacenter.media.PullMediaFileListParam
+import dji.v5.manager.interfaces.ICameraStreamManager
 import dji.v5.manager.interfaces.SDKManagerCallback
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,16 +53,36 @@ sealed interface StatoDrone {
     data class Collegato(val modello: String, val batteria: Int?) : StatoDrone
 }
 
+/** In che punto è la missione caricata sul drone. */
+enum class FaseMissione { NESSUNA, CARICAMENTO, PRONTA, IN_VOLO, INTERROTTA, FINITA }
+
+/**
+ * Lo stato della tratta caricata: quanti punti ha, fino a dove è arrivato il drone, e dov'era
+ * quando ha smesso. È quello che serve a riprendere da dove si è lasciato dopo il cambio batteria.
+ */
+data class StatoMissione(
+    val fase: FaseMissione = FaseMissione.NESSUNA,
+    val nome: String? = null,
+    val punti: Int = 0,
+    /** L'ultimo waypoint toccato, nella numerazione della tratta caricata; -1 se nessuno. */
+    val raggiunto: Int = -1,
+    val fermatoA: PuntoVolo? = null,
+    val messaggio: String? = null,
+)
+
+/** L'avanzamento ricordato su disco per una sessione: sopravvive alla chiusura dell'app. */
+data class AvanzamentoSalvato(val tratta: Int, val raggiunto: Int, val fermatoA: PuntoVolo?)
+
 private data class Quadrupla(val a: Double, val b: Double, val c: Double, val d: Double)
 
 /** Un punto del piano di volo. */
 data class PuntoVolo(val lat: Double, val lon: Double)
 
 /**
- * La camera del drone, quel tanto che basta alla griglia: larghezza del sensore e focale
- * reale danno l'impronta a terra, da cui passo di scatto e distanza fra le strisciate.
- * I valori sono quelli dichiarati da DJI; se il tuo drone monta un'ottica diversa puoi
- * correggerli a mano nella schermata.
+ * La camera del drone, quel tanto che basta al piano: sensore e focale reale danno l'impronta a
+ * terra (il lato lungo attraverso la strisciata, il lato corto lungo la rotta), i pixel danno il
+ * GSD, l'intervallo minimo dice quanto in fretta si può volare scattando a tempo. I valori sono
+ * quelli dichiarati da DJI; se il tuo drone monta un'ottica diversa puoi correggerli a mano.
  */
 data class ProfiloCamera(
     val nome: String,
@@ -64,18 +90,47 @@ data class ProfiloCamera(
     val focaleMm: Double,
     /** Se c'è, l'etichetta va letta dalle risorse: il nome contiene parole da tradurre. */
     val idNome: Int? = null,
+    val altezzaSensoreMm: Double = larghezzaSensoreMm * 0.75,
+    /** Pixel sul lato lungo dello scatto normale, e in alta risoluzione (48 MP) se la camera la ha. */
+    val pixelLarghezza: Int = 4000,
+    val pixelLarghezzaAlta: Int? = null,
+    /** Secondi minimi fra due scatti a tempo, normale e in alta risoluzione. */
+    val intervalloMinimoS: Double = 2.0,
+    val intervalloMinimoAltaS: Double = 5.0,
+    /** Come il WPML chiama questo drone e la sua camera. */
+    val codici: CodiciWpml = CodiciWpml(),
 ) {
+    /** Metri di terreno nel lato lungo della foto, alla quota data: è la larghezza della strisciata. */
+    fun improntaMetri(quota: Double): Double = larghezzaSensoreMm / focaleMm * quota
+    /** Metri di terreno nel lato corto: è quello che avanza fra uno scatto e il seguente. */
+    fun improntaCortaMetri(quota: Double): Double = altezzaSensoreMm / focaleMm * quota
+    val haAltaRisoluzione: Boolean get() = pixelLarghezzaAlta != null
+    fun pixel(alta: Boolean): Int = if (alta) pixelLarghezzaAlta ?: pixelLarghezza else pixelLarghezza
+    fun intervalloMinimo(alta: Boolean): Double = if (alta && haAltaRisoluzione) intervalloMinimoAltaS else intervalloMinimoS
+    /** Centimetri di terreno per pixel: sensore × quota / (focale × pixel). */
+    fun gsdCm(quota: Double, alta: Boolean): Double = larghezzaSensoreMm * quota * 100.0 / (focaleMm * pixel(alta))
+
     companion object {
         // I modelli coperti dal Mobile SDK v5 (l'unico che permette a un'app di pilotare).
+        // Il codice 68 è quello che DJI Fly scrive nei suoi KMZ per il Mini 4 Pro; per gli
+        // Enterprise valgono i codici della specifica WPML (77 Mavic 3E, 67 M30, 60 M300).
         val TUTTI = listOf(
-            ProfiloCamera("Mini 3 / Mini 3 Pro", 9.6, 6.4),          // 1/1.3", 24 mm equiv.
-            ProfiloCamera("Mini 4 Pro", 9.6, 6.4),                   // 1/1.3", 24 mm equiv.
-            ProfiloCamera("Mavic 3E / 3M", 17.3, 12.3, R.string.cam_mavic3e), // 4/3", 24 mm equiv.
-            ProfiloCamera("Mavic 3T", 6.4, 4.4, R.string.cam_mavic3t),         // 1/2", 24 mm equiv.
-            ProfiloCamera("Matrice 30 / 30T", 6.4, 4.4, R.string.cam_m30),
-            ProfiloCamera("Matrice 4E / 4T", 17.3, 12.3),
-            ProfiloCamera("Matrice 300 / 350 + P1 (35 mm)", 35.9, 35.0),
-            ProfiloCamera("Other drone", 9.6, 6.4, R.string.cam_altro),
+            ProfiloCamera("Mini 3 / Mini 3 Pro", 9.6, 6.7, altezzaSensoreMm = 7.2,       // 1/1.3", 24 mm equiv.
+                          pixelLarghezza = 4032, pixelLarghezzaAlta = 8064),
+            ProfiloCamera("Mini 4 Pro", 9.6, 6.7, altezzaSensoreMm = 7.2,                // 1/1.3", 24 mm equiv.
+                          pixelLarghezza = 4032, pixelLarghezzaAlta = 8064),
+            ProfiloCamera("Mavic 3E / 3M", 17.3, 12.29, R.string.cam_mavic3e, altezzaSensoreMm = 13.0,  // 4/3", 24 mm equiv.
+                          pixelLarghezza = 5280, codici = CodiciWpml(77, 0, 66, enterprise = true)),
+            ProfiloCamera("Mavic 3T", 6.4, 4.4, R.string.cam_mavic3t, altezzaSensoreMm = 4.8,          // 1/2", 24 mm equiv.
+                          pixelLarghezza = 8000, intervalloMinimoS = 3.0,
+                          codici = CodiciWpml(77, 1, 67, enterprise = true)),
+            ProfiloCamera("Matrice 30 / 30T", 6.4, 4.5, R.string.cam_m30, altezzaSensoreMm = 4.8,
+                          pixelLarghezza = 4000, codici = CodiciWpml(67, 0, 52, enterprise = true)),
+            ProfiloCamera("Matrice 4E / 4T", 17.3, 12.29, altezzaSensoreMm = 13.0,
+                          pixelLarghezza = 5280, codici = CodiciWpml(99, 0, null, enterprise = true)),   // codice da verificare
+            ProfiloCamera("Matrice 300 / 350 + P1 (35 mm)", 35.9, 35.0, altezzaSensoreMm = 24.0,
+                          pixelLarghezza = 8192, codici = CodiciWpml(60, 0, null, enterprise = true)),
+            ProfiloCamera("Other drone", 9.6, 6.7, R.string.cam_altro, altezzaSensoreMm = 7.2),
         )
 
         /** Sceglie il profilo dal modello annunciato dal drone collegato. */
@@ -119,9 +174,12 @@ data class PianoVolo(
     val poligono: List<PuntoVolo> = emptyList(),
 ) {
     /** Quanti metri di terreno entrano nel lato lungo della foto, alla quota scelta. */
-    val improntaMetri: Double get() = camera.larghezzaSensoreMm / camera.focaleMm * altezzaMetri
+    val improntaMetri: Double get() = camera.improntaMetri(altezzaMetri)
 
-    val passoFoto: Double get() = improntaMetri * (1 - sovrapposizioneAvanti)
+    /** Fra uno scatto e il seguente avanza il lato CORTO della foto: la camera vola col lato
+     *  lungo di traverso alla strisciata. Usare il lato lungo qui dava il 73% di sovrapposizione
+     *  invece dell'80% chiesto. */
+    val passoFoto: Double get() = camera.improntaCortaMetri(altezzaMetri) * (1 - sovrapposizioneAvanti)
     val passoStrisciata: Double get() = improntaMetri * (1 - sovrapposizioneLato)
 
     /** Griglia a serpentina: le strisciate si percorrono a andata e ritorno.
@@ -264,11 +322,18 @@ class DroneManager(private val app: Application) {
     private val _scarico = MutableStateFlow<Pair<Int, Int>?>(null)     // scaricate, totali
     val scarico: StateFlow<Pair<Int, Int>?> = _scarico
 
-    private val _missione = MutableStateFlow<String?>(null)            // messaggio d'avanzamento
-    val missione: StateFlow<String?> = _missione
+    private val _missione = MutableStateFlow(StatoMissione())
+    val missione: StateFlow<StatoMissione> = _missione
 
     private var registrato = false
     private var nomeMissione: String? = null
+    /** La tratta caricata sul drone, così com'è nel KMZ: serve a ricavare quel che resta da volare. */
+    private var percorsoCaricato: Percorso? = null
+    private var codiciCaricati: CodiciWpml = CodiciWpml()
+    private var idSessioneCorrente: String? = null
+    private var trattaCorrente: Int = 1
+    private var scattoAcceso = false
+    private val preferenze by lazy { app.getSharedPreferences("photo3d", Context.MODE_PRIVATE) }
 
     // ---------- registrazione e collegamento
 
@@ -280,6 +345,7 @@ class DroneManager(private val app: Application) {
             override fun onRegisterSuccess() {
                 registrato = true
                 runCatching { WPMZManager.getInstance().init(app) }
+                runCatching { ascoltaMissione() }
                 _stato.value = StatoDrone.InAttesa
             }
             override fun onRegisterFailure(errore: IDJIError?) {
@@ -287,7 +353,7 @@ class DroneManager(private val app: Application) {
                     errore?.description() ?: app.getString(R.string.errore_sconosciuto)))
             }
             override fun onProductConnect(prodotto: Int) = aggiornaProdotto()
-            override fun onProductDisconnect(prodotto: Int) { _stato.value = StatoDrone.InAttesa }
+            override fun onProductDisconnect(prodotto: Int) { _stato.value = StatoDrone.InAttesa; interrompi() }
             override fun onProductChanged(prodotto: Int) = aggiornaProdotto()
             override fun onInitProcess(evento: DJISDKInitEvent?, totale: Int) {}
             override fun onDatabaseDownloadProgress(fatto: Long, totale: Long) {}
@@ -374,46 +440,265 @@ class DroneManager(private val app: Application) {
 
     // ---------- piano di volo
 
-    /** Costruisce il file di missione (KMZ) dal piano e lo carica sul drone. */
-    fun preparaMissione(piano: PianoVolo, al: (Boolean, String) -> Unit) {
-        val cartella = File(app.cacheDir, "missioni").apply { mkdirs() }
-        val kmz = File(cartella, "${piano.nome}.kmz")
-        val esito = runCatching { generaKmz(piano, kmz) }
+    /**
+     * Costruisce il KMZ della tratta e lo carica sul drone. Il file è scritto nella forma che
+     * DJI Fly stessa produce per il Mini 4 Pro; prima di partire lo si passa anche al controllo
+     * di DJI, e se ha da dire qualcosa lo si riporta a chi vola, senza fermarsi: l'ultima parola
+     * spetta al drone.
+     */
+    fun preparaMissione(idSessione: String, tratta: Int, percorso: Percorso, codici: CodiciWpml,
+                        al: (Boolean, String) -> Unit) {
+        val nome = "photo3d_${System.currentTimeMillis() / 1000}"
+        val kmz = File(File(app.cacheDir, "missioni").apply { mkdirs() }, "$nome.kmz")
+        val esito = runCatching { kmz.writeBytes(Wpml.kmz(percorso, codici)) }
         if (esito.isFailure) {
             al(false, app.getString(R.string.piano_non_generato, esito.exceptionOrNull()?.message ?: ""))
             return
         }
-        _missione.value = app.getString(R.string.invio_piano)
+        idSessioneCorrente = idSessione
+        trattaCorrente = tratta
+        percorsoCaricato = percorso
+        codiciCaricati = codici
+        scartiRipresa = 0                 // la ripresa lo rimette dopo il caricamento, se serve
+        val controllo = controlloDji(kmz)
+        _missione.value = StatoMissione(FaseMissione.CARICAMENTO, nome, percorso.punti.size,
+                                        messaggio = app.getString(R.string.invio_piano))
         WaypointMissionManager.getInstance().pushKMZFileToAircraft(
             kmz.absolutePath,
             object : CommonCallbacks.CompletionCallbackWithProgress<Double> {
                 override fun onProgressUpdate(percentuale: Double) {
-                    _missione.value = app.getString(R.string.invio_piano_perc, (percentuale * 100).toInt())
+                    _missione.value = _missione.value.copy(
+                        messaggio = app.getString(R.string.invio_piano_perc, (percentuale * 100).toInt()))
                 }
                 override fun onSuccess() {
-                    nomeMissione = kmz.nameWithoutExtension
-                    _missione.value = app.getString(R.string.piano_pronto)
-                    al(true, app.getString(R.string.piano_caricato))
+                    nomeMissione = nome
+                    _missione.value = StatoMissione(FaseMissione.PRONTA, nome, percorso.punti.size,
+                                                    messaggio = app.getString(R.string.piano_pronto))
+                    al(true, listOfNotNull(app.getString(R.string.piano_caricato),
+                                           controllo?.let { app.getString(R.string.kmz_controllo, it) }).joinToString("\n"))
                 }
                 override fun onFailure(errore: IDJIError) {
-                    _missione.value = null
-                    al(false, app.getString(R.string.invio_piano_fallito, errore.description()))
+                    _missione.value = StatoMissione(FaseMissione.NESSUNA)
+                    al(false, listOfNotNull(app.getString(R.string.invio_piano_fallito, errore.description()),
+                                            controllo?.let { app.getString(R.string.kmz_controllo, it) }).joinToString("\n"))
                 }
             })
     }
 
-    /** Avvia la missione caricata (il drone decolla e vola la griglia). */
+    /** Che cosa dice il controllo formale di DJI sul file; null se non ha niente da dire. */
+    private fun controlloDji(kmz: File): String? = runCatching {
+        WPMZManager.getInstance().checkValidation(kmz.absolutePath)?.value
+            ?.takeIf { it.isNotEmpty() }?.joinToString("; ") { it.toString() }
+    }.getOrNull()
+
+    /** Avvia la tratta caricata: il drone decolla, va al primo punto e vola il percorso. */
     fun avviaMissione(al: (Boolean, String) -> Unit) {
         val nome = nomeMissione ?: run { al(false, app.getString(R.string.prima_piano)); return }
+        val percorso = percorsoCaricato
+        // la camera si prepara a terra: modalità intervallo e cadenza; lo scatto parte sulla strisciata
+        if (percorso?.modoScatto == ModoScatto.INTERVALLO) preparaScattoIntervallo(percorso.intervallo ?: 3.0)
         WaypointMissionManager.getInstance().startMission(nome, object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
-                _missione.value = app.getString(R.string.missione_corso)
+                _missione.value = _missione.value.copy(fase = FaseMissione.IN_VOLO, raggiunto = -1, fermatoA = null,
+                                                       messaggio = app.getString(R.string.missione_corso))
                 al(true, app.getString(R.string.missione_avviata))
             }
             override fun onFailure(errore: IDJIError) {
                 al(false, app.getString(R.string.avvio_non_riuscito, errore.description()))
             }
         })
+    }
+
+    /**
+     * Riparte da dove il drone ha smesso: quel che resta della tratta caricata diventa un KMZ
+     * nuovo, che si carica e si avvia. Non ci si affida alla memoria del drone, che dopo il
+     * cambio batteria può essersi svuotata: il punto raggiunto lo ricorda l'app.
+     */
+    fun riprendiMissione(idSessione: String, tratta: Int, percorsoTratta: Percorso, raggiunto: Int,
+                         fermatoA: PuntoVolo?, codici: CodiciWpml, al: (Boolean, String) -> Unit) {
+        val resto = percorsoTratta.daRipresa(raggiunto, fermatoA)
+        val scartati = percorsoTratta.punti.size - resto.punti.size
+        preparaMissione(idSessione, tratta, resto, codici) { ok, testo ->
+            if (!ok) { al(false, testo); return@preparaMissione }
+            // i punti già volati restano nel conteggio: la tratta è sempre quella
+            _missione.value = _missione.value.copy(punti = percorsoTratta.punti.size)
+            scartiRipresa = max(0, scartati)
+            avviaMissione { avviato, esito ->
+                al(avviato, if (avviato) app.getString(R.string.ripresa_da, raggiunto + 1) else esito)
+            }
+        }
+    }
+
+    /** Quanti punti della tratta erano già stati volati prima della ripresa: si sommano a quelli nuovi. */
+    private var scartiRipresa = 0
+
+    fun fermaMissione(al: (Boolean, String) -> Unit) {
+        val nome = nomeMissione ?: run { al(false, app.getString(R.string.nessuna_missione)); return }
+        fermaScatto()
+        WaypointMissionManager.getInstance().stopMission(nome, object : CommonCallbacks.CompletionCallback {
+            override fun onSuccess() {
+                _missione.value = _missione.value.copy(fase = FaseMissione.INTERROTTA,
+                                                       messaggio = app.getString(R.string.missione_fermata))
+                al(true, app.getString(R.string.missione_fermata))
+            }
+            override fun onFailure(errore: IDJIError) { al(false, errore.description()) }
+        })
+    }
+
+    /** L'avanzamento ricordato per una sessione, se un volo si era interrotto. */
+    fun avanzamentoSalvato(idSessione: String): AvanzamentoSalvato? {
+        val tratta = preferenze.getInt("missione.$idSessione.tratta", 0)
+        val raggiunto = preferenze.getInt("missione.$idSessione.raggiunto", -1)
+        if (tratta <= 0 || raggiunto < 0) return null
+        val lat = preferenze.getFloat("missione.$idSessione.lat", Float.NaN).toDouble()
+        val lon = preferenze.getFloat("missione.$idSessione.lon", Float.NaN).toDouble()
+        val dove = if (lat.isNaN() || lon.isNaN()) null else PuntoVolo(lat, lon)
+        return AvanzamentoSalvato(tratta, raggiunto, dove)
+    }
+
+    fun scordaAvanzamento(idSessione: String) {
+        preferenze.edit().remove("missione.$idSessione.tratta").remove("missione.$idSessione.raggiunto")
+            .remove("missione.$idSessione.lat").remove("missione.$idSessione.lon").apply()
+    }
+
+    private fun ricordaAvanzamento(raggiunto: Int, dove: PuntoVolo?) {
+        val id = idSessioneCorrente ?: return
+        preferenze.edit().apply {
+            putInt("missione.$id.tratta", trattaCorrente)
+            putInt("missione.$id.raggiunto", raggiunto)
+            if (dove != null) { putFloat("missione.$id.lat", dove.lat.toFloat()); putFloat("missione.$id.lon", dove.lon.toFloat()) }
+            else { remove("missione.$id.lat"); remove("missione.$id.lon") }
+        }.apply()
+    }
+
+    /** Il drone racconta dov'è arrivato e in che stato è: da qui l'app sa da dove riprendere. */
+    private fun ascoltaMissione() {
+        val gestore = WaypointMissionManager.getInstance()
+        gestore.addWaylineExecutingInfoListener(object : WaylineExecutingInfoListener {
+            override fun onWaylineExecutingInfoUpdate(info: WaylineExecutingInfo) {
+                val corrente = _missione.value
+                if (corrente.fase != FaseMissione.IN_VOLO) return
+                val dove = posizioneDrone()
+                // l'indice è quello del KMZ caricato: se è una ripresa, davanti ci sono i punti già volati
+                val raggiunto = info.currentWaypointIndex + scartiRipresa
+                _missione.value = corrente.copy(raggiunto = max(corrente.raggiunto, raggiunto), fermatoA = dove ?: corrente.fermatoA)
+                ricordaAvanzamento(_missione.value.raggiunto, dove)
+                if (info.currentWaypointIndex >= 0) assicuraScatto()
+            }
+            override fun onWaylineExecutingInterruptReasonUpdate(errore: IDJIError?) {
+                errore?.let { _missione.value = _missione.value.copy(messaggio = it.description()) }
+            }
+        })
+        gestore.addWaypointMissionExecuteStateListener(object : WaypointMissionExecuteStateListener {
+            override fun onMissionStateUpdate(stato: WaypointMissionExecuteState?) {
+                val corrente = _missione.value
+                when (stato) {
+                    WaypointMissionExecuteState.EXECUTING -> {
+                        if (corrente.fase == FaseMissione.IN_VOLO) assicuraScatto()
+                    }
+                    WaypointMissionExecuteState.INTERRUPTED -> {
+                        if (corrente.fase == FaseMissione.IN_VOLO) {
+                            fermaScatto()
+                            _missione.value = corrente.copy(fase = FaseMissione.INTERROTTA,
+                                fermatoA = posizioneDrone() ?: corrente.fermatoA,
+                                messaggio = app.getString(R.string.fase_interrotta))
+                            ricordaAvanzamento(corrente.raggiunto, _missione.value.fermatoA)
+                        }
+                    }
+                    WaypointMissionExecuteState.FINISHED -> {
+                        if (corrente.fase == FaseMissione.IN_VOLO) {
+                            fermaScatto()
+                            _missione.value = corrente.copy(fase = FaseMissione.FINITA, raggiunto = corrente.punti - 1,
+                                                            messaggio = app.getString(R.string.fase_finita))
+                            idSessioneCorrente?.let { scordaAvanzamento(it) }
+                        }
+                    }
+                    // il drone spento o scollegato a metà volo (cambio batteria) vale come interruzione:
+                    // il punto raggiunto è già ricordato, e il bottone «Riprendi» deve comparire
+                    WaypointMissionExecuteState.IDLE, WaypointMissionExecuteState.DISCONNECTED -> interrompi()
+                    else -> {}
+                }
+            }
+        })
+    }
+
+    /** Il volo è finito prima della fine della tratta: si ricorda dov'era e si offre la ripresa. */
+    private fun interrompi() {
+        val corrente = _missione.value
+        if (corrente.fase != FaseMissione.IN_VOLO) return
+        fermaScatto()
+        _missione.value = corrente.copy(fase = FaseMissione.INTERROTTA,
+                                        messaggio = app.getString(R.string.fase_interrotta))
+        ricordaAvanzamento(corrente.raggiunto, corrente.fermatoA)
+    }
+
+    // ---------- scatto a intervallo
+
+    /** Mette la camera in scatto a tempo con la cadenza voluta; 255 scatti vuol dire «finché non fermo». */
+    private fun preparaScattoIntervallo(intervalloS: Double) {
+        scattoAcceso = false
+        val gestore = KeyManager.getInstance()
+        gestore.setValue(KeyTools.createKey(CameraKey.KeyCameraMode), CameraMode.PHOTO_INTERVAL,
+            object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() {
+                    gestore.setValue(KeyTools.createKey(CameraKey.KeyPhotoIntervalShootSettings),
+                        PhotoIntervalShootSettings(255, intervalloS), object : CommonCallbacks.CompletionCallback {
+                            override fun onSuccess() {}
+                            override fun onFailure(errore: IDJIError) { avvisaCamera(errore) }
+                        })
+                }
+                override fun onFailure(errore: IDJIError) { avvisaCamera(errore) }
+            })
+    }
+
+    /** Fa partire lo scatto a tempo, una volta sola per volo. */
+    private fun assicuraScatto() {
+        if (scattoAcceso || percorsoCaricato?.modoScatto != ModoScatto.INTERVALLO) return
+        scattoAcceso = true
+        KeyManager.getInstance().performAction(KeyTools.createKey(CameraKey.KeyStartShootPhoto), EmptyMsg(),
+            object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
+                override fun onSuccess(esito: EmptyMsg?) {
+                    _missione.value = _missione.value.copy(messaggio = app.getString(R.string.scatto_avviato,
+                        Wpml.num(percorsoCaricato?.intervallo ?: 0.0)))
+                }
+                override fun onFailure(errore: IDJIError) { scattoAcceso = false; avvisaCamera(errore) }
+            })
+    }
+
+    private fun fermaScatto() {
+        if (!scattoAcceso) return
+        scattoAcceso = false
+        KeyManager.getInstance().performAction(KeyTools.createKey(CameraKey.KeyStopShootPhoto), EmptyMsg(),
+            object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
+                override fun onSuccess(esito: EmptyMsg?) {}
+                override fun onFailure(errore: IDJIError) {}
+            })
+    }
+
+    private fun avvisaCamera(errore: IDJIError) {
+        _missione.value = _missione.value.copy(messaggio = app.getString(R.string.scatto_non_avviato, errore.description()))
+    }
+
+    // ---------- file da portare fuori
+
+    /**
+     * Scrive nella cartella condivisibile il piano: un KMZ per tratta (pronto per DJI Fly o per
+     * un'altra app di volo) e un KML con tutti i percorsi per il GIS. Torna i file scritti.
+     */
+    fun esporta(nomeBase: String, percorsi: List<Percorso>, minutiBatteria: Double, codici: CodiciWpml): List<File> {
+        val cartella = File(app.cacheDir, "export").apply { mkdirs() }
+        val base = nomeBase.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "piano" }
+        val file = mutableListOf<File>()
+        percorsi.forEachIndexed { k, percorso ->
+            val tratte = percorso.tratte(minutiBatteria)
+            tratte.forEach { t ->
+                val nome = if (percorsi.size == 1) base else "$base-${k + 1}"
+                val nomeFile = if (tratte.size == 1) "$nome.kmz" else "$nome-tratta${t.numero}.kmz"
+                file += File(cartella, nomeFile).apply { writeBytes(Wpml.kmz(t.percorso, codici)) }
+            }
+        }
+        file += File(cartella, "$base.kml").apply { writeText(Kml.scrivi(percorsi, nomeBase)) }
+        return file
     }
 
     /** L'occhio del drone: il flusso della camera principale su una Surface dell'app.
@@ -431,102 +716,6 @@ class DroneManager(private val app: Application) {
         runCatching {
             MediaDataCenter.getInstance().cameraStreamManager.removeCameraStreamSurface(superficie)
         }
-    }
-
-    fun fermaMissione(al: (Boolean, String) -> Unit) {
-        val nome = nomeMissione ?: run { al(false, app.getString(R.string.nessuna_missione)); return }
-        WaypointMissionManager.getInstance().stopMission(nome, object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() { _missione.value = null; al(true, app.getString(R.string.missione_fermata)) }
-            override fun onFailure(errore: IDJIError) { al(false, errore.description()) }
-        })
-    }
-
-    /** Il KMZ con i punti della griglia: quota costante, muso avanti, gimbal a picco. */
-    private fun generaKmz(piano: PianoVolo, destinazione: File) {
-        val missione = WaylineMission().apply {
-            createTime = System.currentTimeMillis().toDouble()
-            updateTime = System.currentTimeMillis().toDouble()
-            author = app.getString(R.string.app_nome)
-        }
-        val configurazione = WaylineMissionConfig().apply {
-            flyToWaylineMode = WaylineFlyToWaylineMode.SAFELY
-            finishAction = WaylineFinishedAction.GO_HOME
-            exitOnRCLostBehavior = WaylineExitOnRCLostBehavior.EXCUTE_RC_LOST_ACTION
-            exitOnRCLostType = WaylineExitOnRCLostAction.GO_BACK
-            globalTransitionalSpeed = piano.velocita
-            securityTakeOffHeight = piano.altezzaMetri
-            isSecurityTakeOffHeightSet = true
-            droneInfo = WaylineDroneInfo()
-            payloadInfo = arrayListOf(WaylinePayloadInfo())
-        }
-        val puntiEsecuzione = piano.punti().mapIndexed { indice, punto ->
-            WaylineExecuteWaypoint().apply {
-                waypointIndex = indice
-                location = WaylineLocationCoordinate2D(punto.lat, punto.lon)
-                executeHeight = piano.altezzaMetri
-                speed = piano.velocita
-                useStraightLine = true
-                yawParam = WaylineWaypointYawParam().apply {
-                    yawMode = WaylineWaypointYawMode.FOLLOW_WAYLINE
-                    yawPathMode = WaylineWaypointYawPathMode.FOLLOW_BAD_ARC
-                }
-                gimbalHeadingParam = WaylineWaypointGimbalHeadingParam().apply {
-                    headingMode = WaylineWaypointGimbalHeadingMode.FOLLOW_WAYLINE
-                    pitchAngle = piano.inclinazioneGradi
-                }
-            }
-        }
-        val punti = piano.punti().mapIndexed { indice, punto ->
-            WaylineWaypoint().apply {
-                waypointIndex = indice
-                location = WaylineLocationCoordinate2D(punto.lat, punto.lon)
-                height = piano.altezzaMetri
-                ellipsoidHeight = piano.altezzaMetri
-                useGlobalFlightHeight = true
-                speed = piano.velocita
-                useGlobalAutoFlightSpeed = true
-                useGlobalTurnParam = true
-                yawParam = WaylineWaypointYawParam().apply {
-                    yawMode = WaylineWaypointYawMode.FOLLOW_WAYLINE
-                    yawPathMode = WaylineWaypointYawPathMode.FOLLOW_BAD_ARC
-                }
-                isWaylineWaypointYawParamSet = true
-                gimbalHeadingParam = WaylineWaypointGimbalHeadingParam().apply {
-                    headingMode = WaylineWaypointGimbalHeadingMode.FOLLOW_WAYLINE
-                    pitchAngle = piano.inclinazioneGradi   // -90 mappatura, verso 0 per gli obliqui
-                }
-                isWaylineWaypointGimbalHeadingParamSet = true
-            }
-        }
-        val linea = Wayline().apply {
-            waylineId = 0
-            templateId = 0
-            distance = 0.0
-            duration = (piano.minutiStimati() * 60).toDouble()
-            autoFlightSpeed = piano.velocita
-            mode = WaylineExecuteAltitudeMode.RELATIVE_TO_START_POINT
-            coordinateMode = WaylineExecuteCoordinateMode.WGS84
-            waypoints = ArrayList(puntiEsecuzione)
-        }
-        val modello = Template().apply {
-            templateId = 0
-            transitionalSpeed = piano.velocita
-            coordinateParam = WaylineCoordinateParam().apply {
-                coordinateMode = WaylineCoordinateMode.WGS84
-                altitudeMode = WaylineAltitudeMode.RELATIVE_TO_START_POINT
-                positioningType = WaylinePositioningType.GPS
-            }
-            payloadParam = arrayListOf()
-            autoFlightSpeed = piano.velocita
-            useGlobalTransitionalSpeed = true
-            waypointInfo = WaylineTemplateWaypointInfo().apply {
-                waypoints = ArrayList(punti)
-            }
-        }
-        destinazione.parentFile?.mkdirs()
-        WPMZManager.getInstance().generateKMZFile(
-            destinazione.absolutePath, missione, configurazione, modello)
-        if (!destinazione.exists()) throw IllegalStateException(app.getString(R.string.kmz_non_creato))
     }
 
     // ---------- foto dalla scheda del drone
