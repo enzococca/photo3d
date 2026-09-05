@@ -109,4 +109,9 @@
     <string name="inclinazione_camera">Camera pitch: %1$d°</string>
     <string name="camera_drone">Drone camera (live)</string>
     <string name="condividi_nuvola">Share point cloud (PLY)</string>
+    <string name="consenti_posizione">Allow location</string>
+    <string name="pianifica_volo">Plan the flight</string>
+    <string name="posizione_negata">Location is off, so the map cannot find you: allow it, or drag the map onto your site.</string>
+    <string name="tipo_oggetto">Object</string>
+    <string name="tipo_sessione">What are you shooting?</string>
 </resources>

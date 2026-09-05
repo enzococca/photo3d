@@ -1,17 +1,27 @@
 package com.enzo.photo3d
 
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.draw.clip
+import android.Manifest
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
@@ -38,6 +48,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var posDrone by remember { mutableStateOf<PuntoVolo?>(null) }
     var occhioAperto by remember { mutableStateOf(false) }
     var centro by remember { mutableStateOf<PuntoVolo?>(null) }
+    var inquadra by remember { mutableStateOf<PuntoVolo?>(null) }   // dove riportare la mappa
+    // vero appena il centro è deciso: dal GPS, dal drone o dal dito dell'utente
+    var centroDeciso by remember { mutableStateOf(false) }
     var seguiMappa by remember { mutableStateOf(true) }
     var satellite by remember { mutableStateOf(true) }
     var disegno by remember { mutableStateOf(false) }
@@ -57,21 +70,51 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     LaunchedEffect(Unit) {
         while (true) {
             posDrone = vm.drone.posizioneDrone()
+            // il drone ha il GPS migliore: appena si presenta, la mappa va da lui
+            posDrone?.let {
+                if (!centroDeciso) { centroDeciso = true; centro = it; inquadra = it }
+            }
             kotlinx.coroutines.delay(2000)
         }
     }
 
+    // Il GPS del telefono: dichiarare il permesso nel manifest non basta, senza il sì
+    // dell'utente le API di posizione non rispondono e la mappa resta a (0,0), cioè in
+    // mezzo all'Atlantico al largo dell'Africa.
+    val contesto = LocalContext.current
+    var permessoPosizione by remember { mutableStateOf(vm.drone.permessoPosizione()) }
+    val chiediPosizione = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { esiti -> permessoPosizione = esiti.values.any { it } }
+    LaunchedEffect(Unit) {
+        if (!permessoPosizione) chiediPosizione.launch(arrayOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
     // il centro parte dal drone (o dal telefono), poi lo comanda la mappa; se non c'è
     // posizione si riparte dall'ultimo volo preparato, così non si finisce in mezzo al mare
-    val preferenze = LocalContext.current.getSharedPreferences("photo3d", Context.MODE_PRIVATE)
+    val preferenze = contesto.getSharedPreferences("photo3d", Context.MODE_PRIVATE)
     LaunchedEffect(Unit) {
         if (centro == null) {
-            centro = vm.drone.posizione() ?: run {
-                val lat = preferenze.getFloat("ultimaLat", Float.NaN)
-                val lon = preferenze.getFloat("ultimaLon", Float.NaN)
-                if (!lat.isNaN() && !lon.isNaN()) PuntoVolo(lat.toDouble(), lon.toDouble()) else null
+            val lat = preferenze.getFloat("ultimaLat", Float.NaN).toDouble()
+            val lon = preferenze.getFloat("ultimaLon", Float.NaN).toDouble()
+            // (0,0) salvato da una vecchia sessione è il punto nullo, non un luogo
+            if (!lat.isNaN() && !lon.isNaN() &&
+                (kotlin.math.abs(lat) > 0.0001 || kotlin.math.abs(lon) > 0.0001)) {
+                centro = PuntoVolo(lat, lon); inquadra = centro
             }
         }
+    }
+    // l'ultimo punto noto spesso è vuoto su un telefono appena acceso: si chiede il GPS
+    // e si aspetta il primo fix buono, che poi porta la mappa dove siamo davvero
+    DisposableEffect(permessoPosizione) {
+        if (!permessoPosizione) return@DisposableEffect onDispose { }
+        vm.drone.posizione()?.let { centroDeciso = true; centro = it; inquadra = it }
+        val ascolto = if (centroDeciso) null else vm.drone.ascoltaPosizioneTelefono { p ->
+            if (!centroDeciso) { centroDeciso = true; centro = p; inquadra = p }
+        }
+        onDispose { ascolto?.close() }
     }
     LaunchedEffect(centro) {
         centro?.let {
@@ -96,10 +139,15 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         )
     }
 
+    // la tastiera si chiude toccando fuori dai campi, non solo col tasto Indietro
+    val fuoco = LocalFocusManager.current
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.drone)) }, actions = { TextButton(onClick = chiudi) { Text(stringResource(R.string.chiudi)) } })
     }) { pad ->
-        Column(Modifier.padding(pad).padding(16.dp).verticalScroll(rememberScrollState()),
+        Column(Modifier.padding(pad)
+                   .imePadding()                       // la tastiera non copre più i comandi
+                   .pointerInput(Unit) { detectTapGestures { fuoco.clearFocus() } }
+                   .padding(16.dp).verticalScroll(rememberScrollState()),
                verticalArrangement = Arrangement.spacedBy(12.dp)) {
 
             when (val s = stato) {
@@ -121,14 +169,25 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             Text(stringResource(R.string.piano_volo), style = MaterialTheme.typography.titleMedium)
 
             if (centro == null) {
-                Text(stringResource(R.string.nessuna_posizione),
+                Text(stringResource(if (!permessoPosizione) R.string.posizione_negata
+                                    else R.string.nessuna_posizione),
                      style = MaterialTheme.typography.bodySmall)
+                if (!permessoPosizione) {
+                    TextButton(onClick = { chiediPosizione.launch(arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION)) }) {
+                        Text(stringResource(R.string.consenti_posizione))
+                    }
+                }
             }
             Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(8.dp))) {
                 MappaVolo(piano = piano(), seguiCentroMappa = seguiMappa && !disegno,
-                          posizioneDrone = posDrone,
+                          inquadra = inquadra, posizioneDrone = posDrone,
                           satellite = satellite, disegno = disegno, vertici = vertici,
                           modifier = Modifier.fillMaxSize(),
+                          // toccare la mappa mette via anche la tastiera: nel video restava
+                          // aperta anche mentre si trascinava la mappa, coprendo mezzo schermo
+                          toccata = { centroDeciso = true; fuoco.clearFocus() },
                           verticeAggiunto = { v -> vertici = vertici + v }) { nuovo -> centro = nuovo }
                 FilterChip(selected = satellite, onClick = { satellite = !satellite },
                            label = { Text(if (satellite) stringResource(R.string.satellite) else stringResource(R.string.mappa)) },
@@ -219,10 +278,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                  else stringResource(R.string.griglia_su_telefono),
                  style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(lato, { lato = it.filter(Char::isDigit) },
-                                  label = { Text(stringResource(R.string.lato_area)) }, modifier = Modifier.weight(1f))
-                OutlinedTextField(altezza, { altezza = it.filter(Char::isDigit) },
-                                  label = { Text(stringResource(R.string.quota)) }, modifier = Modifier.weight(1f))
+                CampoNumero(lato, { lato = it }, stringResource(R.string.lato_area), Modifier.weight(1f))
+                CampoNumero(altezza, { altezza = it }, stringResource(R.string.quota), Modifier.weight(1f))
             }
             ExposedDropdownMenuBox(expanded = menuCamera, onExpandedChange = { menuCamera = it }) {
                 OutlinedTextField(
@@ -238,10 +295,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(avanti, { avanti = it.filter(Char::isDigit) },
-                                  label = { Text(stringResource(R.string.sovr_avanti)) }, modifier = Modifier.weight(1f))
-                OutlinedTextField(lateraleSovrapp, { lateraleSovrapp = it.filter(Char::isDigit) },
-                                  label = { Text(stringResource(R.string.sovr_lato)) }, modifier = Modifier.weight(1f))
+                CampoNumero(avanti, { avanti = it }, stringResource(R.string.sovr_avanti), Modifier.weight(1f))
+                CampoNumero(lateraleSovrapp, { lateraleSovrapp = it },
+                            stringResource(R.string.sovr_lato), Modifier.weight(1f))
             }
             piano()?.let { p ->
                 Text(stringResource(R.string.stima_volo,
@@ -288,6 +344,27 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             messaggio?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
+}
+
+/**
+ * Un numero e basta: tastierino numerico, una riga sola e il tasto "Fine" che chiude la
+ * tastiera. Con la tastiera normale il tasto invio andava a capo e restava aperta, coprendo
+ * metà schermo.
+ */
+@Composable
+private fun CampoNumero(valore: String, alCambio: (String) -> Unit,
+                        etichetta: String, modifier: Modifier = Modifier) {
+    val fuoco = LocalFocusManager.current
+    OutlinedTextField(
+        value = valore,
+        onValueChange = { alCambio(it.filter(Char::isDigit)) },
+        label = { Text(etichetta) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number,
+                                          imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { fuoco.clearFocus() }),
+        modifier = modifier,
+    )
 }
 
 /** L'etichetta del profilo: dalle risorse quando il nome contiene parole da tradurre. */

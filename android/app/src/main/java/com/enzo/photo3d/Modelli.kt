@@ -14,6 +14,7 @@ data class Sessione(
     val creata: String = iso(Date()),
     var preset: String = "medium",
     var engine: String = "metashape",
+    var tipo: String = OGGETTO,        // oggetto | drone: decide dove si va appena creata
     var useMasks: Boolean = true,
     var objectPointX: Double? = null,
     var objectPointY: Double? = null,
@@ -25,7 +26,8 @@ data class Sessione(
 
     fun json(): JSONObject = JSONObject().apply {
         put("id", id); put("nome", nome); put("creata", creata)
-        put("preset", preset); put("engine", engine); put("useMasks", useMasks)
+        put("preset", preset); put("engine", engine); put("tipo", tipo)
+        put("useMasks", useMasks)
         objectPointX?.let { put("objectPointX", it) }
         objectPointY?.let { put("objectPointY", it) }
         objectPhoto?.let { put("objectPhoto", it) }
@@ -33,6 +35,9 @@ data class Sessione(
     }
 
     companion object {
+        const val OGGETTO = "oggetto"
+        const val DRONE = "drone"
+
         fun iso(d: Date): String =
             SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(d)
 
@@ -42,6 +47,7 @@ data class Sessione(
             creata = j.optString("creata", iso(Date())),
             preset = j.optString("preset", "medium"),
             engine = j.optString("engine", "metashape"),
+            tipo = j.optString("tipo", OGGETTO),   // le sessioni vecchie sono oggetti
             useMasks = j.optBoolean("useMasks", true),
             objectPointX = if (j.has("objectPointX")) j.getDouble("objectPointX") else null,
             objectPointY = if (j.has("objectPointY")) j.getDouble("objectPointY") else null,

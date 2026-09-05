@@ -109,4 +109,9 @@
     <string name="inclinazione_camera">Inclinazione camera: %1$d°</string>
     <string name="camera_drone">Camera del drone (dal vivo)</string>
     <string name="condividi_nuvola">Condividi nuvola (PLY)</string>
+    <string name="consenti_posizione">Consenti la posizione</string>
+    <string name="pianifica_volo">Pianifica il volo</string>
+    <string name="posizione_negata">Posizione negata: la mappa non sa dove sei. Consentila, oppure trascina la mappa sul tuo sito.</string>
+    <string name="tipo_oggetto">Oggetto</string>
+    <string name="tipo_sessione">Che cosa stai riprendendo?</string>
 </resources>

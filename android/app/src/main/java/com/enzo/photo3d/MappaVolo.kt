@@ -40,21 +40,47 @@ val SATELLITE: OnlineTileSourceBase = object : XYTileSource(
 fun MappaVolo(
     piano: PianoVolo?,
     seguiCentroMappa: Boolean,
+    inquadra: PuntoVolo? = null,
     satellite: Boolean = true,
     disegno: Boolean = false,
     vertici: List<PuntoVolo> = emptyList(),
     posizioneDrone: PuntoVolo? = null,
     modifier: Modifier = Modifier,
+    toccata: () -> Unit = {},
     verticeAggiunto: (PuntoVolo) -> Unit = {},
     centroSpostato: (PuntoVolo) -> Unit,
 ) {
     val context = LocalContext.current
     val mappa = remember { creaMappa(context) }
-    // ci si centra sul piano appena esiste: prima non c'è niente da inquadrare
-    var centrato by remember { mutableStateOf(false) }
+
+    // ogni posizione nuova (telefono, drone, ultimo volo) riporta la mappa lì: senza,
+    // osmdroid resta a (0,0), l'Atlantico al largo dell'Africa. Lo stesso punto due volte
+    // non muove niente, così una panoramica fatta a mano non viene annullata.
+    LaunchedEffect(inquadra) {
+        val punto = inquadra ?: return@LaunchedEffect
+        fun vaiLi() {
+            mappa.controller.setZoom(18.5)
+            mappa.controller.setCenter(GeoPoint(punto.lat, punto.lon))
+        }
+        // prima del primo layout osmdroid non sa quanto è grande e butta via il centro:
+        // in quel caso si aspetta che la vista esista davvero
+        if (mappa.isLayoutOccurred) vaiLi() else mappa.addOnFirstLayoutListener { _, _, _, _, _ -> vaiLi() }
+    }
 
     DisposableEffect(Unit) {
         onDispose { mappa.onDetach() }
+    }
+
+    // il primo dito sulla mappa dice "da qui comando io": da lì in poi nessuna posizione
+    // che arriva in ritardo può più strappare via l'inquadratura scelta a mano.
+    // Il listener risponde false, così la mappa continua a gestire i suoi gesti.
+    val toccataOra by rememberUpdatedState(toccata)
+    DisposableEffect(mappa) {
+        mappa.setOnTouchListener { _, evento ->
+            if (evento.actionMasked == android.view.MotionEvent.ACTION_DOWN) toccataOra()
+            false
+        }
+        onDispose { mappa.setOnTouchListener(null) }
     }
 
     AndroidView(factory = { mappa }, modifier = modifier, update = { vista ->
@@ -126,31 +152,32 @@ fun MappaVolo(
                     setInfoWindow(null)
                 })
             }
-            if (!centrato) {
-                vista.controller.setZoom(18.5)
-                vista.controller.setCenter(GeoPoint(p.centro.lat, p.centro.lon))
-                centrato = true
-            }
         }
         vista.invalidate()
     })
 
-    // quando la mappa si sposta, il centro della griglia la segue
-    LaunchedEffect(seguiCentroMappa) {
-        mappa.addMapListener(object : org.osmdroid.events.MapListener {
+    // quando la mappa si sposta, il centro della griglia la segue. Un solo ascoltatore per
+    // tutta la vita della mappa: aggiungerne uno a ogni cambio lasciava in giro i vecchi,
+    // che continuavano a spostare la griglia anche a "segui mappa" spento.
+    val seguiOra by rememberUpdatedState(seguiCentroMappa)
+    val spostaOra by rememberUpdatedState(centroSpostato)
+    DisposableEffect(mappa) {
+        val ascoltatore = object : org.osmdroid.events.MapListener {
             override fun onScroll(e: org.osmdroid.events.ScrollEvent?): Boolean {
-                if (seguiCentroMappa) {
+                if (seguiOra) {
                     val c = mappa.mapCenter
                     // (0,0) è il centro di una mappa che non è ancora stata posizionata:
                     // se lo accettassimo, cancellerebbe il punto scelto o l'ultimo volo.
                     if (kotlin.math.abs(c.latitude) > 0.0001 || kotlin.math.abs(c.longitude) > 0.0001) {
-                        centroSpostato(PuntoVolo(c.latitude, c.longitude))
+                        spostaOra(PuntoVolo(c.latitude, c.longitude))
                     }
                 }
                 return false
             }
             override fun onZoom(e: org.osmdroid.events.ZoomEvent?): Boolean = false
-        })
+        }
+        mappa.addMapListener(ascoltatore)
+        onDispose { mappa.removeMapListener(ascoltatore) }
     }
 }
 
@@ -167,7 +194,9 @@ private fun creaMappa(context: Context): MapView {
         setTileSource(SATELLITE)
         setMultiTouchControls(true)
         setUseDataConnection(true)
-        controller.setZoom(18.0)
+        // zoom da mappamondo finché non si sa dove siamo: una zoomata a caso sull'oceano
+        // sembrerebbe una posizione vera
+        controller.setZoom(3.0)
     }
 }
 

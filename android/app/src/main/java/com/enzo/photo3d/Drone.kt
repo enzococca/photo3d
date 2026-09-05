@@ -2,6 +2,13 @@ package com.enzo.photo3d
 
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.os.Looper
+import androidx.core.content.ContextCompat
 import com.dji.wpmzsdk.common.data.Template
 import com.dji.wpmzsdk.manager.WPMZManager
 import dji.sdk.keyvalue.key.FlightControllerKey
@@ -311,17 +318,59 @@ class DroneManager(private val app: Application) {
     private fun valida(p: PuntoVolo?): PuntoVolo? =
         p?.takeIf { kotlin.math.abs(it.lat) > 0.0001 || kotlin.math.abs(it.lon) > 0.0001 }
 
-    fun posizioneTelefono(): PuntoVolo? = runCatching {
-        val gestore = app.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
-        val fornitori = listOf(
-            android.location.LocationManager.GPS_PROVIDER,
-            android.location.LocationManager.NETWORK_PROVIDER,
-        )
-        fornitori.asSequence()
-            .mapNotNull { runCatching { gestore.getLastKnownLocation(it) }.getOrNull() }
-            .firstOrNull()
-            ?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
-    }.getOrNull()
+    /** Il permesso di posizione è stato concesso? Dichiararlo nel manifest non basta:
+     *  senza il sì dell'utente le API di posizione lanciano SecurityException e la mappa
+     *  resterebbe a (0,0), cioè in mezzo all'Atlantico. */
+    fun permessoPosizione(): Boolean = listOf(
+        android.Manifest.permission.ACCESS_FINE_LOCATION,
+        android.Manifest.permission.ACCESS_COARSE_LOCATION,
+    ).any {
+        ContextCompat.checkSelfPermission(app, it) == PackageManager.PERMISSION_GRANTED
+    }
+
+    fun posizioneTelefono(): PuntoVolo? {
+        if (!permessoPosizione()) return null
+        return runCatching {
+            val gestore = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+            gestore.allProviders
+                .mapNotNull { runCatching { gestore.getLastKnownLocation(it) }.getOrNull() }
+                .maxByOrNull { it.time }          // la più fresca, non la prima che capita
+                ?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
+        }.getOrNull()
+    }
+
+    /**
+     * Chiede davvero la posizione al telefono e richiama `al` al primo punto buono.
+     * Serve perché su un telefono appena acceso `getLastKnownLocation` è vuoto finché
+     * qualcuno non accende il GPS: senza questo, la mappa non si centra mai.
+     * L'ascolto si stacca da solo al primo fix; `close()` lo stacca prima.
+     */
+    fun ascoltaPosizioneTelefono(al: (PuntoVolo) -> Unit): AutoCloseable {
+        val gestore = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        var finito = false
+        val ascoltatore = object : LocationListener {
+            override fun onLocationChanged(posizione: Location) {
+                val punto = valida(PuntoVolo(posizione.latitude, posizione.longitude)) ?: return
+                if (finito) return
+                finito = true
+                runCatching { gestore.removeUpdates(this) }
+                al(punto)
+            }
+            override fun onProviderEnabled(fornitore: String) {}
+            override fun onProviderDisabled(fornitore: String) {}
+            @Deprecated("richiesto dalle versioni vecchie di Android")
+            override fun onStatusChanged(fornitore: String?, stato: Int, extra: Bundle?) {}
+        }
+        if (permessoPosizione()) {
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).forEach { f ->
+                runCatching {
+                    if (gestore.isProviderEnabled(f))
+                        gestore.requestLocationUpdates(f, 1000L, 0f, ascoltatore, Looper.getMainLooper())
+                }
+            }
+        }
+        return AutoCloseable { finito = true; runCatching { gestore.removeUpdates(ascoltatore) } }
+    }
 
     // ---------- piano di volo
 

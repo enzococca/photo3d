@@ -24,6 +24,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CameraAlt
@@ -39,6 +41,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -72,7 +77,8 @@ fun App(vm: AppVM = viewModel()) {
     NavHost(nav, startDestination = "lista") {
         composable("lista") {
             Lista(vm, apri = { nav.navigate("dettaglio/$it") },
-                  cattura = { nav.navigate("cattura/$it") })
+                  cattura = { nav.navigate("cattura/$it") },
+                  drone = { nav.navigate("drone/$it") })
         }
         composable("cattura/{id}") { back ->
             Cattura(vm, back.arguments?.getString("id") ?: "") { nav.popBackStack() }
@@ -90,7 +96,7 @@ fun App(vm: AppVM = viewModel()) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit) {
+fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (String) -> Unit) {
     val sessioni by vm.sessioni.collectAsState()
     val servente by vm.scoperta.servente.collectAsState()
     var nuova by remember { mutableStateOf(false) }
@@ -121,6 +127,10 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit) {
                         headlineContent = { Text(s.nome) },
                         supportingContent = { Text(stringResource(R.string.sessione_riassunto,
                             s.foto.size, s.preset, nomeMotore(s.engine))) },
+                        trailingContent = if (s.tipo == Sessione.DRONE) {
+                            { Text(stringResource(R.string.drone),
+                                   style = MaterialTheme.typography.labelSmall) }
+                        } else null,
                         modifier = Modifier.clickable { apri(s.id) }
                     )
                     HorizontalDivider()
@@ -128,7 +138,7 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit) {
             }
         }
     }
-    if (nuova) NuovaSessione(vm, chiudi = { nuova = false }, cattura = cattura)
+    if (nuova) NuovaSessione(vm, chiudi = { nuova = false }, cattura = cattura, drone = drone)
     if (impostazioni) Impostazioni(vm) { impostazioni = false }
 }
 
@@ -142,10 +152,21 @@ fun Impostazioni(vm: AppVM, chiudi: () -> Unit) {
         onDismissRequest = chiudi,
         title = { Text(stringResource(R.string.server_manuale)) },
         text = {
+            val fuoco = LocalFocusManager.current
+            // una riga a testa e il tasto "Fine": con la tastiera normale l'invio andava a
+            // capo e la tastiera restava aperta sopra i pulsanti
+            fun tastiera(tipo: KeyboardType) = KeyboardOptions(keyboardType = tipo, imeAction = ImeAction.Done)
+            val chiudiTastiera = KeyboardActions(onDone = { fuoco.clearFocus() })
             Column {
-                OutlinedTextField(host, { host = it }, label = { Text(stringResource(R.string.indirizzo)) })
-                OutlinedTextField(porta, { porta = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.porta)) })
-                OutlinedTextField(token, { token = it }, label = { Text(stringResource(R.string.token)) })
+                OutlinedTextField(host, { host = it }, label = { Text(stringResource(R.string.indirizzo)) },
+                                  singleLine = true, keyboardOptions = tastiera(KeyboardType.Uri),
+                                  keyboardActions = chiudiTastiera)
+                OutlinedTextField(porta, { porta = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.porta)) },
+                                  singleLine = true, keyboardOptions = tastiera(KeyboardType.Number),
+                                  keyboardActions = chiudiTastiera)
+                OutlinedTextField(token, { token = it }, label = { Text(stringResource(R.string.token)) },
+                                  singleLine = true, keyboardOptions = tastiera(KeyboardType.Text),
+                                  keyboardActions = chiudiTastiera)
                 TextButton(onClick = { scanner = true }) { Text(stringResource(R.string.inquadra_qr)) }
             }
         },
@@ -176,16 +197,43 @@ fun Impostazioni(vm: AppVM, chiudi: () -> Unit) {
 }
 
 @Composable
-fun NuovaSessione(vm: AppVM, chiudi: () -> Unit, cattura: (String) -> Unit) {
-    var nome by remember { mutableStateOf("Oggetto") }
+fun NuovaSessione(vm: AppVM, chiudi: () -> Unit, cattura: (String) -> Unit,
+                  drone: (String) -> Unit) {
+    val nomeOggetto = stringResource(R.string.tipo_oggetto)
+    val nomeDrone = stringResource(R.string.drone)
+    var tipo by remember { mutableStateOf(Sessione.OGGETTO) }
+    var nome by remember { mutableStateOf(nomeOggetto) }
     var preset by remember { mutableStateOf("medium") }
     var engine by remember { mutableStateOf("metashape") }
+    // il nome di partenza segue il tipo, ma non tocca quello scritto a mano
+    fun scegliTipo(nuovo: String) {
+        if (nome == nomeOggetto || nome == nomeDrone) nome = if (nuovo == Sessione.DRONE) nomeDrone else nomeOggetto
+        tipo = nuovo
+    }
     AlertDialog(
         onDismissRequest = chiudi,
         title = { Text(stringResource(R.string.nuova_sessione)) },
         text = {
+            // il fuoco si legge qui dentro: il dialogo ha una finestra sua, e quello di
+            // fuori non chiuderebbe questa tastiera
+            val fuoco = LocalFocusManager.current
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(nome, { nome = it }, label = { Text(stringResource(R.string.nome)) })
+                // prima di tutto: si gira attorno a un oggetto o si vola? Da qui dipende
+                // dove si finisce appena creata la sessione
+                if (BuildConfig.DRONE) {
+                    Text(stringResource(R.string.tipo_sessione),
+                         style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(tipo == Sessione.OGGETTO, onClick = { scegliTipo(Sessione.OGGETTO) },
+                                   label = { Text(nomeOggetto) })
+                        FilterChip(tipo == Sessione.DRONE, onClick = { scegliTipo(Sessione.DRONE) },
+                                   label = { Text(nomeDrone) })
+                    }
+                }
+                OutlinedTextField(nome, { nome = it }, label = { Text(stringResource(R.string.nome)) },
+                                  singleLine = true,
+                                  keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                  keyboardActions = KeyboardActions(onDone = { fuoco.clearFocus() }))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("preview", "medium", "high").forEach { p ->
                         FilterChip(preset == p, onClick = { preset = p }, label = { Text(p) })
@@ -201,14 +249,18 @@ fun NuovaSessione(vm: AppVM, chiudi: () -> Unit, cattura: (String) -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = {
-                val s = Sessione(nome = nome.trim().ifEmpty { "Oggetto" },
-                                 preset = preset, engine = engine,
-                                 useMasks = engine != "odm")
+                val volo = tipo == Sessione.DRONE
+                val s = Sessione(nome = nome.trim().ifEmpty { if (volo) nomeDrone else nomeOggetto },
+                                 preset = preset, engine = engine, tipo = tipo,
+                                 // dall'alto non c'è uno sfondo da togliere: le maschere
+                                 // ritaglierebbero il terreno
+                                 useMasks = !volo && engine != "odm")
                 vm.archivio.salva(s)
                 vm.ricarica()
                 chiudi()
-                cattura(s.id)
-            }) { Text(stringResource(R.string.scatta)) }
+                if (volo) drone(s.id) else cattura(s.id)
+            }) { Text(stringResource(if (tipo == Sessione.DRONE) R.string.pianifica_volo
+                                     else R.string.scatta)) }
         },
         dismissButton = { TextButton(onClick = chiudi) { Text(stringResource(R.string.annulla)) } }
     )
@@ -302,11 +354,15 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
                 Text(stringResource(R.string.sessione_riassunto, s.foto.size, s.preset,
                     nomeMotore(s.engine)))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // in una sessione di volo il drone è il gesto principale, non l'ultimo
+                    if (BuildConfig.DRONE && s.tipo == Sessione.DRONE) {
+                        Button(onClick = { apriDrone(s.id) }) { Text(stringResource(R.string.drone)) }
+                    }
                     OutlinedButton(onClick = { cattura(s.id) }) { Text(stringResource(R.string.scatta)) }
                     OutlinedButton(onClick = {
                         importa.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     }) { Text(stringResource(R.string.dalla_galleria)) }
-                    if (BuildConfig.DRONE) {
+                    if (BuildConfig.DRONE && s.tipo != Sessione.DRONE) {
                         OutlinedButton(onClick = { apriDrone(s.id) }) { Text(stringResource(R.string.drone)) }
                     }
                 }
