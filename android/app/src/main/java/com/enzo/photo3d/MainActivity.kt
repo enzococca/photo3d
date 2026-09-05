@@ -101,7 +101,7 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (
     val servente by vm.scoperta.servente.collectAsState()
     var nuova by remember { mutableStateOf(false) }
     var impostazioni by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { vm.ricarica() }
+    LaunchedEffect(Unit) { vm.ricarica(); vm.controllaAggiornamenti() }
     Scaffold(
         topBar = {
             TopAppBar(title = { Text(stringResource(R.string.app_nome)) }, actions = {
@@ -121,6 +121,7 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             )
+            StrisciaAggiornamento(vm)
             LazyColumn {
                 items(sessioni, key = { it.id }) { s ->
                     ListItem(
@@ -140,6 +141,70 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (
     }
     if (nuova) NuovaSessione(vm, chiudi = { nuova = false }, cattura = cattura, drone = drone)
     if (impostazioni) Impostazioni(vm) { impostazioni = false }
+}
+
+/**
+ * La riga dell'aggiornamento: compare solo quando c'è davvero una versione nuova, e
+ * accompagna scarico e installazione senza rubare la schermata a chi vuole solo scattare.
+ */
+@Composable
+fun StrisciaAggiornamento(vm: AppVM) {
+    val stato by vm.aggiornatore.stato.collectAsState()
+    if (stato is StatoAggiornamento.Fermo) return
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            shape = MaterialTheme.shapes.medium) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (val s = stato) {
+                is StatoAggiornamento.Disponibile -> {
+                    Text(stringResource(R.string.aggiornamento_pronto, s.quale.versione,
+                                        s.quale.megaByte),
+                         style = MaterialTheme.typography.bodyMedium)
+                    if (s.quale.note.isNotBlank()) {
+                        Text(s.quale.note, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.scaricaAggiornamento(s.quale) }) {
+                            Text(stringResource(R.string.aggiorna_ora))
+                        }
+                        TextButton(onClick = { vm.aggiornatore.dimentica() }) {
+                            Text(stringResource(R.string.piu_tardi))
+                        }
+                    }
+                }
+                is StatoAggiornamento.Scarico -> {
+                    Text(stringResource(R.string.aggiornamento_scarico,
+                             (s.fatti / 1_048_576).toInt(), (s.totali / 1_048_576).toInt()),
+                         style = MaterialTheme.typography.bodySmall)
+                    LinearProgressIndicator(
+                        progress = { s.fatti.toFloat() / s.totali.coerceAtLeast(1) },
+                        modifier = Modifier.fillMaxWidth())
+                }
+                is StatoAggiornamento.Pronto -> {
+                    // Android chiede il permesso di installare da questa app la prima volta:
+                    // se manca, installa() porta nella schermata giusta e qui si resta pronti
+                    Text(stringResource(R.string.aggiornamento_scaricato, s.quale.versione),
+                         style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { vm.aggiornatore.installa(s.file) }) {
+                            Text(stringResource(R.string.installa))
+                        }
+                        TextButton(onClick = { vm.aggiornatore.dimentica() }) {
+                            Text(stringResource(R.string.piu_tardi))
+                        }
+                    }
+                }
+                is StatoAggiornamento.Errore -> {
+                    Text(s.messaggio, style = MaterialTheme.typography.bodySmall,
+                         color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { vm.aggiornatore.dimentica() }) {
+                        Text(stringResource(R.string.chiudi))
+                    }
+                }
+                StatoAggiornamento.Fermo -> Unit
+            }
+        }
+    }
 }
 
 @Composable

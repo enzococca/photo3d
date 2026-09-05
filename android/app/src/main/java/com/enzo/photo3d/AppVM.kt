@@ -20,6 +20,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val archivio = Archivio(app)
     val drone = DroneManager(app)
     val scoperta = Scoperta(app)
+    val aggiornatore = Aggiornatore(app)
 
     val sessioni = MutableStateFlow(archivio.elenca())
     val invio = MutableStateFlow<AvanzamentoInvio?>(null)
@@ -30,6 +31,13 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     val installazione = MutableStateFlow<String?>(null)
 
     fun ricarica() { sessioni.value = archivio.elenca() }
+
+    /** Una volta per apertura: c'è una versione nuova sul repo pubblico dei pacchetti? */
+    fun controllaAggiornamenti() { viewModelScope.launch { aggiornatore.controlla() } }
+
+    fun scaricaAggiornamento(quale: Aggiornamento) {
+        viewModelScope.launch { aggiornatore.scarica(quale) }
+    }
 
     /** Le foto scaricate dal drone entrano nella sessione come le altre. */
     fun importaDalDrone(idSessione: String, al: (Int) -> Unit) {

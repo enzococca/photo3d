@@ -114,4 +114,11 @@
     <string name="posizione_negata">Location is off, so the map cannot find you: allow it, or drag the map onto your site.</string>
     <string name="tipo_oggetto">Object</string>
     <string name="tipo_sessione">What are you shooting?</string>
+    <string name="aggiorna_ora">Update</string>
+    <string name="aggiornamento_fallito">Update failed: %1$s</string>
+    <string name="aggiornamento_pronto">Version %1$s is out (%2$d MB)</string>
+    <string name="aggiornamento_scarico">Downloading: %1$d of %2$d MB</string>
+    <string name="aggiornamento_scaricato">Version %1$s is ready to install</string>
+    <string name="installa">Install</string>
+    <string name="piu_tardi">Later</string>
 </resources>

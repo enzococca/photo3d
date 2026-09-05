@@ -30,8 +30,10 @@ on:
 #
 # Sul tag ogni job allega il suo pacchetto DIRETTAMENTE alla Release, senza
 # passare dagli artifact: hanno una quota di spazio piccola e quando e' piena
-# (4/9/2026) i job falliscono e la Release resta vuota. Sui push a main i
-# pacchetti restano artifact per pochi giorni, giusto per provarli.
+# (4/9/2026) i job falliscono e la Release resta vuota. Sui push a main non si
+# pubblica piu' niente - la quota resta piena e faceva fallire i job anche solo
+# per caricare l'artifact - ci si ferma alla compilazione, che serve a sapere
+# subito se il codice sta in piedi.
 env:
   TAG: ${{ inputs.tag || (startsWith(github.ref, 'refs/tags/') && github.ref_name) || '' }}
 
@@ -66,12 +68,6 @@ jobs:
         with:
           tag_name: ${{ env.TAG }}
           files: Photo3DServer-Windows.zip
-      - uses: actions/upload-artifact@v4
-        if: env.TAG == ''
-        with:
-          name: Photo3DServer-Windows
-          path: Photo3DServer-Windows.zip
-          retention-days: 3
 
   linux:
     runs-on: ubuntu-latest
@@ -105,13 +101,6 @@ jobs:
           files: |
             *.deb
             dist/photo3d-server
-      - uses: actions/upload-artifact@v4
-        if: env.TAG == ''
-        with:
-          name: Photo3DServer-Linux
-          path: |
-            *.deb
-            dist/photo3d-server
           retention-days: 3
 
   android:
@@ -119,22 +108,39 @@ jobs:
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
-        with: { ref: "${{ inputs.tag }}" }
+        # tutta la storia coi tag: la versione dell'APK viene da git describe quando
+        # non si sta compilando un tag
+        with: { ref: "${{ inputs.tag }}", fetch-depth: 0 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
       - uses: android-actions/setup-android@v3
-      - name: APK
+      - name: APK firmato
         # La chiave DJI arriva dai Secrets: senza, l'APK esce con la parte drone spenta
         # (BuildConfig.DRONE=false) e tutto il resto funziona lo stesso.
+        #
+        # La chiave di FIRMA invece e' obbligatoria per l'aggiornamento automatico: il
+        # keystore di debug lo genera il runner a ogni run, quindi ogni APK avrebbe una
+        # firma diversa e Android rifiuterebbe di installarlo sopra quello gia' presente.
         env:
           DJI_APP_KEY: ${{ secrets.DJI_APP_KEY }}
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PHOTO3D_VERSION: ${{ env.TAG }}
         run: |
           cd android
           rm -f local.properties gradle.properties.bak
           sed -i '/org.gradle.java.home/d' gradle.properties
           if [ -n "$DJI_APP_KEY" ]; then echo "djiAppKey=$DJI_APP_KEY" >> local.properties; fi
-          ./gradlew assembleDebug --no-daemon
-      - name: Verifica che la parte drone sia inclusa
+          if [ -z "$ANDROID_KEYSTORE_B64" ]; then
+            echo "Manca il Secret ANDROID_KEYSTORE_B64: l'APK non sarebbe aggiornabile." >&2
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/photo3d.jks"
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/photo3d.jks"
+          ./gradlew assembleRelease --no-daemon
+          rm -f "$RUNNER_TEMP/photo3d.jks"
+      - name: Che cosa e' finito dentro
         run: |
           cd android
           if grep -q "^djiAppKey=" local.properties 2>/dev/null; then
@@ -142,15 +148,17 @@ jobs:
           else
             echo "APK compilato senza drone (nessuna chiave nei Secrets)"
           fi
+          AAPT=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          "$AAPT" dump badging app/build/outputs/apk/release/app-release.apk | head -1 || true
       - name: Allega alla Release
         if: env.TAG != ''
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
-          files: android/app/build/outputs/apk/debug/app-debug.apk
-      - uses: actions/upload-artifact@v4
+          files: android/app/build/outputs/apk/release/app-release.apk
+      # Sui push a main l'APK NON diventa piu' un artifact: la quota di spazio degli
+      # artifact e' piena (4-5/9/2026) e faceva fallire il job. Si scarica dalla
+      # Release del tag, o si compila in locale.
+      - name: Dove trovarlo
         if: env.TAG == ''
-        with:
-          name: Photo3D-Android
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 3
+        run: 'echo "APK compilato. Per scaricarlo serve un tag - scripts/rilascia.sh vX.Y.Z"'

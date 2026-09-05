@@ -24,6 +24,13 @@ echo "==> Genero il progetto"
 echo "==> Numero di build: uso la data corrente"
 BUILD_NUMBER="$(date +%Y%m%d%H%M)"
 
+# La versione mostrata dall'app viene dall'ultimo tag (v1.5.0 -> 1.5.0): e' quella che
+# l'app confronta con l'ultima Release per dire "e' uscita la 1.6.0". Lasciarla a mano
+# significa un'app che si crede aggiornata quando non lo e'.
+VERSIONE_APP="${PHOTO3D_VERSION:-$(git -C "$ROOT" describe --tags --abbrev=0 2>/dev/null || echo "0.0.0")}"
+VERSIONE_APP="${VERSIONE_APP#v}"
+echo "==> Versione dichiarata dall'app: $VERSIONE_APP"
+
 echo "==> Archivio (può chiedere l'accesso al portachiavi la prima volta)"
 mkdir -p "$BUILD"
 rm -rf "$ARCHIVE"
@@ -31,6 +38,7 @@ xcodebuild -project "$IOS/Photo3D.xcodeproj" -scheme Photo3D \
   -destination "generic/platform=iOS" -configuration Release \
   -archivePath "$ARCHIVE" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+  MARKETING_VERSION="$VERSIONE_APP" \
   -allowProvisioningUpdates archive
 
 echo "==> Esporto l'ipa"

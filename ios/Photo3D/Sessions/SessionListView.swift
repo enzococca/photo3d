@@ -17,6 +17,7 @@ struct SessionListView: View {
         NavigationStack(path: $path) {
             List {
                 Section { ServerStatusBar() }
+                Section { UpdateBanner() }
                 Section("Sessioni") {
                     if store.sessions.isEmpty {
                         ContentUnavailableView(

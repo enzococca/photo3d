@@ -5,12 +5,15 @@
 #   2. crea e spinge il tag  ->  GitHub compila exe, deb e APK e apre la Release
 #   3. costruisce, FIRMA e NOTARIZZA il DMG del server macOS (solo questo Mac può farlo)
 #   4. allega il DMG alla Release
+#   5. ricopia l'APK sul repo pubblico dei pacchetti, da cui le app si aggiornano da sole
 #
 # Il passo 3 è il motivo per cui esiste questo script: la CI non può firmare per Apple,
 # e una Release senza DMG lascia fuori tutti gli utenti Mac.
 set -euo pipefail
 VERSIONE="${1:?uso: scripts/rilascia.sh v1.2.0 [note]}"
 NOTE="${2:-}"
+# repo pubblico dei soli pacchetti: le app ci chiedono qual e' l'ultima versione
+REPO_PUBBLICO="enzococca/photo3d-releases"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
@@ -36,6 +39,21 @@ for i in 1 2 3; do
   gh release upload "$VERSIONE" "$ROOT/build/Photo3DServer.dmg" --clobber && break
   sleep 20
 done
+
+# Le app si aggiornano da sole guardando QUI: questo repo e' privato e un'app non puo'
+# leggerlo senza portarsi dietro un token, quindi l'APK viene ricopiato su un repo
+# pubblico che contiene solo pacchetti, nessun sorgente.
+echo "==> Pubblico l'APK su $REPO_PUBBLICO (e' da li' che le app si aggiornano)"
+SCARICO="$(mktemp -d)"
+trap 'rm -rf "$SCARICO"' EXIT
+if gh release download "$VERSIONE" --pattern "*.apk" --dir "$SCARICO" 2>/dev/null; then
+  gh release create "$VERSIONE" --repo "$REPO_PUBBLICO" \
+      --title "Photo3D $VERSIONE" --notes "${NOTE:-Photo3D $VERSIONE}" 2>/dev/null || true
+  gh release upload "$VERSIONE" --repo "$REPO_PUBBLICO" --clobber "$SCARICO"/*.apk
+  echo "    APK pubblicato: https://github.com/$REPO_PUBBLICO/releases/tag/$VERSIONE"
+else
+  echo "    ATTENZIONE: nessun APK nella Release, le app non vedranno l'aggiornamento." >&2
+fi
 
 echo
 gh release view "$VERSIONE" --json url,assets --jq '"PRONTA: \(.url)", (.assets[] | "  \(.name) — \(.size/1048576 | floor) MB")'

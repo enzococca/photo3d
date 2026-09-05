@@ -114,4 +114,11 @@
     <string name="posizione_negata">Posizione negata: la mappa non sa dove sei. Consentila, oppure trascina la mappa sul tuo sito.</string>
     <string name="tipo_oggetto">Oggetto</string>
     <string name="tipo_sessione">Che cosa stai riprendendo?</string>
+    <string name="aggiorna_ora">Aggiorna</string>
+    <string name="aggiornamento_fallito">Aggiornamento non riuscito: %1$s</string>
+    <string name="aggiornamento_pronto">È uscita la versione %1$s (%2$d MB)</string>
+    <string name="aggiornamento_scarico">Scarico: %1$d di %2$d MB</string>
+    <string name="aggiornamento_scaricato">La versione %1$s è pronta da installare</string>
+    <string name="installa">Installa</string>
+    <string name="piu_tardi">Più tardi</string>
 </resources>
