@@ -5,7 +5,7 @@
 #   2. crea e spinge il tag  ->  GitHub compila exe, deb e APK e apre la Release
 #   3. costruisce, FIRMA e NOTARIZZA il DMG del server macOS (solo questo Mac può farlo)
 #   4. allega il DMG alla Release
-#   5. ricopia l'APK sul repo pubblico dei pacchetti, da cui le app si aggiornano da sole
+#   5. controlla che l'APK sia finito sul repo pubblico, da cui le app si aggiornano
 #
 # Il passo 3 è il motivo per cui esiste questo script: la CI non può firmare per Apple,
 # e una Release senza DMG lascia fuori tutti gli utenti Mac.
@@ -47,19 +47,15 @@ for i in 1 2 3; do
   sleep 20
 done
 
-# Le app si aggiornano da sole guardando QUI: questo repo e' privato e un'app non puo'
-# leggerlo senza portarsi dietro un token, quindi l'APK viene ricopiato su un repo
-# pubblico che contiene solo pacchetti, nessun sorgente.
-echo "==> Pubblico l'APK su $REPO_PUBBLICO (e' da li' che le app si aggiornano)"
-SCARICO="$(mktemp -d)"
-trap 'rm -rf "$SCARICO"' EXIT
-if gh release download "$VERSIONE" --pattern "*.apk" --dir "$SCARICO" 2>/dev/null; then
-  gh release create "$VERSIONE" --repo "$REPO_PUBBLICO" \
-      --title "Photo3D $VERSIONE" --notes "${NOTE:-Photo3D $VERSIONE}" 2>/dev/null || true
-  gh release upload "$VERSIONE" --repo "$REPO_PUBBLICO" --clobber "$SCARICO"/*.apk
-  echo "    APK pubblicato: https://github.com/$REPO_PUBBLICO/releases/tag/$VERSIONE"
+# L'APK sul repo pubblico ce lo mette la CI: e' da li' che le app si aggiornano, e se
+# manca l'aggiornamento automatico non parte per nessuno. Qui si controlla soltanto,
+# perche' un rilascio che sembra riuscito e non aggiorna nessuno e' peggio di uno fallito.
+echo "==> Controllo che l'APK sia arrivato su $REPO_PUBBLICO"
+if gh release view "$VERSIONE" --repo "$REPO_PUBBLICO" --json assets \
+     --jq '.assets[].name' 2>/dev/null | grep -q '\.apk$'; then
+  echo "    ok: https://github.com/$REPO_PUBBLICO/releases/tag/$VERSIONE"
 else
-  echo "    ATTENZIONE: nessun APK nella Release, le app non vedranno l'aggiornamento." >&2
+  echo "    ATTENZIONE: nessun APK sul repo pubblico, le app non vedranno l'aggiornamento." >&2
 fi
 
 echo
