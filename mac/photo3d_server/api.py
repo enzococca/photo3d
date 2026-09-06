@@ -478,7 +478,13 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     @app.get("/piano", response_class=HTMLResponse)
     def pagina_piano() -> str:
-        return (WEB / "piano.html").read_text(encoding="utf-8")
+        # script e stile portano la data del file nell'indirizzo: dopo un aggiornamento il browser
+        # non può servirsi la copia vecchia dalla cache, e un bottone nuovo trova il suo codice
+        testo = (WEB / "piano.html").read_text(encoding="utf-8")
+        for nome in ("piano.js", "piano.css"):
+            versione = int((WEB / nome).stat().st_mtime)
+            testo = testo.replace(f"/piano/static/{nome}", f"/piano/static/{nome}?v={versione}")
+        return testo
 
     @app.get("/piano/static/{percorso:path}")
     def file_piano(percorso: str):
@@ -486,7 +492,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         f = (radice / percorso).resolve()
         if radice not in f.parents or not f.is_file():
             raise HTTPException(status_code=404, detail="File sconosciuto")
-        return FileResponse(f)
+        return FileResponse(f, headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/piano/camere")
     def camere() -> list:

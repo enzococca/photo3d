@@ -40,8 +40,10 @@ def piano_tuqan():
 def test_la_pagina_e_i_suoi_file_si_servono(storage, settings):
     c = client(storage, settings)
     r = c.get("/piano")
-    assert r.status_code == 200 and "piano.js" in r.text and "leaflet" in r.text
-    assert c.get("/piano/static/piano.js").status_code == 200
+    assert r.status_code == 200 and "piano.js?v=" in r.text and "piano.css?v=" in r.text and "leaflet" in r.text
+    js = c.get("/piano/static/piano.js")
+    assert js.status_code == 200 and js.headers["cache-control"] == "no-cache"
+    assert c.get("/piano/static/piano.js?v=123").status_code == 200
     assert c.get("/piano/static/leaflet/leaflet.js").status_code == 200
     assert c.get("/piano/static/leaflet/images/marker-icon.png").status_code == 200
     assert c.get("/piano/static/../api.py").status_code in (404, 400)
