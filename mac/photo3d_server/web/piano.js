@@ -54,6 +54,12 @@
     istruzioneMira: ['Clicca sulla mappa il punto verso cui deve guardare la camera.', 'Click the point the camera must look at.'],
     accendi: ['Acceso: vola, conta nei totali, finisce nei file', 'On: flown, counted in the totals, written to the files'],
     coordinateNo: ['Scrivi «lat, lon», per esempio 35.8277, 36.9588', 'Type “lat, lon”, for example 35.8277, 36.9588'],
+    doveSono: ['Dove sono', 'Where am I'],
+    s_doveSono: ['Porta la mappa dove si trova questo computer (chiede il permesso di posizione al browser)', 'Moves the map to where this computer is (the browser asks for location permission)'],
+    posizioneCerco: ['Cerco la posizione…', 'Locating…'],
+    posizioneTrovata: ['Sei qui, a ±%1 m', 'You are here, ±%1 m'],
+    posizioneNegata: ['Posizione negata dal browser: consentila nelle impostazioni del sito, o scrivi le coordinate in «Vai a»', 'Location denied by the browser: allow it in the site settings, or type the coordinates in “Go to”'],
+    posizioneNo: ['Posizione non disponibile: il browser la dà solo su http://127.0.0.1 o https, e serve un Wi‑Fi o un GPS. Scrivi le coordinate in «Vai a»', 'Location unavailable: browsers provide it only on http://127.0.0.1 or https, and a Wi‑Fi or GPS is needed. Type the coordinates in “Go to”'],
     // i suggerimenti al passaggio del mouse
     s_nome: ['Il nome del piano: diventa il nome della cartella sul server e dei file esportati', 'The plan name: it becomes the folder name on the server and the exported file names'],
     s_salva: ['Salva il piano nella cartella «piani» del server, con KML, GeoJSON e KMZ: il telefono lo scarica con «Piano dal server»', 'Saves the plan in the server’s “piani” folder, with KML, GeoJSON and KMZ: the phone fetches it with “Plan from the server”'],
@@ -111,7 +117,7 @@
   document.documentElement.lang = IT ? 'it' : 'en';
   const suggerimenti = { nome: 's_nome', salva: 's_salva', salvati: 's_salvati', apri: 's_apri', elimina: 's_elimina', camera: 's_camera',
     minuti: 's_minuti', alta: 's_alta', importa: 's_importa', vai: 's_vai', piuGriglia: 's_piuGriglia', piuAnello: 's_piuAnello',
-    piuPercorso: 's_piuPercorso', nuovo: 's_nuovo', decollo: 's_decollo', simAvvia: 's_simAvvia', simVelocita: 's_simVelocita' };
+    piuPercorso: 's_piuPercorso', nuovo: 's_nuovo', decollo: 's_decollo', simAvvia: 's_simAvvia', simVelocita: 's_simVelocita', doveSono: 's_doveSono' };
   Object.entries(suggerimenti).forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.title = t(k); });
   document.querySelectorAll('[data-esporta]').forEach(b => { b.title = t('s_' + b.dataset.esporta); });
 
@@ -543,6 +549,22 @@
   $('alta').checked = !!piano.alta;
   $('alta').onchange = () => { piano.alta = $('alta').checked; ricalcola(); };
   $('camera').onchange = () => { piano.camera = $('camera').value; const c = camere.find(x => x.id === piano.camera); $('alta').disabled = !(c && c.altaRisoluzione); ricalcola(); };
+  // dove sono: la posizione del computer, dal browser. Funziona su 127.0.0.1 e su https; su un
+  // indirizzo di rete in chiaro il browser la nega, e lo si dice.
+  const livelloPosizione = L.layerGroup().addTo(mappa);
+  $('doveSono').onclick = () => {
+    livelloPosizione.clearLayers();
+    if (!navigator.geolocation || !window.isSecureContext) { messaggio(t('posizioneNo'), true); return; }
+    messaggio(t('posizioneCerco'));
+    mappa.locate({ setView: true, maxZoom: 17, enableHighAccuracy: true, timeout: 15000 });
+  };
+  mappa.on('locationfound', e => {
+    livelloPosizione.clearLayers();
+    L.circle(e.latlng, { radius: e.accuracy / 2, color: '#1e88e5', weight: 1, fillOpacity: 0.1 }).addTo(livelloPosizione);
+    L.circleMarker(e.latlng, { radius: 6, color: '#fff', weight: 2, fillColor: '#1e88e5', fillOpacity: 1 }).addTo(livelloPosizione);
+    messaggio(t('posizioneTrovata', Math.round(e.accuracy / 2)));
+  });
+  mappa.on('locationerror', e => { messaggio(t(e.code === 1 ? 'posizioneNegata' : 'posizioneNo'), true); });
   $('vai').addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     const m = $('vai').value.match(/(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)/);

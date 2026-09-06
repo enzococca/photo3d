@@ -240,6 +240,8 @@ del piano. Ogni blocco ha un **interruttore**: spento resta nel piano ma non con
 finisce nei file e non arriva al telefono, così tieni pronti i blocchi «se avanza tempo». I conti
 sono gli stessi dell'app Android.
 
+**Dove sono** porta la mappa dove si trova il computer (il browser chiede il permesso; funziona
+sull'indirizzo `127.0.0.1`, non su quello di rete in chiaro), «Vai a» accetta le coordinate scritte.
 **Nuovo** ricomincia da un piano vuoto (la pagina altrimenti riapre l'ultimo lasciato sullo schermo);
 **Salva sul server** mette il piano nella cartella `piani` dentro la cartella delle foto, con KML,
 GeoJSON e lo zip dei KMZ (uno per tratta). Sul telefono, nella schermata Drone, **Piano dal server**
