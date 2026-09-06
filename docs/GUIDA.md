@@ -341,6 +341,34 @@ centro verso cui guarda la camera negli anelli, quello verde è il drone.
 > dal punto giusto. Se il drone rifiuta il file dell'app, esporta il KMZ e volalo da DJI Fly, dove
 > dopo il cambio batteria si sceglie a mano da quale waypoint ripartire (l'app te lo dice).
 
+### Col telecomando con lo schermo: il KMZ in DJI Fly
+
+Con il DJI RC 2 (o RC Pro) Photo3D non può pilotare, perché quei telecomandi non accettano app di
+terze parti. Il KMZ però è scritto come lo scrive DJI Fly stessa, quindi si carica lì e si vola da
+lì. Vale anche con l'RC-N3 se preferisci DJI Fly.
+
+1. **Esporta il piano.** Scegli il modo di scatto adatto a DJI Fly: **uno scatto per punto** (lo
+   scatto sta nel file e DJI Fly lo esegue da sola; ogni tratta resta sotto i 100 waypoint, quindi
+   più file), oppure **scatto a intervallo** (file leggeri con le sole svolte, ma lo scatto a tempo
+   lo imposti tu nella camera di DJI Fly, *Timed Shot*, con l'intervallo che il piano indica). Poi
+   **Esporta KMZ**: uno zip con un KMZ per tratta.
+2. **Crea i contenitori in DJI Fly.** Sul telecomando apri il volo con waypoint, disegna una
+   missione qualsiasi con due punti e salvala: DJI Fly crea una cartella con un nome del tipo
+   `550E8400-E29B-…` e dentro un file `.kmz` con lo stesso nome. Una missione fittizia per ogni
+   tratta.
+3. **Sostituisci i file.** Collega il telecomando al computer con l'USB-C (su Mac serve *Android
+   File Transfer* o *OpenMTP*, macOS non apre i dispositivi Android da solo). Vai in
+   `Android/data/dji.go.v5/files/waypoint/<cartella>/` e sostituisci il `.kmz` con quello della
+   tratta, **rinominato col nome della cartella**.
+4. **Vola.** Riapri DJI Fly: la libreria delle missioni mostra le rotte importate. Controlla quota e
+   velocità e parti; a fine tratta il drone rientra, cambi batteria e lanci la seguente. Se una
+   tratta si interrompe a metà, DJI Fly fa scegliere da quale waypoint ripartire: segnati l'ultimo
+   raggiunto, perché atterrando il conteggio si azzera.
+5. **Le foto** arrivano dalla scheda: in Photo3D usa **Aggiungi da File o scheda SD**.
+
+DJI Fly può disegnare le rotte un po' storte in anteprima, ma le vola bene. Anche qui, prima di
+partire, una tratta corta sopra un prato.
+
 ### Oppure vola come vuoi
 
 Il piano è facoltativo: vola a mano con DJI Fly (utile per pareti di taglio e strutture verticali),
