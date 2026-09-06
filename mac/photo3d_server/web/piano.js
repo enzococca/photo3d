@@ -54,11 +54,54 @@
     istruzioneMira: ['Clicca sulla mappa il punto verso cui deve guardare la camera.', 'Click the point the camera must look at.'],
     accendi: ['Acceso: vola, conta nei totali, finisce nei file', 'On: flown, counted in the totals, written to the files'],
     coordinateNo: ['Scrivi «lat, lon», per esempio 35.8277, 36.9588', 'Type “lat, lon”, for example 35.8277, 36.9588'],
+    // i suggerimenti al passaggio del mouse
+    s_nome: ['Il nome del piano: diventa il nome della cartella sul server e dei file esportati', 'The plan name: it becomes the folder name on the server and the exported file names'],
+    s_salva: ['Salva il piano nella cartella «piani» del server, con KML, GeoJSON e KMZ: il telefono lo scarica con «Piano dal server»', 'Saves the plan in the server’s “piani” folder, with KML, GeoJSON and KMZ: the phone fetches it with “Plan from the server”'],
+    s_salvati: ['I piani già salvati sul server', 'Plans already saved on the server'],
+    s_apri: ['Carica sullo schermo il piano scelto qui a sinistra', 'Loads the plan chosen on the left'],
+    s_elimina: ['Cancella dal server il piano scelto qui a sinistra', 'Deletes from the server the plan chosen on the left'],
+    s_camera: ['Il drone: il suo sensore e la sua focale danno l’impronta a terra, il passo fra gli scatti e il GSD', 'The drone: its sensor and focal length give the ground footprint, the photo spacing and the GSD'],
+    s_minuti: ['I minuti di volo che affidi a una batteria: il percorso si spezza in tratte di questa durata (18 per il Mini 4 Pro)', 'The flight minutes you trust one battery with: the route is split into legs of this length (18 for the Mini 4 Pro)'],
+    s_alta: ['Scatti a 48 MP: dettaglio doppio, ma la camera regge al più uno scatto ogni 5 s e si vola più piano', '48 MP shots: twice the detail, but the camera manages at most one shot every 5 s, so you fly slower'],
+    s_importa: ['Legge un KML, KMZ o GeoJSON: le tracce diventano percorsi, i poligoni aree per la griglia', 'Reads a KML, KMZ or GeoJSON: tracks become routes, polygons become grid areas'],
+    s_vai: ['Porta la mappa a queste coordinate: scrivi «lat, lon» e premi Invio', 'Moves the map to these coordinates: type “lat, lon” and press Enter'],
+    s_kml: ['Scarica il piano come KML, per Google Earth e QGIS e per l’app Android', 'Downloads the plan as KML, for Google Earth, QGIS and the Android app'],
+    s_geojson: ['Scarica il piano come GeoJSON con tutti gli attributi, per il GIS', 'Downloads the plan as GeoJSON with all attributes, for the GIS'],
+    s_kmz: ['Scarica uno zip con un KMZ per ogni tratta, scritto come lo scrive DJI Fly: si carica sul drone da Photo3D o si copia nella cartella dei waypoint di DJI Fly', 'Downloads a zip with one KMZ per leg, written the way DJI Fly writes it: upload it from Photo3D or copy it into DJI Fly’s waypoint folder'],
+    s_piuGriglia: ['Un blocco a strisciate parallele dentro un’area: clicchi gli angoli sulla mappa', 'A block of parallel strips inside an area: click the corners on the map'],
+    s_piuAnello: ['Un giro circolare attorno a un centro, con la camera puntata al centro: per i versanti di un tell', 'A circular orbit around a centre, camera toward the centre: for the slopes of a tell'],
+    s_piuPercorso: ['Un percorso disegnato punto per punto: una strada, o il contorno del tell chiuso ad anello', 'A route drawn point by point: a road, or the outline of the tell closed into a loop'],
+    s_nuovo: ['Ricomincia da un piano vuoto', 'Start again from an empty plan'],
+    s_quota: ['Metri sopra il punto di decollo. Sopra i 120 m dal terreno si esce dal limite normativo', 'Metres above the take-off point. Above 120 m AGL you exceed the legal ceiling'],
+    s_inclinazione: ['Inclinazione della camera: −90 a picco per ortofoto e DEM, −45/−35 per i versanti, verso 0 per le facciate', 'Camera pitch: −90 straight down for orthophoto and DEM, −45/−35 for slopes, toward 0 for façades'],
+    s_avanti: ['Sovrapposizione fra una foto e la seguente lungo la rotta: 80% consigliato', 'Overlap between a photo and the next along the route: 80% recommended'],
+    s_lato: ['Sovrapposizione fra due strisciate vicine: 65% per gli scavi, 70% per la topografia', 'Overlap between neighbouring strips: 65% for excavations, 70% for topography'],
+    s_orientamento: ['Direzione delle strisciate, in gradi da nord: allineale al lato lungo dell’area per fare meno svolte', 'Strip direction, degrees from north: align it with the long side of the area to turn less'],
+    s_raggio: ['Raggio dell’anello attorno al centro, in metri', 'Radius of the orbit around the centre, in metres'],
+    s_velocita: ['Velocità richiesta. L’app la abbassa da sola se la camera non regge la cadenza degli scatti', 'Requested speed. The app lowers it by itself if the camera cannot keep up with the shots'],
+    s_modo: ['A intervallo: la camera scatta a tempo e i waypoint sono solo le svolte (consigliato). Uno per punto: un waypoint per foto, con lo scatto dentro il file, che DJI Fly esegue senza toccare la camera', 'Timed: the camera shoots on a timer and the waypoints are only the turns (recommended). One per point: one waypoint per photo, with the shot inside the file, which DJI Fly runs without touching the camera'],
+    s_chiuso: ['Richiude il percorso sul primo punto: un anello sul contorno che hai disegnato', 'Closes the route on the first point: a loop along the outline you drew'],
+    s_versoCentro: ['La camera resta puntata al centro della figura per tutto il giro', 'The camera stays pointed at the centre of the shape all the way round'],
+    s_area: ['Clicca gli angoli dell’area sulla mappa; «Fine» chiude. I punti si trascinano, col tasto destro si tolgono', 'Click the corners of the area on the map; “Done” closes it. Points can be dragged; right-click removes them'],
+    s_cancella: ['Toglie tutti gli angoli e riapre il disegno', 'Removes all corners and reopens drawing'],
+    s_centro: ['Un click sulla mappa mette lì il centro dell’anello; il pallino si può anche trascinare', 'One click on the map places the orbit centre there; the dot can also be dragged'],
+    s_punti: ['Clicca i punti del percorso nell’ordine di volo; «Fine» chiude. I punti si trascinano, col tasto destro si tolgono', 'Click the route points in flight order; “Done” closes it. Points can be dragged; right-click removes them'],
+    s_cancellaPunti: ['Toglie tutti i punti e riapre il disegno', 'Removes all points and reopens drawing'],
+    s_mira: ['Un click sulla mappa sceglie il punto verso cui la camera resta puntata lungo tutto il percorso, per esempio la cima del tell', 'One click on the map picks the point the camera stays aimed at along the whole route, for example the top of the tell'],
+    s_togliMira: ['La camera torna a guardare avanti lungo la rotta', 'The camera looks ahead along the route again'],
+    s_duplica: ['Copia il blocco con gli stessi parametri: comodo per la stessa area a un’altra quota o inclinazione', 'Copies the block with the same parameters: handy for the same area at another altitude or pitch'],
+    s_togli: ['Elimina il blocco dal piano', 'Removes the block from the plan'],
+    s_stats: ['Scatti, minuti e batterie di questo blocco; le tratte sono i pezzi che stanno in una batteria', 'Shots, minutes and batteries of this block; legs are the pieces that fit one battery'],
   };
   const t = (k, ...a) => { let s = (T[k] || [k, k])[IT ? 0 : 1]; a.forEach((v, i) => { s = s.replace('%' + (i + 1), v); }); return s; };
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
   document.querySelectorAll('[data-ph]').forEach(el => { el.placeholder = t(el.dataset.ph); });
   document.documentElement.lang = IT ? 'it' : 'en';
+  const suggerimenti = { nome: 's_nome', salva: 's_salva', salvati: 's_salvati', apri: 's_apri', elimina: 's_elimina', camera: 's_camera',
+    minuti: 's_minuti', alta: 's_alta', importa: 's_importa', vai: 's_vai', piuGriglia: 's_piuGriglia', piuAnello: 's_piuAnello',
+    piuPercorso: 's_piuPercorso', nuovo: 's_nuovo' };
+  Object.entries(suggerimenti).forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.title = t(k); });
+  document.querySelectorAll('[data-esporta]').forEach(b => { b.title = t('s_' + b.dataset.esporta); });
 
   // ---------------------------------------------------------------- token e fetch
   const params = new URLSearchParams(location.search);
@@ -157,7 +200,14 @@
             opacity: 0.9 * alfa, dashArray: !acceso(b) ? '3 6' : (k % 2 ? '8 6' : null) }).addTo(livello)
             .bindTooltip(`${b.nome || t(b.tipo)}${tratte.length > 1 ? ` · ${t('tratte')} ${tr.numero || k + 1}` : ''}`, { sticky: true });
         });
-        L.circleMarker(r.punti[0], { radius: 4, color: colore, opacity: alfa, fillColor: colore, fillOpacity: alfa }).addTo(livello);
+        // gli scatti: uno per punto, oppure uno ogni «passo» metri lungo la linea; se sono tanti se ne mostra uno ogni tot
+        const scatti = b.modo === 'per_punto' ? r.punti : lungoLaRotta(r.punti, r.passo || 20);
+        const ogni = Math.max(1, Math.ceil(scatti.length / 250));
+        scatti.forEach((p, k) => { if (k % ogni === 0) L.circleMarker(p, { radius: 2.2, color: colore, weight: 1, opacity: alfa, fillColor: '#fff', fillOpacity: alfa }).addTo(livello); });
+        L.circleMarker(r.punti[0], { radius: 5, color: colore, opacity: alfa, fillColor: colore, fillOpacity: alfa })
+          .bindTooltip(IT ? 'partenza' : 'start', { permanent: false }).addTo(livello);
+        L.circleMarker(r.punti[r.punti.length - 1], { radius: 5, color: colore, opacity: alfa, fillColor: '#fff', fillOpacity: alfa })
+          .bindTooltip(IT ? 'arrivo' : 'end').addTo(livello);
       }
       if (r && r.poi) L.circleMarker(r.poi, { radius: 5, color: '#ff9800', opacity: alfa, fillColor: '#ff9800', fillOpacity: alfa }).addTo(livello);
       // i punti del blocco scelto si trascinano
@@ -187,6 +237,23 @@
       }
     });
   }
+  /** Un punto ogni `passo` metri lungo la spezzata: dove la camera scatta col tempo. */
+  function lungoLaRotta(punti, passo) {
+    const metri = (a, b) => mappa.distance(L.latLng(a[0], a[1]), L.latLng(b[0], b[1]));
+    const uscita = [punti[0]];
+    let residuo = passo;
+    for (let i = 1; i < punti.length; i++) {
+      const a = punti[i - 1], b = punti[i], lung = metri(a, b);
+      let percorsi = residuo;
+      while (percorsi <= lung) {
+        const f = percorsi / lung;
+        uscita.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+        percorsi += passo;
+      }
+      residuo = percorsi - lung;
+    }
+    return uscita;
+  }
   const pallino = colore => L.divIcon({ className: '', iconSize: [14, 14], iconAnchor: [7, 7],
     html: `<div style="width:14px;height:14px;border-radius:50%;background:${colore};border:2px solid #fff;box-shadow:0 0 2px #000"></div>` });
 
@@ -213,7 +280,7 @@
   }
 
   function campo(i, nome, etichetta, attributi) {
-    return `<label><span>${etichetta}</span><input type="number" data-i="${i}" data-campo="${nome}" value="${piano.blocchi[i][nome] ?? ''}" ${attributi}></label>`;
+    return `<label title="${t('s_' + nome)}"><span>${etichetta}</span><input type="number" data-i="${i}" data-campo="${nome}" value="${piano.blocchi[i][nome] ?? ''}" ${attributi}></label>`;
   }
 
   function rendi() {
@@ -227,31 +294,31 @@
       if (b.tipo === 'griglia') campi += campo(i, 'lato', t('lato'), 'min="30" max="95" step="5"') +
                                          campo(i, 'orientamento', t('orientamento'), 'min="0" max="179" step="5"');
       if (b.tipo === 'anello') campi += campo(i, 'raggio', t('raggio'), 'min="10" max="2000" step="10"');
-      if (b.tipo === 'percorso') campi += `<label class="spunta dentro"><input type="checkbox" data-i="${i}" data-campo="chiuso" ${b.chiuso ? 'checked' : ''}><span>${t('chiuso')}</span></label>
-                                          <label class="spunta dentro"><input type="checkbox" data-i="${i}" data-campo="versoCentro" ${b.versoCentro ? 'checked' : ''} ${b.poi ? 'disabled' : ''}><span>${t('versoCentro')}</span></label>`;
-      campi += `<label><span>${t('modo')}</span><select data-i="${i}" data-campo="modo">
+      if (b.tipo === 'percorso') campi += `<label class="spunta dentro" title="${t('s_chiuso')}"><input type="checkbox" data-i="${i}" data-campo="chiuso" ${b.chiuso ? 'checked' : ''}><span>${t('chiuso')}</span></label>
+                                          <label class="spunta dentro" title="${t('s_versoCentro')}"><input type="checkbox" data-i="${i}" data-campo="versoCentro" ${b.versoCentro ? 'checked' : ''} ${b.poi ? 'disabled' : ''}><span>${t('versoCentro')}</span></label>`;
+      campi += `<label title="${t('s_modo')}"><span>${t('modo')}</span><select data-i="${i}" data-campo="modo">
                   <option value="intervallo" ${b.modo !== 'per_punto' ? 'selected' : ''}>${t('intervallo')}</option>
                   <option value="per_punto" ${b.modo === 'per_punto' ? 'selected' : ''}>${t('perPunto')}</option></select></label>`;
       let azioni = '';
       if (b.tipo === 'griglia') {
         const attivo = modoMappa && modoMappa.tipo === 'area' && modoMappa.i === i;
-        azioni += `<button data-az="area" data-i="${i}" class="${attivo ? 'attivo' : ''}">${attivo ? t('fine') : t('disegna')}</button>
-                   <button data-az="cancella" data-i="${i}">${t('cancella')}</button>`;
+        azioni += `<button data-az="area" data-i="${i}" class="${attivo ? 'attivo' : ''}" title="${t('s_area')}">${attivo ? t('fine') : t('disegna')}</button>
+                   <button data-az="cancella" data-i="${i}" title="${t('s_cancella')}">${t('cancella')}</button>`;
       }
-      if (b.tipo === 'anello') azioni += `<button data-az="centro" data-i="${i}">${t('centro')}</button>`;
+      if (b.tipo === 'anello') azioni += `<button data-az="centro" data-i="${i}" title="${t('s_centro')}">${t('centro')}</button>`;
       if (b.tipo === 'percorso') {
         const attivo = modoMappa && modoMappa.tipo === 'punti' && modoMappa.i === i;
-        azioni += `<button data-az="punti" data-i="${i}" class="${attivo ? 'attivo' : ''}">${attivo ? t('fine') : t('disegnaPunti')}</button>
-                   <button data-az="cancellaPunti" data-i="${i}">${t('cancellaPunti')}</button>
-                   <button data-az="mira" data-i="${i}">${t('mira')}</button>
-                   ${b.poi ? `<button data-az="togliMira" data-i="${i}">${t('togliMira')}</button>` : ''}`;
+        azioni += `<button data-az="punti" data-i="${i}" class="${attivo ? 'attivo' : ''}" title="${t('s_punti')}">${attivo ? t('fine') : t('disegnaPunti')}</button>
+                   <button data-az="cancellaPunti" data-i="${i}" title="${t('s_cancellaPunti')}">${t('cancellaPunti')}</button>
+                   <button data-az="mira" data-i="${i}" title="${t('s_mira')}">${t('mira')}</button>
+                   ${b.poi ? `<button data-az="togliMira" data-i="${i}" title="${t('s_togliMira')}">${t('togliMira')}</button>` : ''}`;
       }
-      azioni += `<button data-az="duplica" data-i="${i}">${t('duplica')}</button><button data-az="togli" data-i="${i}" class="pericolo">${t('togli')}</button>`;
+      azioni += `<button data-az="duplica" data-i="${i}" title="${t('s_duplica')}">${t('duplica')}</button><button data-az="togli" data-i="${i}" class="pericolo" title="${t('s_togli')}">${t('togli')}</button>`;
       return `<div class="blocco ${i === scelto ? 'scelto' : ''} ${acceso(b) ? '' : 'spento'}" data-i="${i}" style="--colore:${colore}">
         <div class="testa"><input type="checkbox" class="interruttore" data-i="${i}" data-campo="attivo" ${acceso(b) ? 'checked' : ''} title="${t(acceso(b) ? 'accendi' : 'spento')}"><span class="tipo">${t(b.tipo)}</span><input type="text" data-i="${i}" data-campo="nome" value="${(b.nome || '').replace(/"/g, '&quot;')}"></div>
         <div class="campi">${campi}</div>
         <div class="azioni">${azioni}</div>
-        <p class="stats" data-stats="${i}"></p>
+        <p class="stats" data-stats="${i}" title="${t('s_stats')}"></p>
       </div>`;
     }).join('');
     mostraNumeri();
