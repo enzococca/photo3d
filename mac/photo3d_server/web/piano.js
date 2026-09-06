@@ -8,6 +8,9 @@
   const IT = navigator.language && navigator.language.toLowerCase().startsWith('it');
   const T = {
     titolo: ['Piano di volo', 'Flight plan'], salva: ['Salva sul server', 'Save on the server'],
+    nuovo: ['Nuovo', 'New'], nuovoTitolo: ['Ricomincia da un piano vuoto', 'Start again from an empty plan'],
+    confermaNuovo: ['Ricominciare da zero? Il piano sullo schermo va perso se non è salvato sul server.', 'Start from scratch? The plan on screen is lost unless it is saved on the server.'],
+    pianoNuovo: ['Piano nuovo: aggiungi una griglia, un anello o un percorso.', 'New plan: add a grid, an orbit or a route.'],
     pianiSalvati: ['Piani salvati sul server…', 'Plans saved on the server…'], apri: ['Apri', 'Open'],
     elimina: ['Elimina', 'Delete'], camera: ['Drone / camera', 'Drone / camera'],
     minutiBatteria: ['Minuti per batteria', 'Minutes per battery'],
@@ -385,6 +388,17 @@
         voci.map(v => `<option value="${v.id}">${v.nome} · ${v.blocchi} ${t('blocchi').toLowerCase()}${v.scatti ? ` · ${v.scatti} ${t('scatti')}` : ''}</option>`).join('');
     } catch (e) { messaggio(t('errore', e.message), true); }
   }
+  // ricominciare da zero: la pagina altrimenti riapre sempre l'ultimo piano lasciato sullo schermo
+  $('nuovo').title = t('nuovoTitolo');
+  $('nuovo').onclick = () => {
+    if (piano.blocchi.length && !confirm(t('confermaNuovo'))) return;
+    piano = { nome: '', camera: piano.camera, alta: piano.alta, minutiBatteria: piano.minutiBatteria, blocchi: [] };
+    risultato = null; scelto = -1; modoMappa = null; istruzione();
+    $('nome').value = ''; $('salvati').value = '';
+    rendi(); $('totale').textContent = ''; livello.clearLayers(); vertici.clearLayers();
+    localStorage.setItem('photo3d.piano.bozza', JSON.stringify(piano));
+    messaggio(t('pianoNuovo'));
+  };
   $('salva').onclick = async () => {
     if (!piano.nome.trim()) { messaggio(t('serveNome'), true); $('nome').focus(); return; }
     try {

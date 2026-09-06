@@ -240,6 +240,7 @@ del piano. Ogni blocco ha un **interruttore**: spento resta nel piano ma non con
 finisce nei file e non arriva al telefono, così tieni pronti i blocchi «se avanza tempo». I conti
 sono gli stessi dell'app Android.
 
+**Nuovo** ricomincia da un piano vuoto (la pagina altrimenti riapre l'ultimo lasciato sullo schermo);
 **Salva sul server** mette il piano nella cartella `piani` dentro la cartella delle foto, con KML,
 GeoJSON e lo zip dei KMZ (uno per tratta). Sul telefono, nella schermata Drone, **Piano dal server**
 lo scarica e lo apre come un file importato: i blocchi compaiono come pulsanti e si vola uno alla
