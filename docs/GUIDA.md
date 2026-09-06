@@ -257,24 +257,26 @@ mappa, il rientro, il cambio batteria. La riga sotto dice tratta, fase, cronomet
 quanta batteria stima di consumare quella tratta, andata e ritorno compresi: se supera il 100%,
 accorcia i minuti per batteria o sposta il decollo più vicino.
 
-Per provare il KMZ **senza far alzare il drone** c'è il simulatore di DJI, che fa girare il
-controllore di volo del drone stesso su una posizione finta:
+**Il simulatore di DJI non c'è per il Mini 4 Pro.** DJI Assistant 2 (Consumer Drones Series),
+anche su Mac, per il Mini 4 Pro fa solo aggiornamento firmware, dati Flysafe ed esportazione dei
+log: il Simulator, nelle note di rilascio, compare solo per Mavic 2, Air 2, Air 2S e Mini 1. Quindi
+il KMZ si prova così:
 
-1. Sul computer installa **DJI Assistant 2 (Consumer Drones Series)** dal sito DJI. Con Mac o
-   Windows.
-2. Togli le eliche. Accendi il drone e collegalo al computer col cavo USB-C (il drone, non il
-   telecomando). Accetta la richiesta di accesso sullo schermo del drone/app se compare.
-3. In Assistant 2 scegli il drone e apri **Simulator**: scrivi latitudine e longitudine del sito
-   (per Tell Tuqan 35.8277, 36.9588), poi **Start Simulating**. Da qui il drone crede di stare lì.
-4. Accendi il telecomando, collega il telefono, apri Photo3D → Drone: il pallino verde compare
-   sul tell. Carica la tratta con **Prepara**, poi **Decolla**: in Assistant vedi il drone alzarsi e
-   percorrere le strisciate, in Photo3D il punto raggiunto avanza e, a fine tratta, l'app propone la
-   seguente. Prova anche **Ferma** a metà e **Riprendi da dove ha lasciato**.
-5. Lo scatto a intervallo si vede nell'app (messaggio «Camera: scatto ogni N s»); il simulatore
-   non produce foto vere, ma il contatore degli scatti sulla scheda del drone sì.
+1. **A terra, eliche tolte.** Drone e telecomando accesi, telefono collegato, Photo3D → Drone,
+   **Prepara la tratta 1**: se il drone accetta il file il messaggio dice «Piano caricato». Un
+   rifiuto qui vuol dire file da sistemare. Non premere Decolla a terra. Attenzione: DJI ha
+   segnalazioni di file accettati al caricamento e rifiutati all'avvio, quindi questo controllo
+   non basta.
+2. **In campo, una tratta corta.** Griglia di 60 m di lato sopra un prato, quota 40 m, scatto a
+   intervallo, una tratta sola. Controlla nell'ordine: il decollo e l'andata al primo punto; le
+   strisciate; il messaggio «Camera: scatto ogni N s» e la spia di scatto sul drone; **Ferma** a
+   metà, il rientro, **Riprendi da dove ha lasciato** e che riparta dalla strisciata giusta; a fine
+   tratta la proposta della tratta 2.
+3. **Le foto.** Riprendi le foto dal drone e guarda che ci siano quante ne diceva la stima e che
+   i geotag disegnino le strisciate (in QGIS o sulla mappa della sessione).
 
-Alla fine chiudi il simulatore in Assistant prima di scollegare, altrimenti il drone resta
-convinto di stare in Siria fino al riavvio.
+Se il passo 2 fallisce all'avvio, il ripiego è pronto: **Esporta KMZ**, copia il file nella
+cartella dei waypoint di DJI Fly e vola da lì, con lo scatto a tempo impostato a mano nella camera.
 
 ### Quota, sovrapposizioni, scatto e minuti di volo
 
