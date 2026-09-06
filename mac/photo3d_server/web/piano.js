@@ -42,6 +42,13 @@
     errore: ['Errore: %1', 'Error: %1'], calcolo: ['Calcolo…', 'Computing…'],
     nuovaGriglia: ['Griglia', 'Grid'], nuovoAnello: ['Anello', 'Orbit'], area: ['Area', 'Area'],
     spento: ['spento: non vola, non conta, non si esporta', 'off: not flown, not counted, not exported'],
+    piuPercorso: ['+ Percorso a mano', '+ Route by hand'], nuovoPercorso: ['Percorso', 'Route'],
+    disegnaPunti: ['Disegna i punti', 'Draw the points'], cancellaPunti: ['Cancella i punti', 'Clear the points'],
+    chiuso: ['Chiudi ad anello', 'Close into a loop'], versoCentro: ['Muso verso il centro', 'Nose toward the centre'],
+    mira: ['Punto di mira sulla mappa', 'Aim point on the map'], togliMira: ['Togli la mira', 'Remove the aim point'],
+    istruzionePunti: ['Clicca sulla mappa i punti del percorso nell’ordine di volo, poi «Fine». I punti si trascinano, col tasto destro si tolgono.',
+                      'Click the route points on the map in flight order, then “Done”. Points can be dragged; right-click removes them.'],
+    istruzioneMira: ['Clicca sulla mappa il punto verso cui deve guardare la camera.', 'Click the point the camera must look at.'],
     accendi: ['Acceso: vola, conta nei totali, finisce nei file', 'On: flown, counted in the totals, written to the files'],
     coordinateNo: ['Scrivi «lat, lon», per esempio 35.8277, 36.9588', 'Type “lat, lon”, for example 35.8277, 36.9588'],
   };
@@ -108,7 +115,9 @@
     const b = piano.blocchi[modoMappa.i];
     if (!b) { modoMappa = null; return; }
     if (modoMappa.tipo === 'area') { b.area = b.area || []; b.area.push([e.latlng.lat, e.latlng.lng]); }
-    else if (modoMappa.tipo === 'centro') { b.centro = [e.latlng.lat, e.latlng.lng]; modoMappa = null; istruzione(); }
+    else if (modoMappa.tipo === 'punti') { b.punti = b.punti || []; b.punti.push([e.latlng.lat, e.latlng.lng]); }
+    else if (modoMappa.tipo === 'centro') { b.centro = [e.latlng.lat, e.latlng.lng]; modoMappa = null; istruzione(); rendi(); }
+    else if (modoMappa.tipo === 'mira') { b.poi = [e.latlng.lat, e.latlng.lng]; modoMappa = null; istruzione(); rendi(); }
     ricalcola();
   });
 
@@ -116,7 +125,7 @@
     const p = $('istruzione');
     if (!modoMappa) { p.hidden = true; return; }
     p.hidden = false;
-    p.textContent = modoMappa.tipo === 'area' ? t('istruzioneArea') : t('istruzioneCentro');
+    p.textContent = { area: t('istruzioneArea'), centro: t('istruzioneCentro'), punti: t('istruzionePunti'), mira: t('istruzioneMira') }[modoMappa.tipo];
   }
 
   function disegna() {
@@ -132,6 +141,11 @@
       }
       if (b.tipo === 'anello' && b.centro) {
         L.circleMarker(b.centro, { radius: 6, color: colore, opacity: alfa, fillColor: '#fff', fillOpacity: alfa }).addTo(livello);
+      }
+      if (b.tipo === 'percorso' && b.punti && b.punti.length >= 1 && !(r && r.punti && r.punti.length >= 2)) {
+        // mentre si disegna il server non ha ancora una rotta: si mostra quel che c'è
+        if (b.punti.length >= 2) L.polyline(b.punti, { color: colore, weight: 2, opacity: alfa, dashArray: '4 4' }).addTo(livello);
+        L.circleMarker(b.punti[0], { radius: 4, color: colore, fillColor: colore, fillOpacity: alfa }).addTo(livello);
       }
       if (r && r.punti && r.punti.length >= 2) {
         const tratte = r.tratte && r.tratte.length > 1 ? r.tratte : [{ da: 0, a: r.punti.length - 1 }];
@@ -156,6 +170,17 @@
           const m = L.marker(b.centro, { draggable: true, icon: pallino(colore) }).addTo(vertici);
           m.on('dragend', () => { b.centro = [m.getLatLng().lat, m.getLatLng().lng]; ricalcola(); });
         }
+        if (b.tipo === 'percorso' && b.punti) {
+          b.punti.forEach((p, k) => {
+            const m = L.marker(p, { draggable: true, icon: pallino(colore) }).addTo(vertici);
+            m.on('dragend', () => { b.punti[k] = [m.getLatLng().lat, m.getLatLng().lng]; ricalcola(); });
+            m.on('contextmenu', () => { b.punti.splice(k, 1); ricalcola(); });
+          });
+          if (b.poi) {
+            const m = L.marker(b.poi, { draggable: true, icon: pallino('#ff9800') }).addTo(vertici);
+            m.on('dragend', () => { b.poi = [m.getLatLng().lat, m.getLatLng().lng]; ricalcola(); });
+          }
+        }
       }
     });
   }
@@ -176,6 +201,7 @@
                    inclinazione: tipo === 'anello' ? -35 : -90, avanti: 80, lato: 65, velocita: 5, modo: 'intervallo' };
     if (tipo === 'griglia') { base.orientamento = 0; base.area = []; modoMappa = { tipo: 'area', i: piano.blocchi.length }; }
     if (tipo === 'anello') { base.centro = [c.lat, c.lng]; base.raggio = 150; }
+    if (tipo === 'percorso') { base.nome = `${t('nuovoPercorso')} ${n}`; base.inclinazione = -45; base.punti = []; base.poi = null; base.chiuso = false; base.versoCentro = false; modoMappa = { tipo: 'punti', i: piano.blocchi.length }; }
     piano.blocchi.push(base);
     scelto = piano.blocchi.length - 1;
     istruzione();
@@ -198,6 +224,8 @@
       if (b.tipo === 'griglia') campi += campo(i, 'lato', t('lato'), 'min="30" max="95" step="5"') +
                                          campo(i, 'orientamento', t('orientamento'), 'min="0" max="179" step="5"');
       if (b.tipo === 'anello') campi += campo(i, 'raggio', t('raggio'), 'min="10" max="2000" step="10"');
+      if (b.tipo === 'percorso') campi += `<label class="spunta dentro"><input type="checkbox" data-i="${i}" data-campo="chiuso" ${b.chiuso ? 'checked' : ''}><span>${t('chiuso')}</span></label>
+                                          <label class="spunta dentro"><input type="checkbox" data-i="${i}" data-campo="versoCentro" ${b.versoCentro ? 'checked' : ''} ${b.poi ? 'disabled' : ''}><span>${t('versoCentro')}</span></label>`;
       campi += `<label><span>${t('modo')}</span><select data-i="${i}" data-campo="modo">
                   <option value="intervallo" ${b.modo !== 'per_punto' ? 'selected' : ''}>${t('intervallo')}</option>
                   <option value="per_punto" ${b.modo === 'per_punto' ? 'selected' : ''}>${t('perPunto')}</option></select></label>`;
@@ -208,6 +236,13 @@
                    <button data-az="cancella" data-i="${i}">${t('cancella')}</button>`;
       }
       if (b.tipo === 'anello') azioni += `<button data-az="centro" data-i="${i}">${t('centro')}</button>`;
+      if (b.tipo === 'percorso') {
+        const attivo = modoMappa && modoMappa.tipo === 'punti' && modoMappa.i === i;
+        azioni += `<button data-az="punti" data-i="${i}" class="${attivo ? 'attivo' : ''}">${attivo ? t('fine') : t('disegnaPunti')}</button>
+                   <button data-az="cancellaPunti" data-i="${i}">${t('cancellaPunti')}</button>
+                   <button data-az="mira" data-i="${i}">${t('mira')}</button>
+                   ${b.poi ? `<button data-az="togliMira" data-i="${i}">${t('togliMira')}</button>` : ''}`;
+      }
       azioni += `<button data-az="duplica" data-i="${i}">${t('duplica')}</button><button data-az="togli" data-i="${i}" class="pericolo">${t('togli')}</button>`;
       return `<div class="blocco ${i === scelto ? 'scelto' : ''} ${acceso(b) ? '' : 'spento'}" data-i="${i}" style="--colore:${colore}">
         <div class="testa"><input type="checkbox" class="interruttore" data-i="${i}" data-campo="attivo" ${acceso(b) ? 'checked' : ''} title="${t(acceso(b) ? 'accendi' : 'spento')}"><span class="tipo">${t(b.tipo)}</span><input type="text" data-i="${i}" data-campo="nome" value="${(b.nome || '').replace(/"/g, '&quot;')}"></div>
@@ -256,8 +291,10 @@
     const b = piano.blocchi[i];
     if (e.target.type === 'checkbox') {
       b[campo] = e.target.checked;
-      e.target.closest('.blocco').classList.toggle('spento', !e.target.checked);
-      e.target.title = t(e.target.checked ? 'accendi' : 'spento');
+      if (campo === 'attivo') {
+        e.target.closest('.blocco').classList.toggle('spento', !e.target.checked);
+        e.target.title = t(e.target.checked ? 'accendi' : 'spento');
+      }
     } else {
       b[campo] = e.target.type === 'number' ? parseFloat(e.target.value) : e.target.value;
       if (e.target.type === 'number' && isNaN(b[campo])) return;
@@ -273,6 +310,10 @@
     if (az === 'area') { modoMappa = (modoMappa && modoMappa.i === i) ? null : { tipo: 'area', i }; }
     if (az === 'cancella') { b.area = []; modoMappa = { tipo: 'area', i }; }
     if (az === 'centro') { modoMappa = { tipo: 'centro', i }; }
+    if (az === 'punti') { modoMappa = (modoMappa && modoMappa.tipo === 'punti' && modoMappa.i === i) ? null : { tipo: 'punti', i }; }
+    if (az === 'cancellaPunti') { b.punti = []; modoMappa = { tipo: 'punti', i }; }
+    if (az === 'mira') { modoMappa = { tipo: 'mira', i }; }
+    if (az === 'togliMira') { b.poi = null; }
     if (az === 'duplica') { piano.blocchi.splice(i + 1, 0, JSON.parse(JSON.stringify(Object.assign({}, b, { nome: b.nome + ' 2' })))); scelto = i + 1; }
     if (az === 'togli') { piano.blocchi.splice(i, 1); scelto = Math.min(scelto, piano.blocchi.length - 1); modoMappa = null; }
     istruzione();
@@ -281,6 +322,7 @@
   });
   $('piuGriglia').onclick = () => nuovoBlocco('griglia');
   $('piuAnello').onclick = () => nuovoBlocco('anello');
+  $('piuPercorso').onclick = () => nuovoBlocco('percorso');
 
   // ---------------------------------------------------------------- testa: nome, camera, batteria
   $('nome').value = piano.nome || '';
@@ -310,8 +352,8 @@
       if (!letto.percorsi.length && !letto.aree.length) { messaggio(t('vuoto'), true); return; }
       letto.aree.forEach((area, k) => piano.blocchi.push({ tipo: 'griglia', nome: `${t('area')} ${k + 1}`, area, quota: 60,
         inclinazione: -90, avanti: 80, lato: 65, orientamento: 0, velocita: 5, modo: 'intervallo' }));
-      letto.percorsi.forEach(p => piano.blocchi.push({ tipo: 'percorso', nome: p.nome, punti: p.punti, poi: p.poi, quota: p.quota,
-        inclinazione: p.inclinazione, avanti: 80, velocita: p.velocita, modo: 'intervallo' }));
+      letto.percorsi.forEach(p => piano.blocchi.push({ tipo: 'percorso', nome: p.nome, punti: p.punti, poi: p.poi, chiuso: false, versoCentro: false,
+        quota: p.quota, inclinazione: p.inclinazione, avanti: 80, velocita: p.velocita, modo: 'intervallo' }));
       if (!piano.nome) { piano.nome = f.name.replace(/\.[^.]+$/, ''); $('nome').value = piano.nome; }
       scelto = piano.blocchi.length - 1;
       modoMappa = null; istruzione();

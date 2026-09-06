@@ -233,3 +233,23 @@ def test_un_blocco_spento_resta_nel_piano_ma_non_conta_e_non_si_esporta(tmp_path
     assert len(piani.carica(id_)["blocchi"]) == 2            # il piano salvato tiene anche il blocco spento
     letto = pv.leggi_file("piano.kml", piani.file(id_, "piano.kml").read_bytes(), MINI4)
     assert [p.nome for p in letto.percorsi] == ["A nadirale"]
+
+
+def test_un_percorso_a_mano_puo_chiudersi_ad_anello_o_mirare_a_un_punto():
+    contorno = [(35.8270, 36.9575), (35.8272, 36.9600), (35.8284, 36.9603), (35.8288, 36.9580), (35.8278, 36.9570)]
+    anello = {"tipo": "percorso", "nome": "Contorno del tell", "punti": contorno, "chiuso": True, "versoCentro": True,
+              "quota": 60, "inclinazione": -40, "avanti": 80, "velocita": 4}
+    p, _ = pv.percorso_da_blocco(anello, {"camera": "mini4pro"})
+    assert p.punti[0] == p.punti[-1] and len(p.punti) == 6            # chiuso sul primo punto
+    assert p.poi is not None and pv.distanza(p.poi, pv.centroide(contorno)) < 0.01
+    strada = {"tipo": "percorso", "nome": "Strada", "punti": contorno[:3], "quota": 50, "inclinazione": -90,
+              "poi": [35.8300, 36.9600]}
+    q, _ = pv.percorso_da_blocco(strada, {"camera": "mini4pro"})
+    assert q.punti == contorno[:3] and q.poi == (35.8300, 36.9600)
+    # la mira sopravvive a KML e GeoJSON, anche su un percorso aperto; l'anello a mano resta un anello
+    letti = pv.leggi_file("mano.kml", pv.kml([p, q], "mano").encode(), MINI4).percorsi
+    assert pv.distanza(letti[0].poi, p.poi) < 0.01 and letti[1].poi == (35.83, 36.96)
+    geo = pv.leggi_file("mano.geojson", pv.geojson([p, q], MINI4, False).encode(), MINI4).percorsi
+    assert geo[1].poi == (35.83, 36.96) and pv.distanza(geo[0].poi, p.poi) < 0.01
+    linee = ET.fromstring(zipfile.ZipFile(io.BytesIO(pv.kmz(q, MINI4))).read("wpmz/waylines.wpml"))
+    assert valori(linee, "waypointHeadingMode")[0] == "towardPOI"

@@ -230,8 +230,10 @@ Sullo schermo grande si lavora meglio: l'app del server ha il bottone **Pianific
 Mac nella sezione «Volo del drone», su Windows e Linux nella finestra) che apre il pianificatore nel
 browser, all'indirizzo `http://127.0.0.1:8765/piano`. Sulla mappa satellitare si aggiungono
 **blocchi**: una **griglia** (clicca gli angoli dell'area, poi Fine; i punti si trascinano, col tasto
-destro si tolgono), un **anello** (centro e raggio, camera verso il centro) o un percorso importato
-da KML, KMZ o GeoJSON, anche solo come poligono dell'area disegnato in QGIS. Per ogni blocco si
+destro si tolgono), un **anello** (centro e raggio, camera verso il centro), un **percorso a mano**
+(i punti cliccati nell'ordine di volo: una strada, o il contorno del tell chiuso ad anello, con la
+camera verso il centro o verso un **punto di mira** scelto sulla mappa) o un percorso importato da
+KML, KMZ o GeoJSON, anche solo come poligono dell'area disegnato in QGIS. Per ogni blocco si
 regolano quota, camera, sovrapposizioni, direzione delle strisciate, velocità e modo di scatto, e
 si leggono subito scatti, minuti, batterie, tratte, GSD e cadenza della camera; in fondo il totale
 del piano. Ogni blocco ha un **interruttore**: spento resta nel piano ma non conta nei totali, non

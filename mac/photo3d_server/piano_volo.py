@@ -515,6 +515,8 @@ def kmz(p: Percorso, cam: Camera, adesso_ms: Optional[int] = None) -> bytes:
 def _descrizione(p: Percorso) -> str:
     """La riga che l'app Android sa rileggere: quota, camera, scatti, minuti, velocità, intervallo."""
     coda = f", scatto ogni {_num(p.intervallo)} s" if p.intervallo else ", uno scatto per punto"
+    if p.poi:
+        coda += f", mira {p.poi[0]:.7f},{p.poi[1]:.7f}"
     return (f"quota {_num(p.quota)} m, camera {_num(p.inclinazione)} gradi, {p.scatti()} scatti, "
             f"{p.minuti():.0f} min, velocita {_num(p.velocita_effettiva)} m/s{coda}")
 
@@ -542,7 +544,8 @@ def geojson(percorsi: list[Percorso], cam: Camera, alta: bool, aree: Optional[li
                                         "gsd_cm": round(cam.gsd_cm(p.quota, alta), 2), "scatti": p.scatti(),
                                         "minuti": round(p.minuti(), 1), "velocita_ms": round(p.velocita_effettiva, 2),
                                         "intervallo_s": p.intervallo, "passo_m": round(p.passo_effettivo, 1),
-                                        "modo": p.modo},
+                                        "modo": p.modo,
+                                        **({"mira": [round(p.poi[0], 7), round(p.poi[1], 7)]} if p.poi else {})},
                          "geometry": {"type": "LineString",
                                       "coordinates": [[round(lon, 7), round(lat, 7), p.quota] for lat, lon in p.punti]}})
         if p.poi:
@@ -594,15 +597,23 @@ def _senza_chiusura(anello_: list[Punto]) -> list[Punto]:
     return anello_[:-1] if len(anello_) > 3 and distanza(anello_[0], anello_[-1]) < 0.5 else anello_
 
 
+def _mira(testo: str) -> Optional[Punto]:
+    """«mira 35.8277000,36.9588000» nella descrizione: dove guarda la camera."""
+    m = re.search(r"mira\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)", testo, re.I)
+    return (float(m.group(1)), float(m.group(2))) if m else None
+
+
 def _costruisci(nome: str, punti: list[Punto], quota: float, inclinazione: Optional[float],
-                velocita: Optional[float], scatti: Optional[int], cam: Camera, avanti: float, alta: bool) -> Percorso:
-    chiuso = len(punti) >= 8 and distanza(punti[0], punti[-1]) < 3.0
+                velocita: Optional[float], scatti: Optional[int], cam: Camera, avanti: float, alta: bool,
+                mira: Optional[Punto] = None) -> Percorso:
+    # una traccia chiusa è un anello, anche disegnato a mano con pochi vertici: si guarda il centro
+    chiuso = len(punti) >= 4 and distanza(punti[0], punti[-1]) < 3.0
     anello_ = punti[:-1] if chiuso else punti
     return Percorso(nome=nome, punti=semplifica(punti, 1.0), quota=quota,
                     inclinazione=inclinazione if inclinazione is not None else -90.0,
                     velocita=velocita if velocita is not None else 5.0,
                     passo_foto=cam.impronta_corta(quota) * (1 - avanti), modo="intervallo",
-                    poi=centroide(anello_) if chiuso else None,
+                    poi=mira or (centroide(anello_) if chiuso else None),
                     intervallo_minimo=cam.intervallo_minimo(alta), scatti_dichiarati=scatti)
 
 
@@ -638,7 +649,8 @@ def leggi_kml(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: boo
             scatti = _numero_dopo(descrizione, "scatti", prima=True)
             percorsi.append(_costruisci(nome_voce, [p for p, _ in letti], quota,
                                         _numero_dopo(descrizione, "camera"), _numero_dopo(descrizione, "velocit"),
-                                        int(round(scatti)) if scatti else None, cam, avanti, alta))
+                                        int(round(scatti)) if scatti else None, cam, avanti, alta,
+                                        mira=_mira(descrizione)))
         for poligono in _figli(pm, "Polygon"):
             esterno = (_figli(poligono, "outerBoundaryIs") or [poligono])[0]
             coord = _testo(esterno, "coordinates")
@@ -717,6 +729,8 @@ def leggi_geojson(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta:
         inclinazione = num(prop, "camera_gradi", "gimbal", "inclinazione", "pitch")
         velocita = num(prop, "velocita_ms", "velocita", "speed")
         scatti = num(prop, "scatti", "photos")
+        mira_prop = prop.get("mira")
+        mira = (float(mira_prop[0]), float(mira_prop[1])) if isinstance(mira_prop, list) and len(mira_prop) == 2 else None
 
         def linea(coord: list, suffisso: str = "") -> None:
             letti = punti_di(coord)
@@ -725,7 +739,7 @@ def leggi_geojson(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta:
             quote = sorted(q for _, q in letti if q is not None and q > 0.5)
             quota = quota_prop or (quote[len(quote) // 2] if quote else quota_se_manca)
             percorsi.append(_costruisci(str(nome_voce) + suffisso, [p for p, _ in letti], quota, inclinazione,
-                                        velocita, int(round(scatti)) if scatti else None, cam, avanti, alta))
+                                        velocita, int(round(scatti)) if scatti else None, cam, avanti, alta, mira=mira))
 
         t = g.get("type")
         if t == "LineString":
@@ -796,9 +810,14 @@ def percorso_da_blocco(b: dict, piano: dict) -> tuple[Percorso, list[Punto]]:
         vertici = anello(centro, raggio, int(b.get("vertici", 36)))
         punti = densifica(vertici, passo) if modo == "per_punto" else vertici
         return Percorso(nome, punti, poi=centro, **comuni), []
-    # percorso dato punto per punto (importato o disegnato a mano)
+    # percorso dato punto per punto (importato o disegnato a mano): una strada se aperto, un
+    # anello sul contorno del tell se chiuso; la camera guarda la mira, o il centro, o avanti
     punti = [tuple(p) for p in b.get("punti", [])]
+    if b.get("chiuso") and len(punti) >= 3 and distanza(punti[0], punti[-1]) > 0.5:
+        punti = punti + [punti[0]]
     poi = tuple(b["poi"]) if b.get("poi") else None
+    if poi is None and b.get("versoCentro") and len(punti) >= 3:
+        poi = centroide(punti[:-1] if len(punti) > 3 and distanza(punti[0], punti[-1]) < 0.5 else punti)
     if modo == "per_punto":
         punti = densifica(punti, passo)
     return Percorso(nome, punti, poi=poi, **comuni), []

@@ -46,3 +46,5 @@ footer { margin-top: auto; font-size: 11px; color: var(--muto); border-top: 1px 
 .blocco.spento { opacity: 0.55; border-left-style: dashed; }
 .blocco.spento .stats .spento-riga { color: var(--avviso); }
 .blocco .testa .interruttore { width: 18px; height: 18px; margin: 0; cursor: pointer; }
+.blocco .campi label.spunta.dentro { flex-direction: row; align-items: center; gap: 6px; margin-top: 16px; color: var(--testo); font-size: 12px; }
+.blocco .campi label.spunta.dentro span { white-space: normal; }

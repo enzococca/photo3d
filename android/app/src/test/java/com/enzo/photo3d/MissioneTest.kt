@@ -288,6 +288,20 @@ class MissioneTest {
         assertEquals(p.lunghezzaMetri, lunghezzaMetri(fitti), 0.5)
     }
 
+    @Test
+    fun `la mira nella descrizione punta la camera anche su una strada`() {
+        val kml = """<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><name>Strada</name>
+<description>quota 50 m, camera -90 gradi, 40 scatti, 3 min, velocita 4 m/s, scatto ogni 3 s, mira 35.8300000,36.9600000</description>
+<LineString><coordinates>36.9575,35.8270,50 36.9600,35.8272,50 36.9603,35.8284,50</coordinates></LineString></Placemark>
+<Placemark><name>Contorno</name><description>quota 60 m, camera -40 gradi</description>
+<LineString><coordinates>36.9575,35.8270,60 36.9600,35.8272,60 36.9603,35.8284,60 36.9580,35.8288,60 36.9575,35.8270,60</coordinates></LineString></Placemark>
+</Document></kml>"""
+        val letto = LettorePiani.daKml("mano", kml, mini4).percorsi
+        assertEquals(PuntoVolo(35.83, 36.96), letto[0].poi)          // strada aperta, camera sulla mira
+        assertNotNull(letto[1].poi)                                    // anello a mano con quattro vertici
+        assertEquals(-40.0, letto[1].inclinazione, 1e-6)
+    }
+
     // ---- attrezzi
 
     private fun risorsa(nome: String): ByteArray =

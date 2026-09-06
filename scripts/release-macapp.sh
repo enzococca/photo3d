@@ -28,8 +28,13 @@ echo "==> Identità: $IDENTITY"
 
 cd "$ROOT/mac-app"
 xcodegen generate > /dev/null
+# La versione mostrata dall'app viene dall'ultimo tag (v1.8.2 -> 1.8.2), come per iOS e Android:
+# lasciarla fissa nel progetto faceva credere a chi la guardava di avere sempre la 1.4.0.
+VERSIONE_APP="${PHOTO3D_VERSION:-$(git -C "$ROOT" describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')}"
+VERSIONE_APP="${VERSIONE_APP:-0.0.0}"
 xcodebuild -project Photo3DServer.xcodeproj -scheme Photo3DServer -configuration Release \
-  -derivedDataPath build -quiet build
+  -derivedDataPath build -quiet MARKETING_VERSION="$VERSIONE_APP" \
+  CURRENT_PROJECT_VERSION="$(date +%Y%m%d%H%M)" build
 APP="build/Build/Products/Release/Photo3DServer.app"
 
 echo "==> Firma (hardened runtime + timestamp)"

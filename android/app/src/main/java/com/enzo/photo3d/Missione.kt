@@ -619,7 +619,7 @@ object LettorePiani {
                                        inclinazione = numeroDopo(descrizione, "camera"),
                                        velocita = numeroDopo(descrizione, "velocit"),
                                        scatti = numeroDopo(descrizione, "scatti", prima = true)?.roundToInt(),
-                                       camera, sovrapposizioneAvanti, altaRisoluzione)
+                                       camera, sovrapposizioneAvanti, altaRisoluzione, mira = mira(descrizione))
             }
             elementi(pm, "Polygon").forEach { poligono ->
                 val esterno = elementi(poligono, "outerBoundaryIs").firstOrNull() ?: poligono
@@ -655,13 +655,15 @@ object LettorePiani {
             val inclinazione = listOf("camera_gradi", "gimbal", "inclinazione", "pitch").firstNotNullOfOrNull { numero(prop, it) }
             val velocita = listOf("velocita_ms", "velocita", "speed").firstNotNullOfOrNull { numero(prop, it) }
             val scatti = listOf("scatti", "photos").firstNotNullOfOrNull { numero(prop, it) }?.roundToInt()
+            val miraProp = prop.optJSONArray("mira")
+            val mira = if (miraProp != null && miraProp.length() == 2) PuntoVolo(miraProp.getDouble(0), miraProp.getDouble(1)) else null
             fun linea(coordinate: JSONArray, suffisso: String) {
                 val letti = leggiCoordinateJson(coordinate)
                 if (letti.size < 2) return
                 val quoteFile = letti.mapNotNull { it.second }.filter { it > 0.5 }
                 val quota = quotaProp ?: (if (quoteFile.isEmpty()) quotaSeManca else quoteFile.sorted()[quoteFile.size / 2])
                 percorsi += costruisci(nomeVoce + suffisso, letti.map { it.first }, quota, inclinazione, velocita, scatti,
-                                       camera, sovrapposizioneAvanti, altaRisoluzione)
+                                       camera, sovrapposizioneAvanti, altaRisoluzione, mira)
             }
             when (g.optString("type")) {
                 "LineString" -> g.optJSONArray("coordinates")?.let { linea(it, "") }
@@ -687,11 +689,18 @@ object LettorePiani {
 
     // ---- pezzi comuni
 
-    /** Una traccia chiusa è un anello: si vola guardando il centro. */
+    /** «mira 35.8277000,36.9588000» nella descrizione: dove guarda la camera. */
+    internal fun mira(testo: String): PuntoVolo? {
+        val m = Regex("mira\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).find(testo) ?: return null
+        return PuntoVolo(m.groupValues[1].toDouble(), m.groupValues[2].toDouble())
+    }
+
+    /** Una traccia chiusa è un anello, anche disegnato a mano con pochi vertici: si vola guardando
+     *  il centro, o la mira se il file la porta. */
     private fun costruisci(nome: String, punti: List<PuntoVolo>, quota: Double, inclinazione: Double?,
                            velocita: Double?, scatti: Int?, camera: ProfiloCamera,
-                           sovrapposizioneAvanti: Double, altaRisoluzione: Boolean): Percorso {
-        val chiuso = punti.size >= 8 && distanzaMetri(punti.first(), punti.last()) < 3.0
+                           sovrapposizioneAvanti: Double, altaRisoluzione: Boolean, mira: PuntoVolo? = null): Percorso {
+        val chiuso = punti.size >= 4 && distanzaMetri(punti.first(), punti.last()) < 3.0
         val puliti = semplifica(punti, 1.0)
         // il centro dell'anello si calcola senza il punto di chiusura, che altrimenti pesa doppio
         val anello = if (chiuso) punti.dropLast(1) else punti
@@ -700,7 +709,7 @@ object LettorePiani {
             velocita = velocita ?: 5.0,
             passoFoto = camera.improntaCortaMetri(quota) * (1 - sovrapposizioneAvanti),
             modoScatto = ModoScatto.INTERVALLO,
-            poi = if (chiuso) centroide(anello) else null,
+            poi = mira ?: if (chiuso) centroide(anello) else null,
             intervalloMinimo = camera.intervalloMinimo(altaRisoluzione),
             scattiDichiarati = scatti,
         )
