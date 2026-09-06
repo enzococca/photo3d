@@ -247,6 +247,35 @@ lo scarica e lo apre come un file importato: i blocchi compaiono come pulsanti e
 volta. **Esporta** scarica gli stessi file per Google Earth, QGIS o la cartella dei waypoint di
 DJI Fly.
 
+### Simulare il volo, sullo schermo e col drone a terra
+
+Nel pianificatore, sotto i blocchi, c'è la **Simulazione del volo**: **Decollo sulla mappa** mette
+il punto di partenza (H, trascinabile; se manca si parte dal primo punto del piano), **Simula** fa
+volare il drone a tempo accelerato (da 1× a 300×), tratta per tratta: decollo, andata al primo
+punto, la rotta alla velocità effettiva con la sosta alle svolte, gli scatti che si accendono sulla
+mappa, il rientro, il cambio batteria. La riga sotto dice tratta, fase, cronometro, scatti fatti e
+quanta batteria stima di consumare quella tratta, andata e ritorno compresi: se supera il 100%,
+accorcia i minuti per batteria o sposta il decollo più vicino.
+
+Per provare il KMZ **senza far alzare il drone** c'è il simulatore di DJI, che fa girare il
+controllore di volo del drone stesso su una posizione finta:
+
+1. Sul computer installa **DJI Assistant 2 (Consumer Drones Series)** dal sito DJI. Con Mac o
+   Windows.
+2. Togli le eliche. Accendi il drone e collegalo al computer col cavo USB-C (il drone, non il
+   telecomando). Accetta la richiesta di accesso sullo schermo del drone/app se compare.
+3. In Assistant 2 scegli il drone e apri **Simulator**: scrivi latitudine e longitudine del sito
+   (per Tell Tuqan 35.8277, 36.9588), poi **Start Simulating**. Da qui il drone crede di stare lì.
+4. Accendi il telecomando, collega il telefono, apri Photo3D → Drone: il pallino verde compare
+   sul tell. Carica la tratta con **Prepara**, poi **Decolla**: in Assistant vedi il drone alzarsi e
+   percorrere le strisciate, in Photo3D il punto raggiunto avanza e, a fine tratta, l'app propone la
+   seguente. Prova anche **Ferma** a metà e **Riprendi da dove ha lasciato**.
+5. Lo scatto a intervallo si vede nell'app (messaggio «Camera: scatto ogni N s»); il simulatore
+   non produce foto vere, ma il contatore degli scatti sulla scheda del drone sì.
+
+Alla fine chiudi il simulatore in Assistant prima di scollegare, altrimenti il drone resta
+convinto di stare in Siria fino al riavvio.
+
 ### Quota, sovrapposizioni, scatto e minuti di volo
 
 ![Parametri e stima del volo](img/drone-parametri.jpg)

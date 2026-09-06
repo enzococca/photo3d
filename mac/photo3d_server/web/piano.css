@@ -48,3 +48,6 @@ footer { margin-top: auto; font-size: 11px; color: var(--muto); border-top: 1px 
 .blocco .testa .interruttore { width: 18px; height: 18px; margin: 0; cursor: pointer; }
 .blocco .campi label.spunta.dentro { flex-direction: row; align-items: center; gap: 6px; margin-top: 16px; color: var(--testo); font-size: 12px; }
 .blocco .campi label.spunta.dentro span { white-space: normal; }
+#simulazione progress { height: 8px; accent-color: var(--accento); }
+.drone-icona { font-size: 22px; line-height: 22px; text-align: center; filter: drop-shadow(0 0 2px #000); }
+.decollo-icona { width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #000; border: 2px solid #000; font: bold 13px/18px sans-serif; text-align: center; }

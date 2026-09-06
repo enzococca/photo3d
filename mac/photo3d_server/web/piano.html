@@ -56,6 +56,27 @@
     <p id="totale" class="totale"></p>
   </section>
 
+  <section class="scheda" id="simulazione">
+    <div class="riga fra">
+      <h2 data-t="simula">Simulazione del volo</h2>
+      <span>
+        <button id="decollo" data-t="decollo">Decollo sulla mappa</button>
+      </span>
+    </div>
+    <div class="riga">
+      <button id="simAvvia" class="primario">▶ <span data-t="simAvvia">Simula</span></button>
+      <button id="simPausa">⏸ <span data-t="simPausa">Pausa</span></button>
+      <button id="simFerma">■ <span data-t="simFerma">Ferma</span></button>
+      <select id="simVelocita">
+        <option value="1">1×</option><option value="10">10×</option><option value="30" selected>30×</option>
+        <option value="100">100×</option><option value="300">300×</option>
+      </select>
+      <label class="spunta" style="margin:0"><input id="simSegui" type="checkbox" checked><span data-t="simSegui">segui il drone</span></label>
+    </div>
+    <progress id="simBarra" value="0" max="1" style="width:100%"></progress>
+    <p id="simStato" class="messaggio"></p>
+  </section>
+
   <p id="istruzione" class="istruzione" hidden></p>
   <p id="messaggio" class="messaggio"></p>
   <footer data-t="pie">I file KMZ sono scritti come li scrive DJI Fly per il Mini 4 Pro. Sul telefono: Photo3D → Drone → Importa piano, oppure scaricali dal server.</footer>

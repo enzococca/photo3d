@@ -92,6 +92,18 @@
     s_duplica: ['Copia il blocco con gli stessi parametri: comodo per la stessa area a un’altra quota o inclinazione', 'Copies the block with the same parameters: handy for the same area at another altitude or pitch'],
     s_togli: ['Elimina il blocco dal piano', 'Removes the block from the plan'],
     s_stats: ['Scatti, minuti e batterie di questo blocco; le tratte sono i pezzi che stanno in una batteria', 'Shots, minutes and batteries of this block; legs are the pieces that fit one battery'],
+    // simulazione
+    simula: ['Simulazione del volo', 'Flight simulation'], decollo: ['Decollo sulla mappa', 'Take-off on the map'],
+    simAvvia: ['Simula', 'Simulate'], simPausa: ['Pausa', 'Pause'], simFerma: ['Ferma', 'Stop'], simSegui: ['segui il drone', 'follow the drone'],
+    s_decollo: ['Un click sulla mappa mette lì il punto di decollo (H): da lì partono e lì tornano le tratte. Se manca, si decolla dal primo punto del piano', 'One click on the map places the take-off point (H): legs start and return there. If missing, take-off is at the first point of the plan'],
+    s_simAvvia: ['Fa volare il drone sulla mappa a tempo accelerato, tratta per tratta, con scatti, rientro e cambio batteria', 'Flies the drone on the map in accelerated time, leg by leg, with shots, return and battery swap'],
+    s_simVelocita: ['Quanto corre il tempo: a 30× un volo di un’ora dura due minuti', 'How fast time runs: at 30× a one-hour flight lasts two minutes'],
+    istruzioneDecollo: ['Clicca sulla mappa il punto di decollo.', 'Click the take-off point on the map.'],
+    simNiente: ['Niente da simulare: serve almeno un blocco acceso con una rotta', 'Nothing to simulate: at least one active block with a route is needed'],
+    simDecollo: ['decollo', 'take-off'], simVerso: ['verso il primo punto', 'to the first point'], simInVolo: ['in volo, punto %1 di %2', 'flying, point %1 of %2'],
+    simRientro: ['rientro', 'return'], simCambio: ['cambio batteria', 'battery swap'],
+    simRiga: ['Tratta %1 di %2 (%3) · %4 · %5 · scatti %6 · batteria %7%', 'Leg %1 of %2 (%3) · %4 · %5 · shots %6 · battery %7%'],
+    simFine: ['Volo finito: %1 · %2 scatti · %3 batterie · %4 km', 'Flight over: %1 · %2 shots · %3 batteries · %4 km'],
   };
   const t = (k, ...a) => { let s = (T[k] || [k, k])[IT ? 0 : 1]; a.forEach((v, i) => { s = s.replace('%' + (i + 1), v); }); return s; };
   document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
@@ -99,7 +111,7 @@
   document.documentElement.lang = IT ? 'it' : 'en';
   const suggerimenti = { nome: 's_nome', salva: 's_salva', salvati: 's_salvati', apri: 's_apri', elimina: 's_elimina', camera: 's_camera',
     minuti: 's_minuti', alta: 's_alta', importa: 's_importa', vai: 's_vai', piuGriglia: 's_piuGriglia', piuAnello: 's_piuAnello',
-    piuPercorso: 's_piuPercorso', nuovo: 's_nuovo' };
+    piuPercorso: 's_piuPercorso', nuovo: 's_nuovo', decollo: 's_decollo', simAvvia: 's_simAvvia', simVelocita: 's_simVelocita' };
   Object.entries(suggerimenti).forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.title = t(k); });
   document.querySelectorAll('[data-esporta]').forEach(b => { b.title = t('s_' + b.dataset.esporta); });
 
@@ -158,12 +170,14 @@
   });
   mappa.on('click', e => {
     if (!modoMappa) return;
+    if (modoMappa.tipo === 'decollo') { piano.decollo = [e.latlng.lat, e.latlng.lng]; modoMappa = null; istruzione(); ricalcola(); return; }
     const b = piano.blocchi[modoMappa.i];
     if (!b) { modoMappa = null; return; }
     if (modoMappa.tipo === 'area') { b.area = b.area || []; b.area.push([e.latlng.lat, e.latlng.lng]); }
     else if (modoMappa.tipo === 'punti') { b.punti = b.punti || []; b.punti.push([e.latlng.lat, e.latlng.lng]); }
     else if (modoMappa.tipo === 'centro') { b.centro = [e.latlng.lat, e.latlng.lng]; modoMappa = null; istruzione(); rendi(); }
     else if (modoMappa.tipo === 'mira') { b.poi = [e.latlng.lat, e.latlng.lng]; modoMappa = null; istruzione(); rendi(); }
+    else if (modoMappa.tipo === 'decollo') { piano.decollo = [e.latlng.lat, e.latlng.lng]; modoMappa = null; istruzione(); }
     ricalcola();
   });
 
@@ -171,12 +185,17 @@
     const p = $('istruzione');
     if (!modoMappa) { p.hidden = true; return; }
     p.hidden = false;
-    p.textContent = { area: t('istruzioneArea'), centro: t('istruzioneCentro'), punti: t('istruzionePunti'), mira: t('istruzioneMira') }[modoMappa.tipo];
+    p.textContent = { area: t('istruzioneArea'), centro: t('istruzioneCentro'), punti: t('istruzionePunti'), mira: t('istruzioneMira'), decollo: t('istruzioneDecollo') }[modoMappa.tipo];
   }
 
   function disegna() {
     livello.clearLayers();
     vertici.clearLayers();
+    if (piano.decollo) {
+      const h = L.marker(piano.decollo, { draggable: true, icon: L.divIcon({ className: 'decollo-icona', html: 'H', iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(vertici);
+      h.bindTooltip(t('simDecollo'));
+      h.on('dragend', () => { piano.decollo = [h.getLatLng().lat, h.getLatLng().lng]; ricalcola(); });
+    }
     piano.blocchi.forEach((b, i) => {
       const colore = COLORI[i % COLORI.length];
       const r = risultato && risultato.blocchi[i];
@@ -341,6 +360,7 @@
 
   let attesa = null;
   function ricalcola() {
+    if (sim.attiva) fermaSim();
     localStorage.setItem('photo3d.piano.bozza', JSON.stringify(piano));
     disegna();
     clearTimeout(attesa);
@@ -393,6 +413,127 @@
   $('piuGriglia').onclick = () => nuovoBlocco('griglia');
   $('piuAnello').onclick = () => nuovoBlocco('anello');
   $('piuPercorso').onclick = () => nuovoBlocco('percorso');
+
+  // ---------------------------------------------------------------- simulazione del volo
+  // Il drone vola sulla mappa a tempo accelerato: per ogni tratta decollo, andata al primo punto,
+  // la rotta alla velocità effettiva (con la sosta alle svolte, come nella stima), rientro,
+  // cambio batteria. I numeri sono gli stessi che escono dal server; qui si vedono succedere.
+  const livelloSim = L.layerGroup().addTo(mappa);
+  const sim = { attiva: false, pausa: false, tempo: 0, tappe: [], tot: 0, scatti: 0, ultimo: 0, animazione: null, km: 0 };
+  const VEL_TRASFERIMENTO = 10, VEL_SALITA = 4, SOSTA_SVOLTA = 4, CAMBIO_BATTERIA = 60;
+  const metriFra = (a, b) => mappa.distance(L.latLng(a[0], a[1]), L.latLng(b[0], b[1]));
+  const iconaDrone = L.divIcon({ className: 'drone-icona', html: '🛸', iconSize: [24, 24], iconAnchor: [12, 12] });
+
+  function costruisciTappe() {
+    const tappe = [];
+    if (!risultato) return tappe;
+    let decollo = piano.decollo;
+    piano.blocchi.forEach((b, i) => {
+      const r = risultato.blocchi[i];
+      if (!acceso(b) || !r || !r.punti || r.punti.length < 2) return;
+      if (!decollo) decollo = r.punti[0];
+      const tratte = r.tratte && r.tratte.length ? r.tratte : [{ numero: 1, totale: 1, da: 0, a: r.punti.length - 1 }];
+      tratte.forEach(tr => {
+        const rotta = r.punti.slice(tr.da, tr.a + 1);
+        const scatti = b.modo === 'per_punto' ? rotta : lungoLaRotta(rotta, r.passo || 20);
+        const sosta = b.modo !== 'per_punto' && !r.poi;
+        // i tratti, uno dopo l'altro, ciascuno con durata e posizione iniziale e finale
+        const tratti = [];
+        tratti.push({ tipo: 'decollo', da: decollo, a: decollo, durata: (r.quota || 50) / VEL_SALITA });
+        tratti.push({ tipo: 'verso', da: decollo, a: rotta[0], durata: metriFra(decollo, rotta[0]) / VEL_TRASFERIMENTO });
+        for (let k = 1; k < rotta.length; k++) {
+          tratti.push({ tipo: 'volo', da: rotta[k - 1], a: rotta[k], durata: metriFra(rotta[k - 1], rotta[k]) / Math.max(r.velocitaEffettiva, 0.1), punto: k });
+          if (sosta && k < rotta.length - 1) tratti.push({ tipo: 'volo', da: rotta[k], a: rotta[k], durata: SOSTA_SVOLTA, punto: k });
+        }
+        tratti.push({ tipo: 'rientro', da: rotta[rotta.length - 1], a: decollo, durata: metriFra(rotta[rotta.length - 1], decollo) / VEL_TRASFERIMENTO });
+        tratti.push({ tipo: 'rientro', da: decollo, a: decollo, durata: (r.quota || 50) / VEL_SALITA });
+        tratti.push({ tipo: 'cambio', da: decollo, a: decollo, durata: CAMBIO_BATTERIA });
+        let inizio = 0;
+        tratti.forEach(x => { x.inizio = inizio; inizio += x.durata; });
+        const voloSec = tratti.filter(x => x.tipo !== 'cambio').reduce((acc, x) => acc + x.durata, 0);
+        tappe.push({ blocco: i, nome: b.nome || t(b.tipo), numero: tr.numero, totale: tr.totale, rotta, scatti, tratti, durata: inizio,
+                     batteria: Math.round(voloSec / 60 / Math.max(piano.minutiBatteria || 18, 1) * 100), colore: COLORI[i % COLORI.length],
+                     km: rotta.reduce((acc, p, k) => acc + (k ? metriFra(rotta[k - 1], p) : 0), 0) / 1000, punti: rotta.length });
+      });
+    });
+    let inizio = 0;
+    tappe.forEach(x => { x.inizio = inizio; inizio += x.durata; });
+    sim.tot = inizio;
+    return tappe;
+  }
+
+  const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+  function fermaSim() {
+    if (sim.animazione) cancelAnimationFrame(sim.animazione);
+    sim.attiva = false; sim.pausa = false; sim.animazione = null;
+    livelloSim.clearLayers();
+    $('simBarra').value = 0;
+    $('simAvvia').disabled = false;
+  }
+
+  function avviaSim() {
+    fermaSim();
+    sim.tappe = costruisciTappe();
+    if (!sim.tappe.length) { $('simStato').textContent = t('simNiente'); return; }
+    sim.attiva = true; sim.tempo = 0; sim.scatti = 0; sim.km = 0;
+    sim.tappe.forEach(x => { x.scattiFatti = 0; });
+    sim.drone = L.marker(sim.tappe[0].tratti[0].da, { icon: iconaDrone, zIndexOffset: 1000 }).addTo(livelloSim);
+    sim.ultimo = performance.now();
+    $('simAvvia').disabled = true;
+    sim.animazione = requestAnimationFrame(passoSim);
+  }
+
+  function passoSim(adesso) {
+    if (!sim.attiva) return;
+    const dt = (adesso - sim.ultimo) / 1000;
+    sim.ultimo = adesso;
+    if (!sim.pausa) sim.tempo += dt * (parseFloat($('simVelocita').value) || 30);
+    if (sim.tempo >= sim.tot) { fineSim(); return; }
+    const tappa = sim.tappe.find(x => sim.tempo < x.inizio + x.durata) || sim.tappe[sim.tappe.length - 1];
+    const locale = sim.tempo - tappa.inizio;
+    const tratto = tappa.tratti.find(x => locale < x.inizio + x.durata) || tappa.tratti[tappa.tratti.length - 1];
+    const f = tratto.durata > 0 ? Math.min(1, (locale - tratto.inizio) / tratto.durata) : 1;
+    const pos = [tratto.da[0] + (tratto.a[0] - tratto.da[0]) * f, tratto.da[1] + (tratto.a[1] - tratto.da[1]) * f];
+    sim.drone.setLatLng(pos);
+    if ($('simSegui').checked && !mappa.getBounds().pad(-0.2).contains(pos)) mappa.panTo(pos);
+    // gli scatti fatti finora lungo la rotta di questa tappa: quelli entro la distanza percorsa
+    if (tratto.tipo === 'volo') {
+      let percorsi = 0;
+      for (let k = 1; k < tratto.punto; k++) percorsi += metriFra(tappa.rotta[k - 1], tappa.rotta[k]);
+      percorsi += metriFra(tratto.da, tratto.a) * f;
+      let lungo = 0, n = 0;
+      for (let k = 0; k < tappa.scatti.length; k++) {
+        if (k) lungo += metriFra(tappa.scatti[k - 1], tappa.scatti[k]);
+        if (lungo <= percorsi + 0.01) n = k + 1; else break;
+      }
+      while (tappa.scattiFatti < n) {
+        const p = tappa.scatti[tappa.scattiFatti++];
+        sim.scatti++;
+        if (sim.scatti % Math.max(1, Math.ceil(sim.tappe.reduce((a, x) => a + x.scatti.length, 0) / 800)) === 0)
+          L.circleMarker(p, { radius: 3, color: tappa.colore, fillColor: tappa.colore, fillOpacity: 1, weight: 1 }).addTo(livelloSim);
+      }
+    }
+    const fase = { decollo: t('simDecollo'), verso: t('simVerso'), volo: t('simInVolo', tratto.punto || 1, tappa.punti), rientro: t('simRientro'), cambio: t('simCambio') }[tratto.tipo];
+    const indice = sim.tappe.indexOf(tappa) + 1;
+    $('simStato').textContent = t('simRiga', indice, sim.tappe.length, `${tappa.nome} ${tappa.numero}/${tappa.totale}`, fase, mmss(sim.tempo), sim.scatti, tappa.batteria);
+    $('simBarra').value = sim.tempo / sim.tot;
+    sim.animazione = requestAnimationFrame(passoSim);
+  }
+
+  function fineSim() {
+    const km = sim.tappe.reduce((a, x) => a + x.km, 0);
+    const tot = sim.tot - CAMBIO_BATTERIA;     // l'ultimo cambio non c'è
+    $('simStato').textContent = t('simFine', mmss(tot), sim.scatti, sim.tappe.length, num(km));
+    $('simBarra').value = 1;
+    sim.attiva = false; sim.animazione = null;
+    $('simAvvia').disabled = false;
+  }
+
+  $('simAvvia').onclick = avviaSim;
+  $('simPausa').onclick = () => { if (sim.attiva) { sim.pausa = !sim.pausa; $('simPausa').classList.toggle('attivo', sim.pausa); } };
+  $('simFerma').onclick = () => { fermaSim(); $('simStato').textContent = ''; };
+  $('decollo').onclick = () => { modoMappa = { tipo: 'decollo' }; istruzione(); };
 
   // ---------------------------------------------------------------- testa: nome, camera, batteria
   $('nome').value = piano.nome || '';
@@ -460,6 +601,7 @@
   $('nuovo').onclick = () => {
     if (piano.blocchi.length && !confirm(t('confermaNuovo'))) return;
     piano = { nome: '', camera: piano.camera, alta: piano.alta, minutiBatteria: piano.minutiBatteria, blocchi: [] };
+    fermaSim(); $('simStato').textContent = '';
     risultato = null; scelto = -1; modoMappa = null; istruzione();
     $('nome').value = ''; $('salvati').value = '';
     rendi(); $('totale').textContent = ''; livello.clearLayers(); vertici.clearLayers();
