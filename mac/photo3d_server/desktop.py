@@ -65,6 +65,19 @@ TRADUZIONI = {
     "Installazione non avviata: %s": "Installation not started: %s",
     "(QR non disponibile)": "(QR not available)",
     "Server avviato sulla porta %d, cartella %s": "Server started on port %d, folder %s",
+    "Il server parte da solo all'apertura: «Ferma» lo spegne.": "The server starts by itself on opening: “Stop” shuts it down.",
+    "Porta %d già occupata: chiudi l'altro programma che la usa, o cambia porta e premi Avvia.":
+        "Port %d already in use: close the other program using it, or change the port and press Start.",
+    "Avvio fallito: %s": "Start failed: %s",
+    "Il server si è fermato: %s": "The server stopped: %s",
+    "Dettagli nel file %s": "Details in the file %s",
+    "Errore nell'interfaccia: %s": "Error in the window: %s",
+    "Metashape: trovato (%s)": "Metashape: found (%s)",
+    "Metashape: non trovato (percorso atteso %s; altro percorso: variabile PHOTO3D_METASHAPE)":
+        "Metashape: not found (expected path %s; other path: PHOTO3D_METASHAPE variable)",
+    "Riconoscimento oggetto (SAM2)": "Object recognition (SAM2)",
+    "Non incluso in questo eseguibile: le foto si usano intere, senza maschere. Per le maschere serve l'installazione da sorgente (uv sync --extra masks).":
+        "Not included in this executable: photos are used whole, without masks. Masks need the source install (uv sync --extra masks).",
     "Server fermato.": "Server stopped.",
     "ODM: raggiungibile su %s": "ODM: reachable at %s",
     "ODM: non raggiungibile (docker non avviato?)": "ODM: not reachable (is Docker running?)",
@@ -165,7 +178,12 @@ class Finestra:
         self._foto_qr = None
 
         self._costruisci()
+        # gli errori dei bottoni finiscono nel registro, non su un terminale che qui non c'è
+        self.radice.report_callback_exception = self._errore_interfaccia
+        self._motori()
         self.radice.after(300, self._pompa)
+        # il server parte da solo: chi apre la finestra vuole il server acceso
+        self.radice.after(500, self._avvio_automatico)
         self.radice.protocol("WM_DELETE_WINDOW", self._chiudi)
 
     # ---------- interfaccia
@@ -214,6 +232,12 @@ class Finestra:
         motore.pack(fill="x", **pad)
         ttk.Button(motore, text=_("Installa il motore gratuito"),
                    command=self._installa_motore).pack(anchor="w", pady=4, padx=8)
+
+        maschere = ttk.LabelFrame(self.radice, text=_("Riconoscimento oggetto (SAM2)"))
+        maschere.pack(fill="x", **pad)
+        ttk.Label(maschere, wraplength=560, justify="left",
+                  text=_("Non incluso in questo eseguibile: le foto si usano intere, senza maschere. Per le maschere serve l'installazione da sorgente (uv sync --extra masks).")
+                  ).pack(anchor="w", padx=8, pady=4)
 
         drone = ttk.LabelFrame(self.radice, text=_("Volo del drone"))
         drone.pack(fill="x", **pad)
@@ -283,25 +307,111 @@ class Finestra:
         else:
             self._ferma()
 
+    def _avvio_automatico(self) -> None:
+        if self._uvicorn is None:
+            self._scrivi(_("Il server parte da solo all'apertura: «Ferma» lo spegne."))
+            self._avvia()
+
+    def _file_errori(self) -> Path:
+        return Path(self.cartella.get()).expanduser() / "photo3d-finestra.log"
+
+    def _annota_errore(self, dove: str) -> None:
+        """L'errore intero, con la pila, in un file nella cartella delle foto: nel registro
+        della finestra va la riga che si capisce, qui quello che serve a chi ripara."""
+        import datetime
+        import traceback
+
+        try:
+            f = self._file_errori()
+            f.parent.mkdir(parents=True, exist_ok=True)
+            with f.open("a", encoding="utf-8") as out:
+                out.write("\n=== %s · %s\n" % (datetime.datetime.now().isoformat(timespec="seconds"), dove))
+                out.write(traceback.format_exc())
+            self._scrivi(_("Dettagli nel file %s") % f)
+        except OSError:
+            pass
+
+    def _errore_interfaccia(self, tipo, valore, pila) -> None:
+        """Un bottone ha lanciato un'eccezione: Tk la stamperebbe su un terminale che non c'è."""
+        import traceback
+
+        self._scrivi(_("Errore nell'interfaccia: %s") % valore)
+        try:
+            f = self._file_errori()
+            f.parent.mkdir(parents=True, exist_ok=True)
+            with f.open("a", encoding="utf-8") as out:
+                out.write("\n=== interfaccia\n" + "".join(traceback.format_exception(tipo, valore, pila)))
+        except OSError:
+            pass
+
+    def _porta_libera(self, porta: int) -> bool:
+        import socket
+
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind(("0.0.0.0", porta))
+                return True
+            except OSError:
+                return False
+
+    def _motori(self, impostazioni: "Settings | None" = None) -> None:
+        """La stessa verità che mostra l'app Mac: i motori ci sono? Si scrive all'apertura e a ogni avvio."""
+        if impostazioni is None:
+            impostazioni = Settings(root=Path(self.cartella.get()).expanduser(), port=int(self.porta.get()))
+        if impostazioni.metashape_available:
+            self._scrivi(_("Metashape: trovato (%s)") % impostazioni.metashape_app)
+        else:
+            self._scrivi(_("Metashape: non trovato (percorso atteso %s; altro percorso: variabile PHOTO3D_METASHAPE)")
+                         % impostazioni.metashape_app)
+        try:
+            import urllib.request as _u
+
+            with _u.urlopen(impostazioni.odm_node.rstrip("/") + "/info", timeout=0.6):
+                self._scrivi(_("ODM: raggiungibile su %s") % impostazioni.odm_node)
+        except (OSError, ValueError):
+            self._scrivi(_("ODM: non raggiungibile (docker non avviato?)"))
+        try:
+            from . import engines as _eng
+
+            self._scrivi(_("Motore open: %s") % (_("installato") if _eng.available("open") else _("non installato")))
+        except Exception as errore:  # noqa: BLE001 - un motore che non si legge non deve fermare la finestra
+            self._scrivi(_("Motore open: %s") % errore)
+
     def _avvia(self) -> None:
-        import uvicorn
+        porta = int(self.porta.get())
+        if not self._porta_libera(porta):
+            self._scrivi(_("Porta %d già occupata: chiudi l'altro programma che la usa, o cambia porta e premi Avvia.") % porta)
+            return
+        try:
+            import uvicorn
 
-        from .api import create_app
-        from .queue import ProcessingQueue
-        from .storage import SessionStorage
+            from .api import create_app
+            from .queue import ProcessingQueue
+            from .storage import SessionStorage
 
-        radice = Path(self.cartella.get()).expanduser()
-        radice.mkdir(parents=True, exist_ok=True)
-        impostazioni = Settings(root=radice, port=int(self.porta.get()))
-        archivio = SessionStorage(radice)
-        coda = ProcessingQueue(archivio, impostazioni)
-        coda.start()
-        app = create_app(archivio, coda, impostazioni)
-        configurazione = uvicorn.Config(app, host="0.0.0.0", port=impostazioni.port, log_level="warning")
-        self._uvicorn = uvicorn.Server(configurazione)
+            radice = Path(self.cartella.get()).expanduser()
+            radice.mkdir(parents=True, exist_ok=True)
+            impostazioni = Settings(root=radice, port=porta)
+            archivio = SessionStorage(radice)
+            coda = ProcessingQueue(archivio, impostazioni)
+            coda.start()
+            app = create_app(archivio, coda, impostazioni)
+            configurazione = uvicorn.Config(app, host="0.0.0.0", port=impostazioni.port, log_level="warning")
+            self._uvicorn = uvicorn.Server(configurazione)
+        except Exception as errore:  # noqa: BLE001 - qualunque cosa sia, deve finire nel registro
+            self._uvicorn = None
+            self._scrivi(_("Avvio fallito: %s") % errore)
+            self._annota_errore("avvio del server")
+            return
+
+        server = self._uvicorn
 
         def gira() -> None:
-            self._uvicorn.run()
+            try:
+                server.run()
+            except Exception as errore:  # noqa: BLE001
+                self._righe.put("__errore__" + str(errore))
             self._righe.put("__server_fermo__")
 
         self._server_thread = threading.Thread(target=gira, daemon=True)
@@ -309,17 +419,7 @@ class Finestra:
         self.stato.set(_("Server acceso"))
         self.bottone.configure(text=_("Ferma"))
         self._scrivi(_("Server avviato sulla porta %d, cartella %s") % (impostazioni.port, radice))
-        # la stessa verita' che mostra l'app Mac: i motori ci sono?
-        try:
-            import urllib.request as _u
-
-            with _u.urlopen(impostazioni.odm_node.rstrip("/") + "/info", timeout=0.6) as _r:
-                self._scrivi(_("ODM: raggiungibile su %s") % impostazioni.odm_node)
-        except OSError:
-            self._scrivi(_("ODM: non raggiungibile (docker non avviato?)"))
-        from . import engines as _eng
-
-        self._scrivi(_("Motore open: %s") % (_("installato") if _eng.available("open") else _("non installato")))
+        self._motori(impostazioni)
         if impostazioni.token:
             self._scrivi(_("Le richieste devono portare la parola d'ordine."))
         self._aggiorna_indirizzi()
@@ -449,8 +549,12 @@ class Finestra:
             except queue.Empty:
                 break
             if riga == "__server_fermo__":
+                self._uvicorn = None
                 self.stato.set(_("Server spento"))
                 self.bottone.configure(text=_("Avvia"))
+                continue
+            if riga.startswith("__errore__"):
+                self._scrivi(_("Il server si è fermato: %s") % riga[len("__errore__"):])
                 continue
             if riga == "__tunnel_chiuso__":
                 self._ferma_tunnel()

@@ -1,8 +1,12 @@
 # Photo3D Server per Windows
 
 1. **Avvio con la finestra** (consigliato): doppio click su **Photo3D Server.exe**.
-   Ha i bottoni per avviare il server, scegliere la cartella, creare la parola d'ordine,
-   aprire il collegamento da fuori casa e il QR da inquadrare con l'app.
+   Il server **parte da solo** all'apertura («Ferma» lo spegne); la finestra ha la cartella,
+   la parola d'ordine, il collegamento da fuori casa, il QR da inquadrare con l'app e
+   «Pianifica il volo…». Nella scheda *Server* leggi subito se Metashape, WebODM e il motore
+   gratuito ci sono. Se qualcosa non parte, il motivo è scritto lì, e per intero nel file
+   `photo3d-finestra.log` dentro la cartella delle foto.
+   Le **maschere SAM2** non sono incluse nell'eseguibile: le foto si usano intere (vedi punto 3).
 
    Senza finestra (solo terminale): `photo3d-server.exe`, oppure tasto destro su
    `avvia-server.ps1` → *Esegui con PowerShell*.
