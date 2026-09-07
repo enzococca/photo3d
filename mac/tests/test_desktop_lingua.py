@@ -33,3 +33,22 @@ def test_ogni_stringa_avvolta_ha_la_traduzione():
     assert "Manca cloudflared: scaricalo da\nhttps://github.com/cloudflare/cloudflared/releases" in desktop.TRADUZIONI
     # e la parte "Cloudflare" resta riconoscibile in entrambe le lingue: il codice la confronta
     assert desktop.traduci("Cloudflare (subito)", "en").startswith("Cloudflare")
+
+
+def test_senza_console_il_server_parte_lo_stesso(tmp_path, monkeypatch):
+    """PyInstaller senza console: sys.stdout è None e uvicorn, coi suoi log di serie, non
+    partiva (sys.stdout.isatty()). I flussi diventano il file di registro e uvicorn va senza
+    la sua configurazione dei log."""
+    import sys
+    from photo3d_server import desktop
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    registro = tmp_path / "cartella" / "photo3d-finestra.log"
+    desktop.assicura_flussi(registro)
+    assert sys.stdout is not None and sys.stderr is not None
+    print("riga di prova")
+    sys.stdout.flush()
+    assert "riga di prova" in registro.read_text(encoding="utf-8")
+    from fastapi import FastAPI
+    conf = desktop.configurazione_uvicorn(FastAPI(), 8799)
+    assert conf.port == 8799 and conf.log_config is None and conf.use_colors is False

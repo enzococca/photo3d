@@ -157,8 +157,34 @@ def eseguibile(nomi: list[str]) -> str | None:
     return None
 
 
+def assicura_flussi(file_registro: Path) -> None:
+    """Nell'eseguibile senza console (PyInstaller, Windows e Linux da icona) sys.stdout e
+    sys.stderr sono None: uvicorn, configurando i log, chiama sys.stdout.isatty() e il server
+    non parte mai. Qui i due flussi diventano il file di registro nella cartella delle foto."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    try:
+        file_registro.parent.mkdir(parents=True, exist_ok=True)
+        flusso = open(file_registro, "a", encoding="utf-8", buffering=1)
+    except OSError:
+        flusso = open(os.devnull, "w", encoding="utf-8")
+    if sys.stdout is None:
+        sys.stdout = flusso
+    if sys.stderr is None:
+        sys.stderr = flusso
+
+
+def configurazione_uvicorn(app, porta: int):
+    """Senza la configurazione dei log di uvicorn (log_config=None): quella di serie vuole un
+    terminale, e qui non c'è. Gli avvisi passano dal logging normale, che scrive su sys.stderr."""
+    import uvicorn
+
+    return uvicorn.Config(app, host="0.0.0.0", port=porta, log_level="warning", log_config=None, use_colors=False)
+
+
 class Finestra:
     def __init__(self) -> None:
+        assicura_flussi(Path(resolve_root()) / "photo3d-finestra.log")
         self.radice = tk.Tk()
         self.radice.title("Photo3D Server")
         self.radice.minsize(620, 620)
@@ -397,8 +423,7 @@ class Finestra:
             coda = ProcessingQueue(archivio, impostazioni)
             coda.start()
             app = create_app(archivio, coda, impostazioni)
-            configurazione = uvicorn.Config(app, host="0.0.0.0", port=impostazioni.port, log_level="warning")
-            self._uvicorn = uvicorn.Server(configurazione)
+            self._uvicorn = uvicorn.Server(configurazione_uvicorn(app, impostazioni.port))
         except Exception as errore:  # noqa: BLE001 - qualunque cosa sia, deve finire nel registro
             self._uvicorn = None
             self._scrivi(_("Avvio fallito: %s") % errore)
