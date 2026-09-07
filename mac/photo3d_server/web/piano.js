@@ -108,6 +108,8 @@
     videoInCorso: ['Registrazione in corso…', 'Recording…'], videoPronto: ['Video pronto: %1 (%2 MB)', 'Video ready: %1 (%2 MB)'],
     videoNiente: ['Il browser non sa registrare video (serve Chrome, Edge o Safari recente)', 'This browser cannot record video (Chrome, Edge or a recent Safari needed)'],
     videoConverto: ['Conversione in MP4 sul server…', 'Converting to MP4 on the server…'],
+    xlsxTratte: ['Excel delle tratte', 'Legs spreadsheet'],
+    s_xlsx: ['Un foglio Excel con una riga per tratta: quota, camera, velocità, sovrapposizioni, direzione, scatto, waypoint, scatti, minuti, batterie, GSD, decollo; più i blocchi, il piano e tutti i waypoint', 'A spreadsheet with one row per leg: altitude, camera, speed, overlaps, direction, shooting, waypoints, shots, minutes, batteries, GSD, take-off; plus the blocks, the plan and every waypoint'],
     gruppoSdk: ['Pilotabili dall’app Android (Mobile SDK)', 'Flown by the Android app (Mobile SDK)'],
     gruppoFly: ['Solo con DJI Fly: KMZ copiato nel telecomando', 'Only with DJI Fly: KMZ copied to the controller'],
     s_importa: ['Legge un KML, KMZ o GeoJSON: le tracce diventano percorsi, i poligoni aree per la griglia', 'Reads a KML, KMZ or GeoJSON: tracks become routes, polygons become grid areas'],

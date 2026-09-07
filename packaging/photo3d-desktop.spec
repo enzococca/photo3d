@@ -3,7 +3,7 @@
 from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 pacchetti = ("fastapi", "starlette", "uvicorn", "zeroconf", "pydantic", "PIL", "anyio",
-             "click", "h11", "qrcode")
+             "click", "h11", "qrcode", "openpyxl")
 datas, binaries, hiddenimports = [], [], ["photo3d_server", "photo3d_server.desktop",
                                           "uvicorn.logging", "uvicorn.protocols",
                                           "tkinter", "PIL.ImageTk"]

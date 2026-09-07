@@ -256,7 +256,9 @@ sull'indirizzo `127.0.0.1`, non su quello di rete in chiaro), «Vai a» accetta 
 GeoJSON e lo zip dei KMZ (uno per tratta). Sul telefono, nella schermata Drone, **Piano dal server**
 lo scarica e lo apre come un file importato: i blocchi compaiono come pulsanti e si vola uno alla
 volta. **Esporta** scarica gli stessi file per Google Earth, QGIS o la cartella dei waypoint di
-DJI Fly.
+DJI Fly, e **Excel delle tratte**: un foglio con una riga per tratta (quota, camera, velocità,
+sovrapposizioni, direzione, scatto, waypoint, scatti, minuti, batterie, GSD, decollo), i totali per
+blocco e per piano, e tutti i waypoint: la scheda da stampare e portare in campo.
 
 ### Simulare il volo, sullo schermo e col drone a terra
 

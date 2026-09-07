@@ -2,7 +2,7 @@
 # Uso: pyinstaller packaging/photo3d-server.spec
 from PyInstaller.utils.hooks import collect_all, collect_data_files
 
-pacchetti = ("fastapi", "starlette", "uvicorn", "zeroconf", "pydantic", "PIL", "anyio", "click", "h11")
+pacchetti = ("fastapi", "starlette", "uvicorn", "zeroconf", "pydantic", "PIL", "anyio", "click", "h11", "openpyxl")
 datas, binaries, hiddenimports = [], [], ["photo3d_server", "uvicorn.logging", "uvicorn.protocols"]
 for nome in pacchetti:
     d, b, h = collect_all(nome)

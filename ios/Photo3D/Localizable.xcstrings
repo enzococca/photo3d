@@ -431,6 +431,16 @@
         }
       }
     },
+    "Condividi la scheda Excel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share the Excel sheet"
+          }
+        }
+      }
+    },
     "Condividi la singola tratta con FreeFlight 7: si apre nel Flight Plan. Foto in GPS-lapse, una ogni tot metri.": {
       "localizations": {
         "en": {
@@ -767,6 +777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "East / X"
+          }
+        }
+      }
+    },
+    "Excel · scheda delle tratte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Excel · legs sheet"
           }
         }
       }
@@ -2547,6 +2567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Every session on the Mac is already in your list."
+          }
+        }
+      }
+    },
+    "Una riga per tratta con quota, camera, velocità, sovrapposizioni, scatti, minuti, batterie, GSD e decollo; più blocchi, piano e waypoint.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "One row per leg with altitude, camera, speed, overlaps, shots, minutes, batteries, GSD and take-off; plus blocks, plan and waypoints."
           }
         }
       }

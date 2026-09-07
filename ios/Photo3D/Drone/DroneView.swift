@@ -113,7 +113,7 @@ struct DroneView: View {
                     } label: {
                         Image(systemName: "square.and.arrow.up")
                     }
-                    .disabled(busy)
+                    .disabled(busy || !format.perLeg)
                     .accessibilityLabel("Condividi la tratta")
                 }
             }
@@ -129,11 +129,12 @@ struct DroneView: View {
                 Text("QGroundControl · ArduPilot, PX4").tag(FlightPlanFormat.plan)
                 Text("Parrot · FreeFlight 7").tag(FlightPlanFormat.mavlink)
                 Text("Litchi · DJI senza waypoint").tag(FlightPlanFormat.litchi)
+                Text("Excel · scheda delle tratte").tag(FlightPlanFormat.xlsx)
             }
             Button {
                 Task { await share(leg: nil) }
             } label: {
-                Label("Condividi tutte le tratte (zip)", systemImage: "square.and.arrow.up.on.square")
+                Label(format == .xlsx ? "Condividi la scheda Excel" : "Condividi tutte le tratte (zip)", systemImage: "square.and.arrow.up.on.square")
             }
             .disabled(busy)
         } header: {
@@ -149,6 +150,7 @@ struct DroneView: View {
         case .plan: return "Si apre in QGroundControl o Mission Planner e si carica sul drone. Lo scatto a distanza lo fa l'autopilota."
         case .mavlink: return "Condividi la singola tratta con FreeFlight 7: si apre nel Flight Plan. Foto in GPS-lapse, una ogni tot metri."
         case .litchi: return "Importa il CSV nel Mission Hub di Litchi (flylitchi.com/hub): la missione compare nell'app."
+        case .xlsx: return "Una riga per tratta con quota, camera, velocità, sovrapposizioni, scatti, minuti, batterie, GSD e decollo; più blocchi, piano e waypoint."
         }
     }
 

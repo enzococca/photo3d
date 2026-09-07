@@ -19,7 +19,7 @@ from .engines import registry as engine_registry
 import shutil
 import subprocess
 import tempfile
-from . import dji_fly, formati_volo, piano_volo
+from . import dji_fly, formati_volo, piano_volo, scheda_volo
 from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
 PROGRESS_INSTALL_RE = re.compile(r"PROGRESS install ([0-9.]+)")
@@ -558,6 +558,9 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
                 dati = piano_volo.geojson(piano_volo.percorsi_del_piano(piano), cam, bool(piano.get("alta")),
                                           piano_volo.aree_attive(piano)).encode("utf-8")
                 tipo, nome_file = "application/geo+json", f"{nome}.geojson"
+            elif formato == "xlsx":
+                dati = scheda_volo.excel(piano)
+                tipo, nome_file = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", f"{nome}-tratte.xlsx"
             elif formato in ("kmz", *formati_volo.FORMATI):
                 if tratta >= 0:
                     file = (piano_volo.kmz_per_tratta(piano) if formato == "kmz"
@@ -571,7 +574,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
                 else:
                     dati, tipo, nome_file = formati_volo.zip_formato(piano, formato), "application/zip", f"{nome}-{formato}.zip"
             else:
-                raise HTTPException(status_code=404, detail="Formato sconosciuto: kml, geojson, kmz, plan, mavlink o litchi")
+                raise HTTPException(status_code=404, detail="Formato sconosciuto: kml, geojson, kmz, plan, mavlink, litchi o xlsx")
         except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
             raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
         return Response(content=dati, media_type=tipo,

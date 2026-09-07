@@ -207,3 +207,12 @@ def test_il_video_della_simulazione(storage, settings, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda nome: "/usr/bin/ffmpeg-finto")
     assert c.get("/api/piano/video").json() == {"ffmpeg": True}
     assert c.post("/api/piano/video/mp4", content=b"", headers={"Content-Type": "video/webm"}).status_code == 400
+
+
+def test_la_scheda_excel_delle_tratte(storage, settings):
+    c = client(storage, settings)
+    r = c.post("/api/piano/esporta/xlsx", json=piano_tuqan())
+    assert r.status_code == 200 and r.headers["content-disposition"].endswith('-tratte.xlsx"')
+    assert r.headers["content-type"].startswith("application/vnd.openxmlformats")
+    from openpyxl import load_workbook
+    assert load_workbook(io.BytesIO(r.content)).sheetnames[0] == "Tratte"
