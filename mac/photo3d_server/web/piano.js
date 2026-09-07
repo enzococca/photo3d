@@ -97,6 +97,11 @@
     decolloGenerale: ['decollo: H generale', 'take-off: main H'], decolloPrimo: ['decollo: primo punto', 'take-off: first point'], decolloProprio: ['decollo proprio', 'own take-off'],
     istruzioneDecolloTratta: ['Clicca sulla mappa il punto di decollo di %1.', 'Click the take-off point of %1 on the map.'],
     trattaDi: ['%1 · tratta %2 di %3', '%1 · leg %2 of %3'],
+    decolliOttimizza: ['Ottimizza i decolli', 'Optimise take-offs'], decolliTogliTutti: ['Togli tutti', 'Remove all'],
+    s_decolliOttimizza: ['Per ogni tratta il punto a metà fra primo e ultimo waypoint (andata e ritorno più corti); le tratte con punti vicini, entro 150 m, condividono il decollo, così ci si sposta di rado. I marcatori restano trascinabili', 'For each leg the point halfway between first and last waypoint (shortest outbound and return); legs whose points fall within 150 m share the take-off, so you move rarely. Markers stay draggable'],
+    s_decolliTogliTutti: ['Toglie i decolli per tratta: si torna all’H generale', 'Removes the per-leg take-offs: back to the main H'],
+    decolliOttimizzati: ['%1 punti di decollo per %2 tratte: andata e ritorno accorciati di %3 km in tutto. Controlla che siano posti dove puoi stare, allo stesso livello del terreno.', '%1 take-off points for %2 legs: outbound and return shortened by %3 km in all. Check they are places you can stand, at the same ground level.'],
+    decolliGiaOttimi: ['I decolli sono già i più corti possibili.', 'Take-offs are already as short as they get.'],
     gruppoSdk: ['Pilotabili dall’app Android (Mobile SDK)', 'Flown by the Android app (Mobile SDK)'],
     gruppoFly: ['Solo con DJI Fly: KMZ copiato nel telecomando', 'Only with DJI Fly: KMZ copied to the controller'],
     s_importa: ['Legge un KML, KMZ o GeoJSON: le tracce diventano percorsi, i poligoni aree per la griglia', 'Reads a KML, KMZ or GeoJSON: tracks become routes, polygons become grid areas'],
@@ -148,6 +153,7 @@
   const suggerimenti = { nome: 's_nome', salva: 's_salva', salvati: 's_salvati', apri: 's_apri', elimina: 's_elimina', camera: 's_camera',
     minuti: 's_minuti', alta: 's_alta', importa: 's_importa', vai: 's_vai', piuGriglia: 's_piuGriglia', piuAnello: 's_piuAnello',
     piuPercorso: 's_piuPercorso', nuovo: 's_nuovo', decollo: 's_decollo', simAvvia: 's_simAvvia', simVelocita: 's_simVelocita', doveSono: 's_doveSono',
+    decolliOttimizza: 's_decolliOttimizza', decolliTogliTutti: 's_decolliTogliTutti',
     flyCerca: 's_flyCerca', flyCopia: 's_flyCopia', flyZip: 's_flyZip', flyPercorso: 's_flyPercorso' };
   Object.entries(suggerimenti).forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.title = t(k); });
   document.querySelectorAll('[data-esporta]').forEach(b => { b.title = t('s_' + b.dataset.esporta); });
@@ -617,6 +623,56 @@
     else if (b.dataset.togli && piano.decolli) { delete piano.decolli[b.dataset.togli]; rendiDecolli(); ricalcola(); }
   });
   document.addEventListener('piano-ricalcolato', rendiDecolli);
+
+  /** Le tratte con la loro rotta, per i conti sui decolli. */
+  function tratteConRotta() {
+    const out = [];
+    if (!risultato) return out;
+    piano.blocchi.forEach((b, i) => {
+      const r = risultato.blocchi[i];
+      if (!acceso(b) || !r || !r.punti || r.punti.length < 2) return;
+      const tratte = r.tratte && r.tratte.length ? r.tratte : [{ numero: 1, totale: 1, da: 0, a: r.punti.length - 1 }];
+      tratte.forEach(tr => out.push({ chiave: `${i}-${tr.numero}`, rotta: r.punti.slice(tr.da, tr.a + 1) }));
+    });
+    return out;
+  }
+  const andataRitorno = (decollo, rotta) => metriFra(decollo, rotta[0]) + metriFra(rotta[rotta.length - 1], decollo);
+  /**
+   * I decolli ottimizzati: per ogni tratta il punto a metà fra primo e ultimo waypoint, che è
+   * dove andata e ritorno sommati sono più corti; le tratte i cui punti stanno entro 150 m
+   * condividono il decollo (la media dei loro punti), così ci si sposta di rado. Si assegna un
+   * decollo proprio solo dove accorcia davvero rispetto a quello che la tratta ha già.
+   */
+  $('decolliOttimizza').onclick = () => {
+    const tratte = tratteConRotta();
+    if (!tratte.length) { messaggio(t('decolliNiente'), true); return; }
+    const VICINO = 150;
+    const gruppi = [];   // { punto, tratte: [indici] }
+    tratte.forEach((tr, k) => {
+      const a = tr.rotta[0], b = tr.rotta[tr.rotta.length - 1];
+      const ideale = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const ultimo = gruppi[gruppi.length - 1];
+      if (ultimo && metriFra(ultimo.punto, ideale) <= VICINO) {
+        const n = ultimo.tratte.length;
+        ultimo.punto = [(ultimo.punto[0] * n + ideale[0]) / (n + 1), (ultimo.punto[1] * n + ideale[1]) / (n + 1)];
+        ultimo.tratte.push(k);
+      } else gruppi.push({ punto: ideale, tratte: [k] });
+    });
+    let prima = 0, dopo = 0, assegnati = 0;
+    const primo = piano.decollo || tratte[0].rotta[0];
+    piano.decolli = piano.decolli || {};
+    gruppi.forEach(g => g.tratte.forEach(k => {
+      const tr = tratte[k];
+      const attuale = piano.decolli[tr.chiave] || primo;
+      const vecchio = andataRitorno(attuale, tr.rotta), nuovo = andataRitorno(g.punto, tr.rotta);
+      prima += vecchio;
+      if (nuovo < vecchio - 1) { piano.decolli[tr.chiave] = g.punto; dopo += nuovo; assegnati++; } else dopo += vecchio;
+    }));
+    rendiDecolli(); ricalcola();
+    const punti = new Set(tratte.map(tr => (piano.decolli[tr.chiave] || primo).join(','))).size;
+    messaggio(assegnati ? t('decolliOttimizzati', punti, tratte.length, num((prima - dopo) / 1000)) : t('decolliGiaOttimi'));
+  };
+  $('decolliTogliTutti').onclick = () => { piano.decolli = {}; rendiDecolli(); ricalcola(); };
 
   // ---------------------------------------------------------------- testa: nome, camera, batteria
   $('nome').value = piano.nome || '';

@@ -279,7 +279,12 @@ basso sopra il tell, e sugli obliqui a 40-50 m può diventare pericoloso. Tutti 
 blocco dallo stesso livello di terreno. Sotto la simulazione, **Decollo per tratta** dà a ogni
 tratta il suo punto (un click sulla mappa, il marcatore H1, H2… si trascina): la simulazione e la
 stima di batteria partono da lì, e il KML esportato segna i punti di decollo, così sul campo sai
-dove metterti.
+dove metterti. **Ottimizza i decolli** li calcola da solo: per ogni tratta il punto a metà fra primo
+e ultimo waypoint, dove andata e ritorno sommati sono più corti, e le tratte con punti vicini
+(entro 150 m) condividono il decollo, così ci si sposta di rado; il messaggio dice quanti punti
+sono usciti e quanti chilometri si risparmiano. È una proposta sulla sola distanza: controlla che
+siano posti dove puoi stare, allo stesso livello del terreno, e trascinali se serve; **Togli
+tutti** torna all'H generale.
 
 **Il simulatore di DJI non c'è per il Mini 4 Pro.** DJI Assistant 2 (Consumer Drones Series),
 anche su Mac, per il Mini 4 Pro fa solo aggiornamento firmware, dati Flysafe ed esportazione dei
