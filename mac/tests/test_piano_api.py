@@ -155,3 +155,30 @@ def test_il_kmz_finisce_dentro_dji_fly(storage, settings, tmp_path, dispositivo_
     r = c.post("/api/piano/dji-fly/zip", json={"piano": p, "contenitori": [UUID2]})
     assert r.status_code == 200 and r.headers["content-disposition"].endswith('-dji-fly.zip"')
     assert f"{UUID2}/{UUID2}.kmz" in zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+
+
+def test_i_formati_per_gli_altri_droni_e_la_singola_tratta(storage, settings):
+    c = client(storage, settings)
+    p = piano_tuqan()
+    p["decollo"] = [35.82, 36.95]
+    n = len(c.post("/api/piano/dji-fly/tratte", json=p).json())
+    assert n >= 2
+    for formato, estensione in (("plan", "plan"), ("mavlink", "mavlink"), ("litchi", "csv")):
+        r = c.post(f"/api/piano/esporta/{formato}", json=p)
+        assert r.status_code == 200 and r.headers["content-disposition"].endswith(f'-{formato}.zip"')
+        nomi = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
+        assert sum(1 for x in nomi if x.endswith("." + estensione)) == n and "LEGGIMI.txt" in nomi
+        # una tratta sola: il file nudo, come lo vuole il telefono
+        r1 = c.post(f"/api/piano/esporta/{formato}", params={"tratta": 0}, json=p)
+        assert r1.status_code == 200 and r1.headers["content-disposition"].endswith(f'.{estensione}"')
+        assert c.post(f"/api/piano/esporta/{formato}", params={"tratta": n}, json=p).status_code == 404
+    r = c.post("/api/piano/esporta/kmz", params={"tratta": 1}, json=p)
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.google-earth.kmz")
+    assert zipfile.ZipFile(io.BytesIO(r.content)).namelist() == ["wpmz/template.kml", "wpmz/waylines.wpml"]
+    plan = json.loads(c.post("/api/piano/esporta/plan", params={"tratta": 0}, json=p).content)
+    assert plan["mission"]["plannedHomePosition"][:2] == [35.82, 36.95]
+    # il KML porta il decollo, e le tratte dicono la loro chiave
+    assert "<description>decollo</description>" in c.post("/api/piano/esporta/kml", json=p).text
+    tratte = c.post("/api/piano/dji-fly/tratte", json=p).json()
+    assert tratte[0]["chiave"] == "0-1" and tratte[0]["decollo"] == [35.82, 36.95] and tratte[0]["nome"].endswith(".kmz")
+    assert c.post("/api/piano/esporta/docx", json=p).status_code == 404

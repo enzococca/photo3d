@@ -85,6 +85,18 @@
     s_flyCopia: ['Scrive il KMZ di ogni tratta al posto del file della missione fittizia scelta, col nome della sua cartella', 'Writes each leg’s KMZ over the chosen placeholder mission file, with its folder name'],
     s_flyZip: ['Uno zip con <cartella>/<cartella>.kmz per ogni tratta, da trascinare in Android/data/dji.go.v5/files/waypoint con OpenMTP o Android File Transfer', 'A zip with <folder>/<folder>.kmz per leg, to drag into Android/data/dji.go.v5/files/waypoint with OpenMTP or Android File Transfer'],
     s_flyPercorso: ['La radice del dispositivo o della scheda basta: la cartella Android/data/dji.go.v5/files/waypoint si trova da sola', 'The root of the device or card is enough: the Android/data/dji.go.v5/files/waypoint folder is found by itself'],
+    planZip: ['QGroundControl (.plan)', 'QGroundControl (.plan)'], mavlinkZip: ['Parrot (.mavlink)', 'Parrot (.mavlink)'], litchiZip: ['Litchi (.csv)', 'Litchi (.csv)'],
+    s_plan: ['Un piano QGroundControl per tratta (zip): droni ArduPilot e PX4, si carica da QGroundControl o Mission Planner; scatto a distanza dall’autopilota', 'One QGroundControl plan per leg (zip): ArduPilot and PX4 drones, uploaded from QGroundControl or Mission Planner; distance triggering by the autopilot'],
+    s_mavlink: ['Un piano Parrot per tratta (zip): Anafi e Anafi Ai, da condividere con FreeFlight 7; foto in GPS-lapse, una ogni tot metri', 'One Parrot plan per leg (zip): Anafi and Anafi Ai, to share with FreeFlight 7; GPS-lapse photos, one every N metres'],
+    s_litchi: ['Una missione Litchi per tratta (zip): i DJI senza waypoint in DJI Fly (Mini 2, Air 2S, Mavic 2, Phantom 4), da importare nel Mission Hub', 'One Litchi mission per leg (zip): the DJI models without waypoints in DJI Fly (Mini 2, Air 2S, Mavic 2, Phantom 4), to import in the Mission Hub'],
+    gruppoAltro: ['Altri droni: con l’app del produttore, QGroundControl o Litchi', 'Other drones: with the maker’s app, QGroundControl or Litchi'],
+    decolliTitolo: ['Decollo per tratta', 'Take-off per leg'],
+    decolliSpiega: ['Se fra una batteria e l’altra ti sposti, dai alla tratta il suo punto di decollo: andata, rientro e batteria si contano da lì, e il KML lo segna.', 'If you move between batteries, give the leg its own take-off point: outbound, return and battery are counted from there, and the KML marks it.'],
+    decolliNiente: ['Nessuna tratta ancora.', 'No legs yet.'],
+    decolloTratta: ['Decollo sulla mappa', 'Take-off on the map'], decolloTogli: ['Togli', 'Remove'],
+    decolloGenerale: ['decollo: H generale', 'take-off: main H'], decolloPrimo: ['decollo: primo punto', 'take-off: first point'], decolloProprio: ['decollo proprio', 'own take-off'],
+    istruzioneDecolloTratta: ['Clicca sulla mappa il punto di decollo di %1.', 'Click the take-off point of %1 on the map.'],
+    trattaDi: ['%1 · tratta %2 di %3', '%1 · leg %2 of %3'],
     gruppoSdk: ['Pilotabili dall’app Android (Mobile SDK)', 'Flown by the Android app (Mobile SDK)'],
     gruppoFly: ['Solo con DJI Fly: KMZ copiato nel telecomando', 'Only with DJI Fly: KMZ copied to the controller'],
     s_importa: ['Legge un KML, KMZ o GeoJSON: le tracce diventano percorsi, i poligoni aree per la griglia', 'Reads a KML, KMZ or GeoJSON: tracks become routes, polygons become grid areas'],
@@ -196,6 +208,11 @@
   mappa.on('click', e => {
     if (!modoMappa) return;
     if (modoMappa.tipo === 'decollo') { piano.decollo = [e.latlng.lat, e.latlng.lng]; modoMappa = null; istruzione(); ricalcola(); return; }
+    if (modoMappa.tipo === 'decolloTratta') {
+      piano.decolli = piano.decolli || {};
+      piano.decolli[modoMappa.chiave] = [e.latlng.lat, e.latlng.lng];
+      modoMappa = null; istruzione(); rendiDecolli(); ricalcola(); return;
+    }
     const b = piano.blocchi[modoMappa.i];
     if (!b) { modoMappa = null; return; }
     if (modoMappa.tipo === 'area') { b.area = b.area || []; b.area.push([e.latlng.lat, e.latlng.lng]); }
@@ -210,7 +227,8 @@
     const p = $('istruzione');
     if (!modoMappa) { p.hidden = true; return; }
     p.hidden = false;
-    p.textContent = { area: t('istruzioneArea'), centro: t('istruzioneCentro'), punti: t('istruzionePunti'), mira: t('istruzioneMira'), decollo: t('istruzioneDecollo') }[modoMappa.tipo];
+    p.textContent = modoMappa.tipo === 'decolloTratta' ? t('istruzioneDecolloTratta', modoMappa.nome)
+      : { area: t('istruzioneArea'), centro: t('istruzioneCentro'), punti: t('istruzionePunti'), mira: t('istruzioneMira'), decollo: t('istruzioneDecollo') }[modoMappa.tipo];
   }
 
   function disegna() {
@@ -221,6 +239,13 @@
       h.bindTooltip(t('simDecollo'));
       h.on('dragend', () => { piano.decollo = [h.getLatLng().lat, h.getLatLng().lng]; ricalcola(); });
     }
+    trattePiano().forEach((tr, k) => {
+      const d = piano.decolli && piano.decolli[tr.chiave];
+      if (!d) return;
+      const h = L.marker(d, { draggable: true, icon: L.divIcon({ className: 'decollo-icona tratta', html: 'H' + (k + 1), iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(vertici);
+      h.bindTooltip(`${t('simDecollo')}: ${tr.nome}`);
+      h.on('dragend', () => { piano.decolli[tr.chiave] = [h.getLatLng().lat, h.getLatLng().lng]; rendiDecolli(); ricalcola(); });
+    });
     piano.blocchi.forEach((b, i) => {
       const colore = COLORI[i % COLORI.length];
       const r = risultato && risultato.blocchi[i];
@@ -453,14 +478,16 @@
   function costruisciTappe() {
     const tappe = [];
     if (!risultato) return tappe;
-    let decollo = piano.decollo;
+    let primo = piano.decollo;
     piano.blocchi.forEach((b, i) => {
       const r = risultato.blocchi[i];
       if (!acceso(b) || !r || !r.punti || r.punti.length < 2) return;
-      if (!decollo) decollo = r.punti[0];
+      if (!primo) primo = r.punti[0];
       const tratte = r.tratte && r.tratte.length ? r.tratte : [{ numero: 1, totale: 1, da: 0, a: r.punti.length - 1 }];
       tratte.forEach(tr => {
         const rotta = r.punti.slice(tr.da, tr.a + 1);
+        // il decollo della tratta, se ha il suo; altrimenti l'H generale, o il primo punto del piano
+        const decollo = (piano.decolli && piano.decolli[`${i}-${tr.numero}`]) || primo;
         const scatti = b.modo === 'per_punto' ? rotta : lungoLaRotta(rotta, r.passo || 20);
         const sosta = b.modo !== 'per_punto' && !r.poi;
         // i tratti, uno dopo l'altro, ciascuno con durata e posizione iniziale e finale
@@ -560,6 +587,36 @@
   $('simPausa').onclick = () => { if (sim.attiva) { sim.pausa = !sim.pausa; $('simPausa').classList.toggle('attivo', sim.pausa); } };
   $('simFerma').onclick = () => { fermaSim(); $('simStato').textContent = ''; };
   $('decollo').onclick = () => { modoMappa = { tipo: 'decollo' }; istruzione(); };
+
+  /** Le tratte del piano nell'ordine di volo, con la chiave «blocco-numero» che usa anche il server. */
+  function trattePiano() {
+    const out = [];
+    if (!risultato) return out;
+    piano.blocchi.forEach((b, i) => {
+      const r = risultato.blocchi[i];
+      if (!acceso(b) || !r || !r.punti || r.punti.length < 2) return;
+      const tratte = r.tratte && r.tratte.length ? r.tratte : [{ numero: 1, totale: 1 }];
+      tratte.forEach(tr => out.push({ chiave: `${i}-${tr.numero}`, nome: t('trattaDi', b.nome || t(b.tipo), tr.numero, tr.totale) }));
+    });
+    return out;
+  }
+  function rendiDecolli() {
+    const tratte = trattePiano();
+    $('decolli').innerHTML = tratte.length ? tratte.map((tr, k) => {
+      const proprio = piano.decolli && piano.decolli[tr.chiave];
+      const stato = proprio ? `<span class="proprio">H${k + 1} · ${t('decolloProprio')}</span>` : (piano.decollo ? t('decolloGenerale') : t('decolloPrimo'));
+      return `<div class="riga"><span class="tratta-nome"><b>${k + 1}.</b> ${tr.nome} · ${stato}</span>` +
+             `<button data-decollo="${tr.chiave}" data-nome="${tr.nome.replace(/"/g, '&quot;')}">📍 ${t('decolloTratta')}</button>` +
+             (proprio ? `<button data-togli="${tr.chiave}">${t('decolloTogli')}</button>` : '') + `</div>`;
+    }).join('') : `<p class="messaggio">${t('decolliNiente')}</p>`;
+  }
+  $('decolli').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.decollo) { modoMappa = { tipo: 'decolloTratta', chiave: b.dataset.decollo, nome: b.dataset.nome }; istruzione(); }
+    else if (b.dataset.togli && piano.decolli) { delete piano.decolli[b.dataset.togli]; rendiDecolli(); ricalcola(); }
+  });
+  document.addEventListener('piano-ricalcolato', rendiDecolli);
 
   // ---------------------------------------------------------------- testa: nome, camera, batteria
   $('nome').value = piano.nome || '';
@@ -785,8 +842,10 @@
       camere = await (await api('/api/piano/camere')).json();
       // due gruppi: i droni che l'app Android pilota, e quelli che volano il KMZ solo da DJI Fly
       const opzione = c => `<option value="${c.id}" ${c.id === piano.camera ? 'selected' : ''}>${c.nome}</option>`;
-      $('camera').innerHTML = `<optgroup label="${t('gruppoSdk')}">${camere.filter(c => !c.soloFly).map(opzione).join('')}</optgroup>`
-        + `<optgroup label="${t('gruppoFly')}">${camere.filter(c => c.soloFly).map(opzione).join('')}</optgroup>`;
+      const gruppo = g => camere.filter(c => (c.gruppo || (c.soloFly ? 'fly' : 'sdk')) === g).map(opzione).join('');
+      $('camera').innerHTML = `<optgroup label="${t('gruppoSdk')}">${gruppo('sdk')}</optgroup>`
+        + `<optgroup label="${t('gruppoFly')}">${gruppo('fly')}</optgroup>`
+        + `<optgroup label="${t('gruppoAltro')}">${gruppo('altro')}</optgroup>`;
       aggiornaCamera();
     } catch (e) { messaggio(t('errore', e.message), true); }
     await elencaSalvati();

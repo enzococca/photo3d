@@ -299,6 +299,70 @@ public struct ServerClient: Sendable {
         return try Self.decode((data, http))
     }
 
+    // MARK: - Il piano di volo del drone
+
+    public func flightPlansRequest() -> URLRequest { request("GET", "/api/piani") }
+
+    public func flightPlanRequest(id: String) -> URLRequest { request("GET", "/api/piani/\(id)") }
+
+    public func flightLegsRequest(plan: Data) -> URLRequest {
+        var r = request("POST", "/api/piano/dji-fly/tratte")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = plan
+        return r
+    }
+
+    /// Il file del piano nel formato chiesto: lo zip di tutte le tratte, o la sola tratta `leg`
+    /// (posizione nell'ordine di volo, da 0) come file nudo, che è quello che si condivide con
+    /// FreeFlight 7 o si copia in DJI Fly.
+    public func flightExportRequest(format: FlightPlanFormat, plan: Data, leg: Int? = nil) -> URLRequest {
+        var r = request("POST", "/api/piano/esporta/\(format.rawValue)")
+        if let leg, let url = r.url, var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            comps.queryItems = [URLQueryItem(name: "tratta", value: String(leg))]
+            r.url = comps.url
+        }
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = plan
+        r.timeoutInterval = 60
+        return r
+    }
+
+    public func flightPlans() async throws -> [FlightPlanSummary] {
+        try Self.decode(try await transport.send(flightPlansRequest()))
+    }
+
+    /// Il piano com'è salvato sul server, JSON grezzo: l'app non lo interpreta, lo rimanda al
+    /// server per farsi dare tratte e file.
+    public func flightPlan(id: String) async throws -> Data {
+        let (data, http) = try await transport.send(flightPlanRequest(id: id))
+        guard (200..<300).contains(http.statusCode) else {
+            throw ServerClientError.httpStatus(http.statusCode, Self.detail(from: data))
+        }
+        return data
+    }
+
+    public func flightLegs(plan: Data) async throws -> [FlightLeg] {
+        try Self.decode(try await transport.send(flightLegsRequest(plan: plan)))
+    }
+
+    public func flightExport(format: FlightPlanFormat, plan: Data, leg: Int? = nil) async throws -> ExportedFile {
+        let (data, http) = try await transport.send(flightExportRequest(format: format, plan: plan, leg: leg))
+        guard (200..<300).contains(http.statusCode) else {
+            throw ServerClientError.httpStatus(http.statusCode, Self.detail(from: data))
+        }
+        return ExportedFile(filename: Self.filename(from: http) ?? "piano.\(format.fileExtension)", data: data)
+    }
+
+    /// Il nome del file dal Content-Disposition (`attachment; filename="x.kmz"`).
+    public static func filename(from http: HTTPURLResponse) -> String? {
+        guard let header = http.value(forHTTPHeaderField: "Content-Disposition") else { return nil }
+        guard let range = header.range(of: "filename=\"") else { return nil }
+        let rest = header[range.upperBound...]
+        guard let end = rest.firstIndex(of: "\"") else { return nil }
+        let name = String(rest[..<end])
+        return name.isEmpty ? nil : name
+    }
+
     // MARK: - Helpers
 
     private static func decode<T: Decodable>(_ result: (Data, HTTPURLResponse)) throws -> T {

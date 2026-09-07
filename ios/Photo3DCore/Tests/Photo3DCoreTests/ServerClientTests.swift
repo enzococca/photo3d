@@ -54,6 +54,39 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
         #expect(finishBody == ["expectedPhotoCount": 12])
     }
 
+    @Test func flightPlanRequests() async throws {
+        let transport = MockTransport()
+        transport.responses = [
+            (200, #"[{"id":"tell-tuqan","nome":"Tell Tuqan","salvato":"2026-09-07T10:00:00Z","blocchi":2,"blocchiTotali":3,"scatti":812,"minuti":61.5,"batterie":3.4}]"#),
+            (200, #"{"nome":"Tell Tuqan","camera":"mini4pro","blocchi":[]}"#),
+            (200, #"[{"chiave":"0-1","blocco":0,"nome":"tell-tuqan-1-a-nadirale-tratta1.kmz","numero":1,"totale":2,"punti":18,"scatti":320,"minuti":17.2,"decollo":[35.82,36.95],"byte":9000}]"#),
+        ]
+        let (client, _) = makeClient(transport)
+        let plans = try await client.flightPlans()
+        #expect(plans.count == 1 && plans[0].id == "tell-tuqan" && plans[0].scatti == 812 && plans[0].blocchi == 2)
+        #expect(transport.requests[0].url?.path == "/api/piani" && transport.requests[0].httpMethod == "GET")
+
+        let json = try await client.flightPlan(id: "tell-tuqan")
+        #expect(String(decoding: json, as: UTF8.self).contains("mini4pro"))
+        #expect(transport.requests[1].url?.path == "/api/piani/tell-tuqan")
+
+        let legs = try await client.flightLegs(plan: json)
+        #expect(legs.count == 1 && legs[0].id == "0-1" && legs[0].punti == 18 && legs[0].decollo == [35.82, 36.95])
+        #expect(transport.requests[2].httpMethod == "POST" && transport.requests[2].httpBody == json)
+        #expect(transport.requests[2].value(forHTTPHeaderField: "Content-Type") == "application/json")
+
+        let zip = client.flightExportRequest(format: .litchi, plan: json)
+        #expect(zip.url?.absoluteString == "http://172.16.13.84:8765/api/piano/esporta/litchi")
+        let single = client.flightExportRequest(format: .mavlink, plan: json, leg: 2)
+        #expect(single.url?.absoluteString == "http://172.16.13.84:8765/api/piano/esporta/mavlink?tratta=2")
+        #expect(single.httpBody == json && FlightPlanFormat.mavlink.fileExtension == "mavlink")
+
+        let http = HTTPURLResponse(url: single.url!, statusCode: 200, httpVersion: nil,
+                                   headerFields: ["Content-Disposition": #"attachment; filename="tell-tuqan-tratta1.mavlink""#])!
+        #expect(ServerClient.filename(from: http) == "tell-tuqan-tratta1.mavlink")
+        #expect(ServerClient.filename(from: HTTPURLResponse(url: single.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!) == nil)
+    }
+
     @Test func createSessionRequestBody() throws {
         let (client, _) = makeClient()
         let session = CaptureSession(id: sessionID, name: "Vaso", createdAt: Date(timeIntervalSince1970: 1_787_928_612), preset: .high)

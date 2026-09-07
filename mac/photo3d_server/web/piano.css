@@ -55,3 +55,10 @@ footer { margin-top: auto; font-size: 11px; color: var(--muto); border-top: 1px 
 #flyTratte .fly-tratta { flex: 1; min-width: 120px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #flyTratte input[type=text] { flex: 1.4; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 #flyPercorso { flex: 1; }
+h3 { font-size: 13px; margin: 8px 0 0; }
+#decolli .riga { font-size: 12px; }
+#decolli .tratta-nome { flex: 1; min-width: 140px; }
+#decolli .tratta-nome b { font-weight: 600; }
+#decolli .tratta-nome .proprio { color: var(--accento); }
+#decolli button { padding: 3px 8px; font-size: 12px; }
+.decollo-icona.tratta { border-style: dashed; font-size: 11px; line-height: 18px; }

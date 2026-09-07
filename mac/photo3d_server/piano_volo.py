@@ -127,6 +127,13 @@ class Camera:
     megapixel_alta: Optional[int] = None
     # il Mobile SDK non lo conosce: il KMZ si vola solo da DJI Fly, copiato nel telecomando
     solo_fly: bool = False
+    # non è un DJI: si vola con l'app del produttore (o QGroundControl, Litchi), con i file
+    # di formati_volo; qui il profilo serve per quota, passo fra gli scatti e GSD
+    app: str = ""
+
+    @property
+    def gruppo(self) -> str:
+        return "altro" if self.app else ("fly" if self.solo_fly else "sdk")
 
     def impronta(self, quota: float) -> float:
         return self.larghezza_mm / self.focale_mm * quota
@@ -146,7 +153,8 @@ class Camera:
     def json(self) -> dict:
         return {"id": self.id, "nome": self.nome, "altaRisoluzione": self.pixel_alta is not None,
                 "intervalloMinimo": self.intervallo_min, "intervalloMinimoAlta": self.intervallo_min_alta,
-                "megapixelAlta": self.megapixel_alta, "enterprise": self.enterprise, "soloFly": self.solo_fly}
+                "megapixelAlta": self.megapixel_alta, "enterprise": self.enterprise, "soloFly": self.solo_fly,
+                "gruppo": self.gruppo, "app": self.app}
 
 
 CAMERE: list[Camera] = [
@@ -169,6 +177,13 @@ CAMERE: list[Camera] = [
     Camera("air3s", "DJI Air 3S (grandangolo)", 13.2, 9.9, 9.2, 4096, 8192, megapixel_alta=50, solo_fly=True),
     Camera("mavic3", "DJI Mavic 3 / Classic / Pro (Hasselblad)", 17.3, 13.0, 12.29, 5280, solo_fly=True),
     Camera("mavic4pro", "DJI Mavic 4 Pro (Hasselblad 28 mm)", 17.3, 11.5, 14.3, 6144, 12288, megapixel_alta=100, solo_fly=True),
+    # Non DJI: si vola con l'app del produttore, QGroundControl o Litchi, coi file di formati_volo.
+    # Sensori dalle schede tecniche, focali dall'equivalente 35 mm; le cadenze minime sono prudenti.
+    Camera("autel_evo2pro", "Autel EVO II Pro (V3)", 13.2, 8.8, 10.6, 5472, app="Autel Explorer"),        # 1", 20 MP, 29 mm equiv.
+    Camera("autel_liteplus", "Autel EVO Lite+", 13.2, 8.8, 10.6, 5472, app="Autel Sky"),                    # 1", 20 MP, 29 mm equiv.
+    Camera("anafi", "Parrot Anafi / Anafi USA (grandangolo)", 5.8, 4.3, 4.3, 5344, app="FreeFlight 6"),   # 1/2.4", 21 MP, 26 mm equiv.
+    Camera("anafi_ai", "Parrot Anafi Ai", 6.4, 4.8, 4.4, 4000, 8000, megapixel_alta=48, app="FreeFlight 7"),  # 1/2", 48 MP, 24 mm equiv.
+    Camera("skydio2", "Skydio 2 / 2+", 6.2, 4.6, 3.6, 4056, app="Skydio"),                                  # 1/2.3", 12 MP, 20 mm equiv.
     Camera("altro", "Altro drone (24 mm equivalenti)", 9.6, 7.2, 6.7, 4000),
 ]
 
@@ -597,9 +612,13 @@ def _descrizione(p: Percorso) -> str:
             f"{p.minuti():.0f} min, velocita {_num(p.velocita_effettiva)} m/s{coda}")
 
 
-def kml(percorsi: list[Percorso], titolo: str) -> str:
+def kml(percorsi: list[Percorso], titolo: str, decolli: Optional[list[tuple[str, Punto]]] = None) -> str:
+    """Le rotte del piano, e i punti di decollo se ci sono: sul campo si vede dove mettersi."""
     out = ['<?xml version="1.0" encoding="UTF-8"?>\n',
            f'<kml xmlns="{NS_KML}"><Document><name>{_xml(titolo)}</name>\n']
+    for nome, (lat, lon) in decolli or []:
+        out.append(f"<Placemark><name>{_xml(nome)}</name><description>decollo</description>"
+                   f"<Point><coordinates>{lon:.7f},{lat:.7f},0</coordinates></Point></Placemark>\n")
     for p in percorsi:
         coord = " ".join(f"{lon:.7f},{lat:.7f},{_num(p.quota)}" for lat, lon in p.punti)
         out.append(f"<Placemark><name>{_xml(p.nome)}</name><description>{_xml(_descrizione(p))}</description>\n"
@@ -947,19 +966,71 @@ def slug(nome: str) -> str:
     return s[:40] or "piano"
 
 
+@dataclass(frozen=True)
+class TrattaDelPiano:
+    """Una tratta da volare, col suo posto nel piano: il blocco di origine, la chiave con cui la
+    pagina le assegna un decollo, il nome dei file che ne escono e il decollo (suo, o generale)."""
+    indice_blocco: int
+    chiave: str
+    nome_file: str
+    numero: int
+    totale: int
+    percorso: Percorso
+    decollo: Optional[Punto] = None
+
+    def json(self) -> dict:
+        return {"chiave": self.chiave, "blocco": self.indice_blocco, "nome": self.nome_file, "numero": self.numero,
+                "totale": self.totale, "punti": len(self.percorso.punti), "scatti": self.percorso.scatti(),
+                "minuti": round(self.percorso.minuti(), 1), "decollo": list(self.decollo) if self.decollo else None}
+
+
+def decollo_del_piano(piano: dict) -> Optional[Punto]:
+    d = piano.get("decollo")
+    return (float(d[0]), float(d[1])) if d else None
+
+
+def tratte_del_piano(piano: dict) -> list[TrattaDelPiano]:
+    """Le tratte di ogni blocco acceso, nell'ordine di volo. La chiave è «indice del blocco-numero
+    della tratta»; il decollo è quello scelto per la tratta in `decolli`, altrimenti quello del piano."""
+    base = slug(piano.get("nome", "piano"))
+    minuti = float(piano.get("minutiBatteria", 18))
+    generale = decollo_del_piano(piano)
+    decolli = piano.get("decolli") or {}
+    attivi = [(i, b) for i, b in enumerate(piano.get("blocchi", [])) if attivo(b)]
+    out: list[TrattaDelPiano] = []
+    for k, (i, b) in enumerate(attivi):
+        p, _ = percorso_da_blocco(b, piano)
+        tratte = p.tratte(minuti)
+        for t in tratte:
+            nome = f"{base}-{k + 1}-{slug(p.nome)}" if len(attivi) > 1 else base
+            nome_file = nome if len(tratte) == 1 else f"{nome}-tratta{t.numero}"
+            chiave = f"{i}-{t.numero}"
+            d = decolli.get(chiave)
+            decollo = (float(d[0]), float(d[1])) if d else generale
+            out.append(TrattaDelPiano(i, chiave, nome_file, t.numero, t.totale, t.percorso, decollo))
+    return out
+
+
 def kmz_per_tratta(piano: dict) -> list[tuple[str, bytes]]:
     """Un KMZ per tratta di ogni blocco acceso, nell'ordine di volo: nome del file e byte."""
     cam = camera(piano.get("camera", "mini4pro"))
-    base = slug(piano.get("nome", "piano"))
-    percorsi = percorsi_del_piano(piano)
-    out: list[tuple[str, bytes]] = []
-    for k, p in enumerate(percorsi):
-        tratte = p.tratte(float(piano.get("minutiBatteria", 18)))
-        for t in tratte:
-            nome = f"{base}-{k + 1}-{slug(p.nome)}" if len(percorsi) > 1 else base
-            nome_file = f"{nome}.kmz" if len(tratte) == 1 else f"{nome}-tratta{t.numero}.kmz"
-            out.append((nome_file, kmz(t.percorso, cam)))
+    return [(f"{t.nome_file}.kmz", kmz(t.percorso, cam)) for t in tratte_del_piano(piano)]
+
+
+def decolli_del_piano(piano: dict) -> list[tuple[str, Punto]]:
+    """I punti di decollo da mettere nel KML: quello generale e quelli scelti per singole tratte."""
+    out: list[tuple[str, Punto]] = []
+    generale = decollo_del_piano(piano)
+    if generale:
+        out.append(("Decollo", generale))
+    for t in tratte_del_piano(piano):
+        if t.decollo and t.decollo != generale:
+            out.append((f"Decollo {t.nome_file}", t.decollo))
     return out
+
+
+def kml_del_piano(piano: dict, titolo: Optional[str] = None) -> str:
+    return kml(percorsi_del_piano(piano), titolo or piano.get("nome", "piano"), decolli_del_piano(piano))
 
 
 def zip_kmz(piano: dict) -> bytes:
@@ -969,7 +1040,7 @@ def zip_kmz(piano: dict) -> bytes:
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
         for nome_file, dati in kmz_per_tratta(piano):
             z.writestr(nome_file, dati)
-        z.writestr(f"{base}.kml", kml(percorsi_del_piano(piano), piano.get("nome", "piano")))
+        z.writestr(f"{base}.kml", kml_del_piano(piano))
     return buffer.getvalue()
 
 
@@ -1011,7 +1082,7 @@ class Piani:
         percorsi = percorsi_del_piano(piano)
         aree = aree_attive(piano)
         (d / "piano.json").write_text(json.dumps(piano, ensure_ascii=False, indent=1), encoding="utf-8")
-        (d / "piano.kml").write_text(kml(percorsi, piano.get("nome", id_)), encoding="utf-8")
+        (d / "piano.kml").write_text(kml_del_piano(piano, piano.get("nome", id_)), encoding="utf-8")
         (d / "piano.geojson").write_text(geojson(percorsi, cam, alta, aree), encoding="utf-8")
         (d / "piano-kmz.zip").write_bytes(zip_kmz(piano))
         return id_

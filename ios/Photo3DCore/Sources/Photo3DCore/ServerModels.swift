@@ -243,3 +243,59 @@ public struct GCPPoints: Codable, Sendable, Equatable {
         self.points = points
     }
 }
+
+// MARK: - Il piano di volo del drone (il pianificatore sul server)
+
+/// Una voce dell'elenco dei piani salvati sul server (`GET /api/piani`).
+public struct FlightPlanSummary: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var nome: String
+    public var salvato: String?
+    public var blocchi: Int?
+    public var scatti: Int?
+    public var minuti: Double?
+    public var batterie: Double?
+
+    public init(id: String, nome: String, salvato: String? = nil, blocchi: Int? = nil, scatti: Int? = nil,
+                minuti: Double? = nil, batterie: Double? = nil) {
+        self.id = id; self.nome = nome; self.salvato = salvato; self.blocchi = blocchi
+        self.scatti = scatti; self.minuti = minuti; self.batterie = batterie
+    }
+}
+
+/// Una tratta del piano nell'ordine di volo (`POST /api/piano/dji-fly/tratte`): la chiave
+/// «blocco-numero» è la stessa del pianificatore, il nome è quello del file KMZ.
+public struct FlightLeg: Codable, Hashable, Sendable, Identifiable {
+    public var chiave: String
+    public var nome: String
+    public var numero: Int
+    public var totale: Int
+    public var blocco: Int
+    public var punti: Int
+    public var scatti: Int
+    public var minuti: Double
+    public var decollo: [Double]?
+    public var id: String { chiave }
+}
+
+/// I formati in cui il server scrive una tratta: il KMZ di DJI Fly, il piano di QGroundControl
+/// (ArduPilot e PX4), il MAVLink di Parrot (FreeFlight 7) e il CSV di Litchi.
+public enum FlightPlanFormat: String, CaseIterable, Sendable {
+    case kmz, plan, mavlink, litchi
+
+    public var fileExtension: String {
+        switch self {
+        case .kmz: "kmz"
+        case .plan: "plan"
+        case .mavlink: "mavlink"
+        case .litchi: "csv"
+        }
+    }
+}
+
+/// Un file esportato dal server, col nome che il server gli ha dato.
+public struct ExportedFile: Sendable {
+    public var filename: String
+    public var data: Data
+    public init(filename: String, data: Data) { self.filename = filename; self.data = data }
+}

@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "%.1f batterie": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%.1f batteries"
+          }
+        }
+      }
+    },
     "%@ + retro": {
       "localizations": {
         "en": {
@@ -37,6 +47,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld ground control points on the Mac"
+          }
+        }
+      }
+    },
+    "%lld punti · %lld scatti · %lld min": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld points · %lld shots · %lld min"
+          }
+        }
+      }
+    },
+    "%lld scatti": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld shots"
           }
         }
       }
@@ -271,6 +301,16 @@
         }
       }
     },
+    "Cambia cartella…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change folder…"
+          }
+        }
+      }
+    },
     "Cambia destinazione": {
       "localizations": {
         "en": {
@@ -371,12 +411,42 @@
         }
       }
     },
+    "Condividi la singola tratta con FreeFlight 7: si apre nel Flight Plan. Foto in GPS-lapse, una ogni tot metri.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share the single leg with FreeFlight 7: it opens in Flight Plan. GPS-lapse photos, one every N metres."
+          }
+        }
+      }
+    },
+    "Condividi la tratta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share the leg"
+          }
+        }
+      }
+    },
     "Condividi modello (OBJ)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Share model (OBJ)"
+          }
+        }
+      }
+    },
+    "Condividi tutte le tratte (zip)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share all the legs (zip)"
           }
         }
       }
@@ -407,6 +477,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Point coordinates"
+          }
+        }
+      }
+    },
+    "Copia in DJI Fly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy into DJI Fly"
+          }
+        }
+      }
+    },
+    "Copia nelle missioni di DJI Fly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy into DJI Fly's missions"
+          }
+        }
+      }
+    },
+    "Copiate %lld tratte. Riapri DJI Fly: le trovi nella libreria delle missioni.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied %lld legs. Reopen DJI Fly: they are in the mission library."
           }
         }
       }
@@ -491,6 +591,16 @@
         }
       }
     },
+    "Dopo %lld tratte: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "After %lld legs: %@"
+          }
+        }
+      }
+    },
     "Dove salvare": {
       "localizations": {
         "en": {
@@ -507,6 +617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Where to save on the Mac"
+          }
+        }
+      }
+    },
+    "Drone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drone"
           }
         }
       }
@@ -641,12 +761,32 @@
         }
       }
     },
+    "File per l'app di volo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Files for the flight app"
+          }
+        }
+      }
+    },
     "Fine": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Done"
+          }
+        }
+      }
+    },
+    "Formato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
           }
         }
       }
@@ -707,6 +847,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "The Mac hasn't received all photos yet: use “Send again”."
+          }
+        }
+      }
+    },
+    "Il file di DJI Fly, uno per tratta. Con l'RC 2 si copia dal computer; sull'iPhone usa «Copia in DJI Fly» qui sotto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DJI Fly's file, one per leg. With the RC 2 copy it from the computer; on the iPhone use “Copy into DJI Fly” below."
+          }
+        }
+      }
+    },
+    "Importa il CSV nel Mission Hub di Litchi (flylitchi.com/hub): la missione compare nell'app.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import the CSV in Litchi's Mission Hub (flylitchi.com/hub): the mission shows up in the app."
           }
         }
       }
@@ -871,12 +1031,42 @@
         }
       }
     },
+    "KMZ · DJI Fly": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "KMZ · DJI Fly"
+          }
+        }
+      }
+    },
+    "L'app non pilota il drone: prepara i file e li mette dove l'app di volo li legge.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app does not fly the drone: it prepares the files and puts them where the flight app reads them."
+          }
+        }
+      }
+    },
     "La ricostruzione tiene solo l'oggetto. Dopo la prima foto potrai toccare l'oggetto nel dettaglio.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "The reconstruction keeps only the object. After the first photo you can tap the object in the details."
+          }
+        }
+      }
+    },
+    "La stessa missione è scelta per due tratte.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same mission is chosen for two legs."
           }
         }
       }
@@ -917,6 +1107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Language"
+          }
+        }
+      }
+    },
+    "Litchi · DJI senza waypoint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Litchi · DJI without waypoints"
           }
         }
       }
@@ -1091,6 +1291,16 @@
         }
       }
     },
+    "Nell'app File: Sul mio iPhone → DJI Fly → wayline_mission. Ogni tratta va al posto di una missione salvata in DJI Fly, col nome della sua cartella.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the Files app: On My iPhone → DJI Fly → wayline_mission. Each leg replaces a mission saved in DJI Fly, taking its folder name."
+          }
+        }
+      }
+    },
     "Nessun Mac trovato sulla rete": {
       "localizations": {
         "en": {
@@ -1101,12 +1311,32 @@
         }
       }
     },
+    "Nessun piano sul server. Disegnalo nel pianificatore (Pianifica il volo…) e salvalo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No plan on the server. Draw it in the planner (Plan a flight…) and save it."
+          }
+        }
+      }
+    },
     "Nessuna intersezione lungo questa linea.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "No intersection along this line."
+          }
+        }
+      }
+    },
+    "Nessuna missione qui dentro: salva in DJI Fly una missione qualsiasi per ogni tratta, poi torna qui.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No mission in here: save any mission in DJI Fly for each leg, then come back."
           }
         }
       }
@@ -1251,12 +1481,42 @@
         }
       }
     },
+    "Parrot · FreeFlight 7": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parrot · FreeFlight 7"
+          }
+        }
+      }
+    },
     "Per unire, invia prima le foto al Mac.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "To merge, send the photos to the Mac first."
+          }
+        }
+      }
+    },
+    "Piano dal server": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan from the server"
+          }
+        }
+      }
+    },
+    "Piano di volo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flight plan"
           }
         }
       }
@@ -1347,6 +1607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ground control points (GCP)…"
+          }
+        }
+      }
+    },
+    "QGroundControl · ArduPilot, PX4": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QGroundControl · ArduPilot, PX4"
           }
         }
       }
@@ -1581,12 +1851,32 @@
         }
       }
     },
+    "Scegli la cartella wayline_mission di DJI Fly…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick DJI Fly's wayline_mission folder…"
+          }
+        }
+      }
+    },
     "Scegli la foto dove il riferimento si vede meglio: pizzica per ingrandire, poi tocca le due estremità.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
             "value": "Pick the photo where the reference is clearest: pinch to zoom, then tap both ends."
+          }
+        }
+      }
+    },
+    "Scegli…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose…"
           }
         }
       }
@@ -1637,6 +1927,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Server unreachable."
+          }
+        }
+      }
+    },
+    "Server non raggiungibile: il piano si disegna sul computer, nel pianificatore del server.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server unreachable: the plan is drawn on the computer, in the server's planner."
           }
         }
       }
@@ -1707,6 +2007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Background"
+          }
+        }
+      }
+    },
+    "Si apre in QGroundControl o Mission Planner e si carica sul drone. Lo scatto a distanza lo fa l'autopilota.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opens in QGroundControl or Mission Planner and uploads to the drone. Distance triggering is done by the autopilot."
           }
         }
       }
@@ -1907,6 +2217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Access token (tunnel only)"
+          }
+        }
+      }
+    },
+    "Tratte": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Legs"
           }
         }
       }

@@ -8,6 +8,7 @@ struct SessionListView: View {
     @State private var showNewSession = false
     @State private var showSettings = false
     @State private var showServerBrowser = false
+    @State private var showDrone = false
     @State private var path: [UUID] = []
     @State private var capturing: CaptureSession?
     @State private var importing: CaptureSession?
@@ -43,6 +44,10 @@ struct SessionListView: View {
                     Button { showServerBrowser = true } label: { Image(systemName: "externaldrive.badge.wifi") }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button { showDrone = true } label: { Image(systemName: "airplane") }
+                        .accessibilityLabel("Drone")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button { showNewSession = true } label: { Image(systemName: "plus") }
                 }
             }
@@ -75,6 +80,9 @@ struct SessionListView: View {
                 ServerSessionsSheet(endpoint: settings.endpoint(discovered: discovery.servers)) { id in
                     path = [id]
                 }
+            }
+            .sheet(isPresented: $showDrone) {
+                DroneView(endpoint: settings.endpoint(discovered: discovery.servers))
             }
         }
         .task {

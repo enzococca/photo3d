@@ -155,7 +155,10 @@ cadenza della camera, con un interruttore per accenderlo o spegnerlo. I piani sa
 `<root>/piani/<nome>/` (JSON, KML, GeoJSON, zip dei KMZ per tratta, scritti come li scrive DJI Fly:
 li volano Mini 4 Pro, Mini 5 Pro, Air 3/3S, Mavic 3 e 4 Pro, copiati nel telecomando) e l'app
 Android li scarica con **Piano dal server**. API: `POST /api/piano/calcola`,
-`POST /api/piano/importa`, `POST /api/piano/esporta/{kml,geojson,kmz}`, `GET/PUT/DELETE /api/piani/{id}`.
+`POST /api/piano/importa`, `POST /api/piano/esporta/{kml,geojson,kmz,plan,mavlink,litchi}` (con `?tratta=N` il file
+della singola tratta), `POST /api/piano/dji-fly/{tratte,copia,zip}`, `GET /api/piano/dji-fly/cartelle`,
+`GET/PUT/DELETE /api/piani/{id}`. I formati per gli altri droni (QGroundControl, Parrot, Litchi) sono in
+`formati_volo.py`, la copia nel telecomando in `dji_fly.py`.
 La logica è in `mac/photo3d_server/piano_volo.py`, gemella di `Missione.kt` nell'app Android.
 
 ## App iOS

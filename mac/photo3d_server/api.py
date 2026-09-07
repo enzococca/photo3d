@@ -16,7 +16,7 @@ from . import config as config_mod
 from .config import ENGINE_NAMES, PRESET_NAMES, Settings, destinations
 from .engines import install as engine_install
 from .engines import registry as engine_registry
-from . import dji_fly, piano_volo
+from . import dji_fly, formati_volo, piano_volo
 from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
 PROGRESS_INSTALL_RE = re.compile(r"PROGRESS install ([0-9.]+)")
@@ -523,26 +523,38 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         }
 
     @app.post("/api/piano/esporta/{formato}")
-    def esporta_piano(formato: str, piano: dict):
+    def esporta_piano(formato: str, piano: dict, tratta: int = -1):
+        """I file del piano: KML e GeoJSON interi; KMZ (DJI), plan (QGroundControl), mavlink
+        (Parrot) e litchi (CSV) uno per tratta, in uno zip, oppure il file di una sola tratta con
+        `tratta` (posizione nell'ordine di volo, da 0), come serve al telefono."""
         nome = piano_volo.slug(piano.get("nome", "piano"))
         cam = piano_volo.camera(piano.get("camera", "mini4pro"))
         try:
             if formato == "kml":
-                dati = piano_volo.kml(piano_volo.percorsi_del_piano(piano), piano.get("nome", nome)).encode("utf-8")
-                tipo, estensione = "application/vnd.google-earth.kml+xml", "kml"
+                dati = piano_volo.kml_del_piano(piano, piano.get("nome", nome)).encode("utf-8")
+                tipo, nome_file = "application/vnd.google-earth.kml+xml", f"{nome}.kml"
             elif formato == "geojson":
                 dati = piano_volo.geojson(piano_volo.percorsi_del_piano(piano), cam, bool(piano.get("alta")),
                                           piano_volo.aree_attive(piano)).encode("utf-8")
-                tipo, estensione = "application/geo+json", "geojson"
-            elif formato == "kmz":
-                dati = piano_volo.zip_kmz(piano)
-                tipo, estensione = "application/zip", "kmz.zip"
+                tipo, nome_file = "application/geo+json", f"{nome}.geojson"
+            elif formato in ("kmz", *formati_volo.FORMATI):
+                if tratta >= 0:
+                    file = (piano_volo.kmz_per_tratta(piano) if formato == "kmz"
+                            else formati_volo.file_per_tratta(piano, formato))
+                    if tratta >= len(file):
+                        raise HTTPException(status_code=404, detail=f"Il piano ha {len(file)} tratte")
+                    nome_file, dati = file[tratta]
+                    tipo = "application/vnd.google-earth.kmz" if formato == "kmz" else formati_volo.FORMATI[formato][1]
+                elif formato == "kmz":
+                    dati, tipo, nome_file = piano_volo.zip_kmz(piano), "application/zip", f"{nome}.kmz.zip"
+                else:
+                    dati, tipo, nome_file = formati_volo.zip_formato(piano, formato), "application/zip", f"{nome}-{formato}.zip"
             else:
-                raise HTTPException(status_code=404, detail="Formato sconosciuto: kml, geojson o kmz")
+                raise HTTPException(status_code=404, detail="Formato sconosciuto: kml, geojson, kmz, plan, mavlink o litchi")
         except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
             raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
         return Response(content=dati, media_type=tipo,
-                        headers={"Content-Disposition": f'attachment; filename="{nome}.{estensione}"'})
+                        headers={"Content-Disposition": f'attachment; filename="{nome_file}"'})
 
     # ---- il KMZ dentro DJI Fly: la cartella dei waypoint del telecomando o del telefono
 
@@ -582,9 +594,20 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     @app.post("/api/piano/dji-fly/tratte")
     def dji_fly_tratte(piano: dict) -> list:
-        """Le tratte che finirebbero in DJI Fly: nome del file, byte e waypoint."""
-        return [{"nome": nome, "byte": len(dati), "punti": dji_fly.punti_del_kmz(dati)[0]}
-                for nome, dati in _tratte_kmz(piano)]
+        """Le tratte del piano nell'ordine di volo: chiave, nome del file, punti, scatti, minuti,
+        decollo; per DJI Fly anche il nome del KMZ e i suoi byte."""
+        try:
+            tratte = piano_volo.tratte_del_piano(piano)
+        except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
+            raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
+        cam = piano_volo.camera(piano.get("camera", "mini4pro"))
+        out = []
+        for t in tratte:
+            dati = piano_volo.kmz(t.percorso, cam)
+            voce = t.json()
+            voce.update({"nome": f"{t.nome_file}.kmz", "byte": len(dati)})
+            out.append(voce)
+        return out
 
     @app.post("/api/piano/dji-fly/copia")
     def dji_fly_copia(corpo: dict) -> dict:

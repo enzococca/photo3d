@@ -41,6 +41,9 @@
       <button data-esporta="kml">KML</button>
       <button data-esporta="geojson">GeoJSON</button>
       <button data-esporta="kmz" data-t="kmzZip">KMZ per DJI (zip)</button>
+      <button data-esporta="plan" data-t="planZip">QGroundControl (.plan)</button>
+      <button data-esporta="mavlink" data-t="mavlinkZip">Parrot (.mavlink)</button>
+      <button data-esporta="litchi" data-t="litchiZip">Litchi (.csv)</button>
     </div>
   </section>
 
@@ -97,6 +100,11 @@
     </div>
     <progress id="simBarra" value="0" max="1" style="width:100%"></progress>
     <p id="simStato" class="messaggio"></p>
+    <div class="riga fra">
+      <h3 data-t="decolliTitolo">Decollo per tratta</h3>
+      <span class="messaggio" data-t="decolliSpiega">Se fra una batteria e l'altra ti sposti, dai alla tratta il suo punto di decollo.</span>
+    </div>
+    <div id="decolli"></div>
   </section>
 
   <p id="istruzione" class="istruzione" hidden></p>
