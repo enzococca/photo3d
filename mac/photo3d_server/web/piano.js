@@ -98,7 +98,7 @@
     istruzioneDecolloTratta: ['Clicca sulla mappa il punto di decollo di %1.', 'Click the take-off point of %1 on the map.'],
     trattaDi: ['%1 · tratta %2 di %3', '%1 · leg %2 of %3'],
     decolliOttimizza: ['Ottimizza i decolli', 'Optimise take-offs'], decolliTogliTutti: ['Togli tutti', 'Remove all'],
-    s_decolliOttimizza: ['Per ogni tratta il punto a metà fra primo e ultimo waypoint (andata e ritorno più corti); le tratte con punti vicini, entro 150 m, condividono il decollo, così ci si sposta di rado. I marcatori restano trascinabili', 'For each leg the point halfway between first and last waypoint (shortest outbound and return); legs whose points fall within 150 m share the take-off, so you move rarely. Markers stay draggable'],
+    s_decolliOttimizza: ['Per ogni tratta il punto a metà fra primo e ultimo waypoint (andata e ritorno più corti); le tratte con punti vicini, entro 150 m, condividono il decollo, così ci si sposta di rado. I punti stanno fuori dagli anelli, che girano attorno al rilievo. I marcatori restano trascinabili', 'For each leg the point halfway between first and last waypoint (shortest outbound and return); legs whose points fall within 150 m share the take-off, so you move rarely. Points stay outside the orbits, which circle the mound. Markers stay draggable'],
     s_decolliTogliTutti: ['Toglie i decolli per tratta: si torna all’H generale', 'Removes the per-leg take-offs: back to the main H'],
     decolliOttimizzati: ['%1 punti di decollo per %2 tratte: andata e ritorno accorciati di %3 km in tutto. Controlla che siano posti dove puoi stare, allo stesso livello del terreno.', '%1 take-off points for %2 legs: outbound and return shortened by %3 km in all. Check they are places you can stand, at the same ground level.'],
     decolliGiaOttimi: ['I decolli sono già i più corti possibili.', 'Take-offs are already as short as they get.'],
@@ -777,6 +777,38 @@
         ultimo.tratte.push(k);
       } else gruppi.push({ punto: ideale, tratte: [k] });
     });
+    // gli anelli girano attorno al rilievo (il tell): un decollo lì dentro sarebbe in cima o sul
+    // versante, con le quote sballate; il punto si spinge fuori dal cerchio, dalla parte in cui stava
+    // Le zone da evitare: gli anelli (cerchio attorno al centro) e i percorsi chiusi con un punto di
+    // mira (il giro importato attorno al tell): dentro non si decolla, il punto si spinge fuori
+    // allontanandosi dal centro, con 40 m di margine.
+    const dentroPoligono = (p, poly) => {
+      let dentro = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]) dentro = !dentro;
+      }
+      return dentro;
+    };
+    const zone = [];
+    piano.blocchi.forEach(b => {
+      if (!acceso(b)) return;
+      if (b.tipo === 'anello' && b.centro && b.raggio) zone.push({ centro: b.centro, dentro: p => metriFra(b.centro, p) < b.raggio + 40 });
+      else if (b.tipo === 'percorso' && b.poi && b.punti && b.punti.length >= 3) {
+        const poly = b.punti;
+        zone.push({ centro: b.poi, dentro: p => dentroPoligono(p, poly) || poly.some(q => metriFra(q, p) < 40) });
+      }
+    });
+    gruppi.forEach(g => zone.forEach(z => {
+      if (!z.dentro(g.punto)) return;
+      // dal centro verso il punto, a passi di 10 m, finché non si è fuori (al più 2 km)
+      const d0 = metriFra(z.centro, g.punto);
+      const dir = d0 > 1 ? [(g.punto[0] - z.centro[0]) / d0, (g.punto[1] - z.centro[1]) / d0] : [1 / 111320, 0];
+      for (let d = d0 + 10; d <= 2000; d += 10) {
+        const q = [z.centro[0] + dir[0] * d, z.centro[1] + dir[1] * d];
+        if (!z.dentro(q)) { g.punto = q; g.spinto = true; break; }
+      }
+    }));
     let prima = 0, dopo = 0, assegnati = 0;
     const primo = piano.decollo || tratte[0].rotta[0];
     piano.decolli = piano.decolli || {};
@@ -785,7 +817,7 @@
       const attuale = piano.decolli[tr.chiave] || primo;
       const vecchio = andataRitorno(attuale, tr.rotta), nuovo = andataRitorno(g.punto, tr.rotta);
       prima += vecchio;
-      if (nuovo < vecchio - 1) { piano.decolli[tr.chiave] = g.punto; dopo += nuovo; assegnati++; } else dopo += vecchio;
+      if (nuovo < vecchio - 1 || g.spinto) { piano.decolli[tr.chiave] = g.punto; dopo += nuovo; assegnati++; } else dopo += vecchio;
     }));
     rendiDecolli(); ricalcola();
     const punti = new Set(tratte.map(tr => (piano.decolli[tr.chiave] || primo).join(','))).size;

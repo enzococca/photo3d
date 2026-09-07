@@ -289,8 +289,9 @@ tratta il suo punto (un click sulla mappa, il marcatore H1, H2… si trascina): 
 stima di batteria partono da lì, e il KML esportato segna i punti di decollo, così sul campo sai
 dove metterti. **Ottimizza i decolli** li calcola da solo: per ogni tratta il punto a metà fra primo
 e ultimo waypoint, dove andata e ritorno sommati sono più corti, e le tratte con punti vicini
-(entro 150 m) condividono il decollo, così ci si sposta di rado; il messaggio dice quanti punti
-sono usciti e quanti chilometri si risparmiano. È una proposta sulla sola distanza: controlla che
+(entro 150 m) condividono il decollo, così ci si sposta di rado, e i punti stanno **fuori dagli
+anelli**, che girano attorno al rilievo: un decollo sul tell avrebbe le quote sballate; il messaggio
+dice quanti punti sono usciti e quanti chilometri si risparmiano. È una proposta sulla sola distanza: controlla che
 siano posti dove puoi stare, allo stesso livello del terreno, e trascinali se serve; **Togli
 tutti** torna all'H generale.
 
