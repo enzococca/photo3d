@@ -196,3 +196,14 @@ def test_la_singola_tratta_riparte_da_un_waypoint(storage, settings):
     assert kmz.status_code == 200 and kmz.headers["content-disposition"].endswith('-da5.kmz"')
     assert c.post("/api/piano/esporta/mavlink", params={"tratta": 40, "da": 1}, json=p).status_code == 404
     assert c.post("/api/piano/esporta/kml", params={"tratta": 0, "da": 1}, json=p).status_code == 404
+
+
+def test_il_video_della_simulazione(storage, settings, monkeypatch):
+    import shutil
+    c = client(storage, settings)
+    monkeypatch.setattr(shutil, "which", lambda nome: None)
+    assert c.get("/api/piano/video").json() == {"ffmpeg": False}
+    assert c.post("/api/piano/video/mp4", content=b"x", headers={"Content-Type": "video/webm"}).status_code == 400
+    monkeypatch.setattr(shutil, "which", lambda nome: "/usr/bin/ffmpeg-finto")
+    assert c.get("/api/piano/video").json() == {"ffmpeg": True}
+    assert c.post("/api/piano/video/mp4", content=b"", headers={"Content-Type": "video/webm"}).status_code == 400

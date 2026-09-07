@@ -268,6 +268,14 @@ mappa, il rientro, il cambio batteria. La riga sotto dice tratta, fase, cronomet
 quanta batteria stima di consumare quella tratta, andata e ritorno compresi: se supera il 100%,
 accorcia i minuti per batteria o sposta il decollo più vicino.
 
+**Il video della simulazione.** Con la spunta **registra il video** accanto a Simula, la
+simulazione viene registrata: la mappa con le tegole, le rotte, gli scatti che si accendono, i
+punti di decollo, il drone e la riga di stato in basso. A fine volo (o con Ferma) compare
+**Scarica il video**: MP4 dove il browser lo sa scrivere (Chrome, Safari), altrimenti WebM, e se
+sul server c'è ffmpeg il bottone **MP4** lo converte lì. È il file da mandare a chi vuole vedere il
+volo prima che avvenga. Il video ha la dimensione della mappa sullo schermo: allarga la finestra
+prima di registrare, e a 30× un volo di un'ora dura due minuti.
+
 **Spostarsi fra una batteria e l'altra.** Ogni tratta è un volo a sé: il file non contiene il punto
 di decollo, il drone parte da dove sei, va dritto al primo waypoint della tratta e a fine tratta
 torna al punto da cui è decollato *quella* volta. Partire da sud e poi spostarsi a nord per le

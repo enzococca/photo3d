@@ -97,9 +97,15 @@
         <option value="100">100×</option><option value="300">300×</option>
       </select>
       <label class="spunta" style="margin:0"><input id="simSegui" type="checkbox" checked><span data-t="simSegui">segui il drone</span></label>
+      <label class="spunta" style="margin:0" id="simRegistraEtichetta" title=""><input id="simRegistra" type="checkbox"><span data-t="simRegistra">🎥 registra il video</span></label>
     </div>
     <progress id="simBarra" value="0" max="1" style="width:100%"></progress>
     <p id="simStato" class="messaggio"></p>
+    <div class="riga" id="videoRiga" hidden>
+      <span id="videoStato" class="messaggio"></span>
+      <button id="videoScarica">⬇ <span data-t="videoScarica">Scarica il video</span></button>
+      <button id="videoMp4" hidden title="">MP4</button>
+    </div>
     <div class="riga fra">
       <h3 data-t="decolliTitolo">Decollo per tratta</h3>
       <span>

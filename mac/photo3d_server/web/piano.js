@@ -102,6 +102,12 @@
     s_decolliTogliTutti: ['Toglie i decolli per tratta: si torna all’H generale', 'Removes the per-leg take-offs: back to the main H'],
     decolliOttimizzati: ['%1 punti di decollo per %2 tratte: andata e ritorno accorciati di %3 km in tutto. Controlla che siano posti dove puoi stare, allo stesso livello del terreno.', '%1 take-off points for %2 legs: outbound and return shortened by %3 km in all. Check they are places you can stand, at the same ground level.'],
     decolliGiaOttimi: ['I decolli sono già i più corti possibili.', 'Take-offs are already as short as they get.'],
+    simRegistra: ['🎥 registra il video', '🎥 record the video'], videoScarica: ['Scarica il video', 'Download the video'],
+    s_simRegistra: ['Registra la simulazione come video (mappa, rotte, drone, scatti e la riga di stato): un file da mandare a chi vuole vedere il volo prima che avvenga', 'Records the simulation as a video (map, routes, drone, shots and the status line): a file to send to whoever wants to see the flight before it happens'],
+    s_videoMp4: ['Il server converte il video in MP4 con ffmpeg, che si apre ovunque', 'The server converts the video to MP4 with ffmpeg, which opens anywhere'],
+    videoInCorso: ['Registrazione in corso…', 'Recording…'], videoPronto: ['Video pronto: %1 (%2 MB)', 'Video ready: %1 (%2 MB)'],
+    videoNiente: ['Il browser non sa registrare video (serve Chrome, Edge o Safari recente)', 'This browser cannot record video (Chrome, Edge or a recent Safari needed)'],
+    videoConverto: ['Conversione in MP4 sul server…', 'Converting to MP4 on the server…'],
     gruppoSdk: ['Pilotabili dall’app Android (Mobile SDK)', 'Flown by the Android app (Mobile SDK)'],
     gruppoFly: ['Solo con DJI Fly: KMZ copiato nel telecomando', 'Only with DJI Fly: KMZ copied to the controller'],
     s_importa: ['Legge un KML, KMZ o GeoJSON: le tracce diventano percorsi, i poligoni aree per la griglia', 'Reads a KML, KMZ or GeoJSON: tracks become routes, polygons become grid areas'],
@@ -153,7 +159,7 @@
   const suggerimenti = { nome: 's_nome', salva: 's_salva', salvati: 's_salvati', apri: 's_apri', elimina: 's_elimina', camera: 's_camera',
     minuti: 's_minuti', alta: 's_alta', importa: 's_importa', vai: 's_vai', piuGriglia: 's_piuGriglia', piuAnello: 's_piuAnello',
     piuPercorso: 's_piuPercorso', nuovo: 's_nuovo', decollo: 's_decollo', simAvvia: 's_simAvvia', simVelocita: 's_simVelocita', doveSono: 's_doveSono',
-    decolliOttimizza: 's_decolliOttimizza', decolliTogliTutti: 's_decolliTogliTutti',
+    decolliOttimizza: 's_decolliOttimizza', decolliTogliTutti: 's_decolliTogliTutti', simRegistraEtichetta: 's_simRegistra', videoMp4: 's_videoMp4',
     flyCerca: 's_flyCerca', flyCopia: 's_flyCopia', flyZip: 's_flyZip', flyPercorso: 's_flyPercorso' };
   Object.entries(suggerimenti).forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.title = t(k); });
   document.querySelectorAll('[data-esporta]').forEach(b => { b.title = t('s_' + b.dataset.esporta); });
@@ -196,8 +202,8 @@
   // ---------------------------------------------------------------- mappa
   const mappa = L.map('mappa', { zoomControl: true });
   const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    { maxZoom: 20, attribution: '© Esri, Maxar, Earthstar Geographics' });
-  const strade = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+    { maxZoom: 20, attribution: '© Esri, Maxar, Earthstar Geographics', crossOrigin: true });   // crossOrigin: le tegole si possono disegnare sul canvas del video
+  const strade = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap', crossOrigin: true });
   satellite.addTo(mappa);
   L.control.layers({ 'Satellite': satellite, 'OpenStreetMap': strade }).addTo(mappa);
   L.control.scale({ imperial: false }).addTo(mappa);
@@ -526,6 +532,7 @@
   function fermaSim() {
     if (sim.animazione) cancelAnimationFrame(sim.animazione);
     sim.attiva = false; sim.pausa = false; sim.animazione = null;
+    fermaRegistrazione();
     livelloSim.clearLayers();
     $('simBarra').value = 0;
     $('simAvvia').disabled = false;
@@ -538,6 +545,8 @@
     sim.attiva = true; sim.tempo = 0; sim.scatti = 0; sim.km = 0;
     sim.tappe.forEach(x => { x.scattiFatti = 0; });
     sim.drone = L.marker(sim.tappe[0].tratti[0].da, { icon: iconaDrone, zIndexOffset: 1000 }).addTo(livelloSim);
+    sim.posizione = sim.tappe[0].tratti[0].da;
+    if ($('simRegistra').checked) avviaRegistrazione();
     sim.ultimo = performance.now();
     $('simAvvia').disabled = true;
     sim.animazione = requestAnimationFrame(passoSim);
@@ -556,6 +565,7 @@
     const pos = [tratto.da[0] + (tratto.a[0] - tratto.da[0]) * f, tratto.da[1] + (tratto.a[1] - tratto.da[1]) * f];
     sim.drone.setLatLng(pos);
     if ($('simSegui').checked && !mappa.getBounds().pad(-0.2).contains(pos)) mappa.panTo(pos);
+    sim.posizione = pos;
     // gli scatti fatti finora lungo la rotta di questa tappa: quelli entro la distanza percorsa
     if (tratto.tipo === 'volo') {
       let percorsi = 0;
@@ -577,6 +587,7 @@
     const indice = sim.tappe.indexOf(tappa) + 1;
     $('simStato').textContent = t('simRiga', indice, sim.tappe.length, `${tappa.nome} ${tappa.numero}/${tappa.totale}`, fase, mmss(sim.tempo), sim.scatti, tappa.batteria);
     $('simBarra').value = sim.tempo / sim.tot;
+    if (video.attivo) disegnaFotogramma(tappa);
     sim.animazione = requestAnimationFrame(passoSim);
   }
 
@@ -587,12 +598,120 @@
     $('simBarra').value = 1;
     sim.attiva = false; sim.animazione = null;
     $('simAvvia').disabled = false;
+    if (video.attivo) { disegnaFotogramma(sim.tappe[sim.tappe.length - 1]); setTimeout(fermaRegistrazione, 1500); }   // l'ultimo quadro resta un attimo
   }
 
   $('simAvvia').onclick = avviaSim;
   $('simPausa').onclick = () => { if (sim.attiva) { sim.pausa = !sim.pausa; $('simPausa').classList.toggle('attivo', sim.pausa); } };
   $('simFerma').onclick = () => { fermaSim(); $('simStato').textContent = ''; };
   $('decollo').onclick = () => { modoMappa = { tipo: 'decollo' }; istruzione(); };
+
+  // ---------------------------------------------------------------- il video della simulazione
+  // La mappa non si registra da sola (le tegole sono immagini nel DOM, le rotte SVG): a ogni
+  // quadro si ridisegna tutto su un canvas — tegole con la loro posizione sullo schermo, rotte e
+  // scatti dai punti del piano, il drone, la riga di stato — e il canvas si registra con
+  // MediaRecorder. MP4 dove il browser lo sa fare (Chrome, Safari), altrimenti WebM, che il
+  // server può convertire con ffmpeg.
+  const video = { attivo: false, canvas: null, ctx: null, registratore: null, pezzi: [], mime: '', blob: null, url: null, ffmpeg: false };
+  function mimeVideo() {
+    if (typeof MediaRecorder === 'undefined') return '';
+    return ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+  }
+  function avviaRegistrazione() {
+    const mime = mimeVideo();
+    if (!mime || !HTMLCanvasElement.prototype.captureStream) { messaggio(t('videoNiente'), true); return; }
+    if (video.url) { URL.revokeObjectURL(video.url); video.url = null; }
+    const size = mappa.getSize();
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(size.x / 2) * 2; canvas.height = Math.round(size.y / 2) * 2;   // lati pari: l'H.264 li vuole così
+    video.canvas = canvas; video.ctx = canvas.getContext('2d'); video.pezzi = []; video.mime = mime; video.blob = null;
+    let registratore;
+    try {
+      registratore = new MediaRecorder(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+    } catch (e) { messaggio(t('videoNiente'), true); return; }
+    registratore.ondataavailable = e => { if (e.data && e.data.size) video.pezzi.push(e.data); };
+    registratore.onstop = () => {
+      video.blob = new Blob(video.pezzi, { type: mime.split(';')[0] });
+      video.url = URL.createObjectURL(video.blob);
+      const nome = (piano.nome || 'piano').replace(/[^\w.-]+/g, '-') + '-simulazione.' + (mime.startsWith('video/mp4') ? 'mp4' : 'webm');
+      video.nome = nome;
+      $('videoStato').textContent = t('videoPronto', nome, num(video.blob.size / 1048576));
+      $('videoMp4').hidden = !(video.ffmpeg && !mime.startsWith('video/mp4'));
+      $('videoRiga').hidden = false;
+    };
+    video.registratore = registratore; video.attivo = true;
+    $('videoRiga').hidden = true;
+    disegnaFotogramma(sim.tappe[0]);
+    registratore.start(500);
+    $('simStato').textContent = t('videoInCorso');
+  }
+  function fermaRegistrazione() {
+    if (!video.attivo) return;
+    video.attivo = false;
+    try { video.registratore.stop(); } catch (e) { /* già fermo */ }
+  }
+  /** Un quadro del video: le tegole come stanno sullo schermo, poi rotte, scatti, decolli, drone, testi. */
+  function disegnaFotogramma(tappa) {
+    const ctx = video.ctx, W = video.canvas.width, H = video.canvas.height;
+    const contenitore = mappa.getContainer(), base = contenitore.getBoundingClientRect();
+    ctx.fillStyle = '#dfe6ee'; ctx.fillRect(0, 0, W, H);
+    contenitore.querySelectorAll('img.leaflet-tile-loaded').forEach(img => {
+      const r = img.getBoundingClientRect();
+      try { ctx.drawImage(img, r.left - base.left, r.top - base.top, r.width, r.height); } catch (e) { /* tegola non disegnabile */ }
+    });
+    const xy = p => mappa.latLngToContainerPoint(L.latLng(p[0], p[1]));
+    const linea = (punti, colore, spessore, tratteggio) => {
+      if (punti.length < 2) return;
+      ctx.beginPath(); ctx.strokeStyle = colore; ctx.lineWidth = spessore; ctx.lineJoin = 'round'; ctx.setLineDash(tratteggio || []);
+      punti.forEach((p, k) => { const q = xy(p); k ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y); });
+      ctx.stroke(); ctx.setLineDash([]);
+    };
+    const cerchio = (p, raggio, colore, pieno) => { const q = xy(p); ctx.beginPath(); ctx.arc(q.x, q.y, raggio, 0, Math.PI * 2); ctx.fillStyle = pieno; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = colore; ctx.stroke(); };
+    piano.blocchi.forEach((b, i) => {
+      const r = risultato && risultato.blocchi[i];
+      if (!acceso(b) || !r) return;
+      const colore = COLORI[i % COLORI.length];
+      if (b.tipo === 'griglia' && b.area && b.area.length >= 3) { ctx.globalAlpha = 0.9; linea(b.area.concat([b.area[0]]), colore, 1.5); ctx.globalAlpha = 1; }
+      if (r.punti && r.punti.length >= 2) linea(r.punti, colore, tappa && tappa.blocco === i ? 3.5 : 2.5);
+      if (r.poi) cerchio(r.poi, 5, '#ff9800', '#ff9800');
+    });
+    sim.tappe.forEach(x => { for (let k = 0; k < x.scattiFatti; k++) if (k % Math.max(1, Math.ceil(x.scatti.length / 400)) === 0) cerchio(x.scatti[k], 3, x.colore, x.colore); });
+    const decolli = [];
+    if (piano.decollo) decolli.push(['H', piano.decollo]);
+    trattePiano().forEach((tr, k) => { const d = piano.decolli && piano.decolli[tr.chiave]; if (d) decolli.push(['H' + (k + 1), d]); });
+    ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    decolli.forEach(([nome, p]) => { cerchio(p, 11, '#000', '#fff'); ctx.fillStyle = '#000'; const q = xy(p); ctx.fillText(nome, q.x, q.y + 1); });
+    if (sim.posizione) { const q = xy(sim.posizione); ctx.font = '26px sans-serif'; ctx.fillText('🛸', q.x, q.y); }
+    // i testi: nome del piano in alto, stato in basso, fonte delle tegole nell'angolo
+    const fascia = (testo, y, altezza, dimensione) => {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, y, W, altezza);
+      ctx.fillStyle = '#fff'; ctx.font = `${dimensione}px sans-serif`; ctx.textAlign = 'left'; ctx.fillText(testo, 12, y + altezza / 2 + 1);
+    };
+    fascia(`Photo3D · ${piano.nome || t('titolo')}`, 0, 30, 15);
+    fascia($('simStato').textContent, H - 34, 34, 14);
+    ctx.font = '10px sans-serif'; ctx.textAlign = 'right'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fillText(mappa.hasLayer(strade) ? '© OpenStreetMap' : '© Esri, Maxar, Earthstar Geographics', W - 8, H - 44);
+  }
+  $('videoScarica').onclick = () => {
+    if (!video.url) return;
+    const a = Object.assign(document.createElement('a'), { href: video.url, download: video.nome || 'simulazione.webm' });
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+  $('videoMp4').onclick = async () => {
+    if (!video.blob) return;
+    $('videoStato').textContent = t('videoConverto');
+    try {
+      const r = await api('/api/piano/video/mp4', { method: 'POST', body: video.blob, headers: { 'Content-Type': video.blob.type || 'video/webm' } });
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const nome = (video.nome || 'simulazione.webm').replace(/\.webm$/, '.mp4');
+      const a = Object.assign(document.createElement('a'), { href: url, download: nome });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      $('videoStato').textContent = t('videoPronto', nome, num(blob.size / 1048576));
+    } catch (e) { messaggio(t('errore', e.message), true); }
+  };
+  api('/api/piano/video').then(r => r.json()).then(j => { video.ffmpeg = !!j.ffmpeg; }).catch(() => {});
 
   /** Le tratte del piano nell'ordine di volo, con la chiave «blocco-numero» che usa anche il server. */
   function trattePiano() {

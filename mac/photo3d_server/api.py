@@ -16,6 +16,9 @@ from . import config as config_mod
 from .config import ENGINE_NAMES, PRESET_NAMES, Settings, destinations
 from .engines import install as engine_install
 from .engines import registry as engine_registry
+import shutil
+import subprocess
+import tempfile
 from . import dji_fly, formati_volo, piano_volo
 from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
@@ -659,6 +662,32 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         nome = piano_volo.slug(piano.get("nome", "piano"))
         return Response(content=dati, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{nome}-dji-fly.zip"'})
+
+    # ---- il video della simulazione: il browser registra, il server converte se ha ffmpeg
+
+    @app.get("/api/piano/video")
+    def video_disponibile() -> dict:
+        return {"ffmpeg": shutil.which("ffmpeg") is not None}
+
+    @app.post("/api/piano/video/mp4")
+    async def video_mp4(request: Request):
+        """Il WebM registrato dal browser diventa un MP4 H.264 che si apre ovunque."""
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            raise HTTPException(status_code=400, detail="ffmpeg non è installato sul server")
+        dati = await request.body()
+        if not dati:
+            raise HTTPException(status_code=400, detail="Nessun video ricevuto")
+        with tempfile.TemporaryDirectory(prefix="photo3d-video-") as tmp:
+            dentro, fuori = Path(tmp, "in.webm"), Path(tmp, "out.mp4")
+            dentro.write_bytes(dati)
+            esito = subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-i", str(dentro), "-c:v", "libx264", "-preset", "veryfast",
+                                    "-crf", "22", "-pix_fmt", "yuv420p", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                                    "-movflags", "+faststart", "-an", str(fuori)], capture_output=True, text=True, timeout=600)
+            if esito.returncode != 0 or not fuori.is_file():
+                raise HTTPException(status_code=500, detail=f"Conversione fallita: {esito.stderr.strip()[:300]}")
+            return Response(content=fuori.read_bytes(), media_type="video/mp4",
+                            headers={"Content-Disposition": 'attachment; filename="simulazione.mp4"'})
 
     @app.get("/api/piani")
     def elenca_piani() -> list:
