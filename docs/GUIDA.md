@@ -138,7 +138,9 @@ da app di terze parti col Mobile SDK v5, ma solo su Android e col telefono colle
 ## 5b. Volare col drone (app Android)
 
 Con un telefono **Android** Photo3D pilota i droni DJI supportati dal Mobile SDK v5: Mini 3,
-Mini 3 Pro, **Mini 4 Pro**, Mavic 3 Enterprise / 3T / 3M, Matrice 30, 4E/4T, 300 e 350.
+Mini 3 Pro, **Mini 4 Pro**, Mavic 3 Enterprise / 3T / 3M, Matrice 30, 4E/4T, 300 e 350. I consumer
+più recenti (**Mini 5 Pro**, Air 3 e 3S, Mavic 3 e 4 Pro) non si pilotano dall'app, ma volano lo
+stesso piano da DJI Fly: vedi «Col telecomando con lo schermo».
 
 ### Quali droni
 
@@ -160,7 +162,12 @@ parti. Modelli supportati:
 | DJI Matrice 400 | Enterprise | Il più grande della serie |
 
 > **Non tutti i DJI recenti sono pilotabili da app esterne**: restano fuori Air 3 e Air 3S,
-> Mavic 4 Pro, Mini 5 Pro, Neo, Flip e Avata 2, e i telecomandi con schermo integrato (RC 2, RC Pro).
+> Mavic 3 (Classic, Pro), Mavic 4 Pro, Mini 5 Pro, Neo, Flip e Avata 2, e i telecomandi con schermo
+> integrato (RC 2, RC Pro). Quelli che hanno i **waypoint in DJI Fly** volano però il piano di
+> Photo3D lo stesso: Mini 4 Pro, **Mini 5 Pro**, Air 3, Air 3S, Mavic 3 / Classic / Pro e Mavic 4
+> Pro. Si esporta il KMZ e lo si copia nel telecomando, vedi «Col telecomando con lo schermo»; il
+> pianificatore e l'app hanno il profilo camera di ciascuno. Senza waypoint restano Mini 3 e
+> Mini 3 Pro (che si pilotano solo dall'app), Neo, Flip e Avata 2.
 
 ### Collegare il telefono al telecomando
 
@@ -348,6 +355,17 @@ centro verso cui guarda la camera negli anelli, quello verde è il drone.
 Con il DJI RC 2 (o RC Pro) Photo3D non può pilotare, perché quei telecomandi non accettano app di
 terze parti. Il KMZ però è scritto come lo scrive DJI Fly stessa, quindi si carica lì e si vola da
 lì. Vale anche con l'RC-N3 se preferisci DJI Fly.
+
+**Con quali droni.** Con tutti quelli che hanno i waypoint in DJI Fly: Mini 4 Pro, **Mini 5 Pro**,
+Air 3, Air 3S, Mavic 3 / Classic / Pro e Mavic 4 Pro (non Mini 3 e Mini 3 Pro, Neo, Flip, Avata 2,
+che i waypoint non li hanno). Nel pianificatore e nell'app scegli il **profilo del tuo drone**
+(gruppo «solo con DJI Fly»): passo fra gli scatti, velocità, cadenza e GSD sono i suoi, il file è lo
+stesso per tutti. Dentro c'è il codice 68 del Mini 4 Pro: provato sul Mini 4 Pro, riferito
+funzionante su Mini 5 Pro e Mavic 3 Pro, dato per buono sugli altri; se DJI Fly non mostra la
+missione, è quel codice da cambiare. Sui droni con più camere (Air 3 e 3S, Mavic 3 Pro, Mavic 4
+Pro) il file non sceglie l'obiettivo: prima di partire metti la camera **grandangolare** (la
+principale) e, con lo scatto a intervallo, avvia il *Timed Shot* a mano. Anche qui, prima volta con
+una tratta corta sopra un prato.
 
 1. **Esporta il piano.** Scegli il modo di scatto adatto a DJI Fly: **uno scatto per punto** (lo
    scatto sta nel file e DJI Fly lo esegue da sola; ogni tratta resta sotto i 100 waypoint, quindi

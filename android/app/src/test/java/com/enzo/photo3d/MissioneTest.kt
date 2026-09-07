@@ -20,7 +20,7 @@ import kotlin.math.sin
  * 47 m e 648 scatti a 110 m col Mini 4 Pro. Se il modulo ritrova quei numeri, i conti tornano.
  */
 class MissioneTest {
-    private val mini4 = ProfiloCamera.TUTTI[1]
+    private val mini4 = ProfiloCamera.MINI4PRO
     private val centro = PuntoVolo(35.8277, 36.9588)
 
     private fun rettangolo(larghezzaM: Double, altezzaM: Double): List<PuntoVolo> {
@@ -164,7 +164,7 @@ class MissioneTest {
         assertEquals("toPointAndPassWithContinuityCurvature", testo(linee, "waypointTurnMode"))
         assertEquals(ModoScatto.PER_PUNTO, LettorePiani.leggi("x.kmz", kmz, mini4).percorsi.single().modoScatto)
         // per gli Enterprise entrano quota di sicurezza, camera e suffisso dei file
-        val enterprise = Wpml.kmz(tratta.percorso, ProfiloCamera.TUTTI[2].codici)
+        val enterprise = Wpml.kmz(tratta.percorso, ProfiloCamera.MAVIC3E.codici)
         val l2 = xml(unzip(enterprise)[Wpml.WAYLINES]!!)
         assertEquals("20", testo(l2, "takeOffSecurityHeight"))
         assertEquals("66", testo(l2, "payloadEnumValue"))
@@ -330,4 +330,30 @@ class MissioneTest {
     }
 
     private fun testo(doc: Document, nome: String): String = elementi(doc, nome).first().textContent.trim()
+
+    @Test
+    fun `i droni che volano solo da DJI Fly scrivono il KMZ del Mini 4 Pro`() {
+        // Mini 5 Pro, Air 3/3S, Mavic 3 e 4 Pro: il Mobile SDK non li conosce, DJI Fly vola il file
+        // copiato nel telecomando. Stesso codice 68, niente Enterprise; cambia solo la camera.
+        val soloFly = ProfiloCamera.TUTTI.filter { it.soloDjiFly }
+        assertEquals(listOf(ProfiloCamera.MINI5PRO, ProfiloCamera.AIR3, ProfiloCamera.AIR3S,
+                            ProfiloCamera.MAVIC3, ProfiloCamera.MAVIC4PRO), soloFly)
+        assertTrue(soloFly.all { it.codici.drone == 68 && !it.codici.enterprise && it.codici.payload == null })
+        assertTrue(ProfiloCamera.TUTTI.first() == ProfiloCamera.MINI3 && ProfiloCamera.TUTTI.last() == ProfiloCamera.ALTRO)
+        // il drone collegato via SDK non è mai uno di questi
+        assertEquals(ProfiloCamera.MINI4PRO, ProfiloCamera.perModello("DJI_MINI_4_PRO"))
+        assertEquals(ProfiloCamera.MINI4PRO, ProfiloCamera.perModello(null))
+        // 24 mm equivalenti: stessa impronta a terra del Mini 4 Pro entro il 2%, GSD un po' migliore
+        for (c in listOf(ProfiloCamera.MINI5PRO, ProfiloCamera.AIR3, ProfiloCamera.AIR3S))
+            assertEquals(1.0, c.improntaMetri(110.0) / mini4.improntaMetri(110.0), 0.02)
+        assertTrue(ProfiloCamera.MINI5PRO.gsdCm(110.0, false) < mini4.gsdCm(110.0, false))
+        assertEquals(50, ProfiloCamera.MINI5PRO.megapixelAlta)
+        assertTrue(ProfiloCamera.MAVIC4PRO.gsdCm(110.0, true) < 1.5)
+        val p = bloccoA().copy(camera = ProfiloCamera.MINI5PRO).percorso(ModoScatto.INTERVALLO, 5.0)
+        val linee = xml(unzip(Wpml.kmz(p, ProfiloCamera.MINI5PRO.codici))[Wpml.WAYLINES]!!)
+        assertEquals("68", testo(linee, "droneEnumValue"))
+        assertTrue(elementi(linee, "payloadEnumValue").isEmpty())
+        assertTrue(elementi(linee, "takeOffSecurityHeight").isEmpty())
+        assertEquals("parallel", testo(linee, "actionGroupMode"))
+    }
 }

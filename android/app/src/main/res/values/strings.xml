@@ -91,6 +91,9 @@
     <string name="cam_mavic3e">Mavic 3E / 3M (wide)</string>
     <string name="cam_mavic3t">Mavic 3T (wide)</string>
     <string name="cam_m30">Matrice 30 / 30T (wide)</string>
+    <string name="cam_air3">Air 3 (wide)</string>
+    <string name="cam_air3s">Air 3S (wide)</string>
+    <string name="cam_solo_fly">%1$s (DJI Fly only)</string>
     <string name="cam_altro">Other drone (values by hand)</string>
     <string name="drone_dji">DJI drone</string>
     <string name="kmz_non_creato">the mission file was not created</string>

@@ -18,8 +18,8 @@
     kmzZip: ['KMZ per DJI (zip)', 'KMZ for DJI (zip)'], blocchi: ['Blocchi', 'Blocks'],
     piuGriglia: ['+ Griglia', '+ Grid'], piuAnello: ['+ Anello', '+ Orbit'],
     nomePiano: ['Nome del piano (es. Tell Tuqan)', 'Plan name (e.g. Tell Tuqan)'], vai: ['Vai a: lat, lon', 'Go to: lat, lon'],
-    pie: ['I file KMZ sono scritti come li scrive DJI Fly per il Mini 4 Pro. Sul telefono: Photo3D → Drone → Importa piano, oppure scaricali dal server.',
-          'KMZ files are written the way DJI Fly writes them for the Mini 4 Pro. On the phone: Photo3D → Drone → Import plan, or fetch them from the server.'],
+    pie: ['I file KMZ sono scritti come li scrive DJI Fly: li volano Mini 4 Pro, Mini 5 Pro, Air 3 e 3S, Mavic 3 e Mavic 4 Pro, copiati nel telecomando. Sul telefono: Photo3D → Drone → Importa piano, oppure scaricali dal server.',
+          'KMZ files are written the way DJI Fly writes them: Mini 4 Pro, Mini 5 Pro, Air 3 and 3S, Mavic 3 and Mavic 4 Pro fly them once copied to the controller. On the phone: Photo3D → Drone → Import plan, or fetch them from the server.'],
     griglia: ['griglia', 'grid'], anello: ['anello', 'orbit'], percorso: ['percorso', 'route'],
     quota: ['Quota (m)', 'Altitude (m)'], inclinazione: ['Camera (°)', 'Camera (°)'], avanti: ['Sovrapp. avanti %', 'Front overlap %'],
     lato: ['Sovrapp. laterale %', 'Side overlap %'], orientamento: ['Direzione strisciate (°)', 'Strip direction (°)'],
@@ -68,7 +68,9 @@
     s_elimina: ['Cancella dal server il piano scelto qui a sinistra', 'Deletes from the server the plan chosen on the left'],
     s_camera: ['Il drone: il suo sensore e la sua focale danno l’impronta a terra, il passo fra gli scatti e il GSD', 'The drone: its sensor and focal length give the ground footprint, the photo spacing and the GSD'],
     s_minuti: ['I minuti di volo che affidi a una batteria: il percorso si spezza in tratte di questa durata (18 per il Mini 4 Pro)', 'The flight minutes you trust one battery with: the route is split into legs of this length (18 for the Mini 4 Pro)'],
-    s_alta: ['Scatti a 48 MP: dettaglio doppio, ma la camera regge al più uno scatto ogni 5 s e si vola più piano', '48 MP shots: twice the detail, but the camera manages at most one shot every 5 s, so you fly slower'],
+    s_alta: ['Scatti in alta risoluzione (48, 50 o 100 MP secondo il drone): dettaglio doppio, ma la camera regge al più uno scatto ogni 5 s e si vola più piano', 'High-resolution shots (48, 50 or 100 MP depending on the drone): twice the detail, but the camera manages at most one shot every 5 s, so you fly slower'],
+    gruppoSdk: ['Pilotabili dall’app Android (Mobile SDK)', 'Flown by the Android app (Mobile SDK)'],
+    gruppoFly: ['Solo con DJI Fly: KMZ copiato nel telecomando', 'Only with DJI Fly: KMZ copied to the controller'],
     s_importa: ['Legge un KML, KMZ o GeoJSON: le tracce diventano percorsi, i poligoni aree per la griglia', 'Reads a KML, KMZ or GeoJSON: tracks become routes, polygons become grid areas'],
     s_vai: ['Porta la mappa a queste coordinate: scrivi «lat, lon» e premi Invio', 'Moves the map to these coordinates: type “lat, lon” and press Enter'],
     s_kml: ['Scarica il piano come KML, per Google Earth e QGIS e per l’app Android', 'Downloads the plan as KML, for Google Earth, QGIS and the Android app'],
@@ -548,7 +550,13 @@
   $('minuti').oninput = () => { piano.minutiBatteria = parseFloat($('minuti').value) || 18; ricalcola(); };
   $('alta').checked = !!piano.alta;
   $('alta').onchange = () => { piano.alta = $('alta').checked; ricalcola(); };
-  $('camera').onchange = () => { piano.camera = $('camera').value; const c = camere.find(x => x.id === piano.camera); $('alta').disabled = !(c && c.altaRisoluzione); ricalcola(); };
+  /** La spunta dell'alta risoluzione segue la camera scelta: accesa solo se la camera la ha, con i suoi megapixel. */
+  function aggiornaCamera() {
+    const c = camere.find(x => x.id === piano.camera);
+    $('alta').disabled = !(c && c.altaRisoluzione);
+    $('altaNome').textContent = (c && c.megapixelAlta ? c.megapixelAlta : 48) + ' MP';
+  }
+  $('camera').onchange = () => { piano.camera = $('camera').value; aggiornaCamera(); ricalcola(); };
   // dove sono: la posizione del computer, dal browser. Funziona su 127.0.0.1 e su https; su un
   // indirizzo di rete in chiaro il browser la nega, e lo si dice.
   const livelloPosizione = L.layerGroup().addTo(mappa);
@@ -646,7 +654,7 @@
       piano = await (await api('/api/piani/' + encodeURIComponent(id))).json();
       delete piano.riassunto; delete piano.salvato;
       $('nome').value = piano.nome || ''; $('minuti').value = piano.minutiBatteria || 18;
-      $('alta').checked = !!piano.alta; $('camera').value = piano.camera || 'mini4pro';
+      $('alta').checked = !!piano.alta; $('camera').value = piano.camera || 'mini4pro'; aggiornaCamera();
       scelto = piano.blocchi.length ? 0 : -1; modoMappa = null; istruzione();
       rendi(); ricalcola(); inquadra();
     } catch (e) { messaggio(t('errore', e.message), true); }
@@ -662,9 +670,11 @@
   (async () => {
     try {
       camere = await (await api('/api/piano/camere')).json();
-      $('camera').innerHTML = camere.map(c => `<option value="${c.id}" ${c.id === piano.camera ? 'selected' : ''}>${c.nome}</option>`).join('');
-      const c = camere.find(x => x.id === piano.camera);
-      $('alta').disabled = !(c && c.altaRisoluzione);
+      // due gruppi: i droni che l'app Android pilota, e quelli che volano il KMZ solo da DJI Fly
+      const opzione = c => `<option value="${c.id}" ${c.id === piano.camera ? 'selected' : ''}>${c.nome}</option>`;
+      $('camera').innerHTML = `<optgroup label="${t('gruppoSdk')}">${camere.filter(c => !c.soloFly).map(opzione).join('')}</optgroup>`
+        + `<optgroup label="${t('gruppoFly')}">${camere.filter(c => c.soloFly).map(opzione).join('')}</optgroup>`;
+      aggiornaCamera();
     } catch (e) { messaggio(t('errore', e.message), true); }
     await elencaSalvati();
     scelto = piano.blocchi.length ? 0 : -1;

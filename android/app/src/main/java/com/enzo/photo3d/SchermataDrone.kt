@@ -52,7 +52,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var modo by remember { mutableStateOf(ModoScatto.INTERVALLO) }
     var altaRisoluzione by remember { mutableStateOf(false) }
     var occupato by remember { mutableStateOf(false) }
-    var camera by remember { mutableStateOf(ProfiloCamera.TUTTI[1]) }
+    var camera by remember { mutableStateOf(ProfiloCamera.MINI4PRO) }
     var menuCamera by remember { mutableStateOf(false) }
     var orientamento by remember { mutableStateOf(0f) }
     var inclinazione by remember { mutableStateOf(-90f) }
@@ -516,7 +516,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                            label = { Text(stringResource(R.string.modo_per_punto)) })
                 if (camera.haAltaRisoluzione) {
                     FilterChip(selected = altaRisoluzione, onClick = { altaRisoluzione = !altaRisoluzione },
-                               label = { Text("48 MP") })
+                               label = { Text("${camera.megapixelAlta ?: 48} MP") })
                 }
             }
 
@@ -675,4 +675,7 @@ private fun CampoNumero(valore: String, alCambio: (String) -> Unit,
 
 /** L'etichetta del profilo: dalle risorse quando il nome contiene parole da tradurre. */
 @Composable
-private fun ProfiloCamera.etichetta(): String = idNome?.let { stringResource(it) } ?: nome
+private fun ProfiloCamera.etichetta(): String {
+    val base = idNome?.let { stringResource(it) } ?: nome
+    return if (soloDjiFly) stringResource(R.string.cam_solo_fly, base) else base
+}

@@ -110,6 +110,35 @@ def test_il_kmz_ha_i_due_file_di_dji_e_il_codice_del_mini():
     assert all(pv.distanza(a, b) < 0.01 for a, b in zip(riletto.punti, p.punti))
 
 
+def test_i_droni_che_volano_solo_da_dji_fly():
+    """Mini 5 Pro, Air 3/3S, Mavic 3 e 4 Pro: il Mobile SDK non li conosce, ma DJI Fly vola il KMZ
+    del Mini 4 Pro (codice 68). Stesso file, cambia solo il profilo della camera."""
+    solo_fly = [c for c in pv.CAMERE if c.solo_fly]
+    assert [c.id for c in solo_fly] == ["mini5pro", "air3", "air3s", "mavic3", "mavic4pro"]
+    assert all(c.codice_drone == 68 and not c.enterprise and c.payload is None for c in solo_fly)
+    assert pv.CAMERE[0].id == "mini4pro" and not pv.CAMERE[0].solo_fly
+    # stesse ottiche equivalenti (24 mm), stessa impronta a terra del Mini 4 Pro entro il 2%
+    for id_ in ("mini5pro", "air3", "air3s"):
+        assert abs(pv.camera(id_).impronta(110) / MINI4.impronta(110) - 1) < 0.02
+    # il 1" da 50 MP dà un GSD un po' migliore del 1/1.3" a parità di modo
+    mini5 = pv.camera("mini5pro")
+    assert mini5.gsd_cm(110, False) < MINI4.gsd_cm(110, False) < 4.0
+    assert mini5.gsd_cm(110, True) < 2.0 and mini5.intervallo_minimo(True) == 5.0
+    # il Mavic 4 Pro a 28 mm vede meno terreno ma con 100 MP scende sotto i 2 cm a 110 m
+    m4 = pv.camera("mavic4pro")
+    assert m4.impronta(110) < pv.camera("mavic3").impronta(110) and m4.gsd_cm(110, True) < 1.5
+    # il KMZ ha il codice del Mini 4 Pro e nessun elemento Enterprise
+    p, _ = pv.percorso_da_blocco(blocco_a(), {"camera": "mini5pro"})
+    with zipfile.ZipFile(io.BytesIO(pv.kmz(p, mini5))) as z:
+        linee = ET.fromstring(z.read("wpmz/waylines.wpml"))
+    assert valori(linee, "droneEnumValue") == ["68"] and valori(linee, "payloadEnumValue") == []
+    assert valori(linee, "takeOffSecurityHeight") == [] and valori(linee, "actionGroupMode")[0] == "parallel"
+    # la pagina web legge il gruppo e i megapixel dal JSON
+    j = mini5.json()
+    assert j["soloFly"] is True and j["megapixelAlta"] == 50 and j["altaRisoluzione"] is True
+    assert pv.camera("mavic3").json()["altaRisoluzione"] is False
+
+
 def test_per_punto_e_enterprise():
     p, _ = pv.percorso_da_blocco(blocco_a("per_punto", False), {"camera": "mini4pro"})
     tratta = p.tratte(15)[0]

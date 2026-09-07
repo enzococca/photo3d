@@ -99,6 +99,10 @@ data class ProfiloCamera(
     val intervalloMinimoAltaS: Double = 5.0,
     /** Come il WPML chiama questo drone e la sua camera. */
     val codici: CodiciWpml = CodiciWpml(),
+    /** I megapixel dello scatto in alta risoluzione (48, 50, 100): solo per l'etichetta. */
+    val megapixelAlta: Int? = null,
+    /** Il Mobile SDK non lo conosce: il KMZ esportato si vola da DJI Fly, copiato nel telecomando. */
+    val soloDjiFly: Boolean = false,
 ) {
     /** Metri di terreno nel lato lungo della foto, alla quota data: è la larghezza della strisciata. */
     fun improntaMetri(quota: Double): Double = larghezzaSensoreMm / focaleMm * quota
@@ -114,37 +118,54 @@ data class ProfiloCamera(
         // I modelli coperti dal Mobile SDK v5 (l'unico che permette a un'app di pilotare).
         // Il codice 68 è quello che DJI Fly scrive nei suoi KMZ per il Mini 4 Pro; per gli
         // Enterprise valgono i codici della specifica WPML (77 Mavic 3E, 67 M30, 60 M300).
-        val TUTTI = listOf(
-            ProfiloCamera("Mini 3 / Mini 3 Pro", 9.6, 6.7, altezzaSensoreMm = 7.2,       // 1/1.3", 24 mm equiv.
-                          pixelLarghezza = 4032, pixelLarghezzaAlta = 8064),
-            ProfiloCamera("Mini 4 Pro", 9.6, 6.7, altezzaSensoreMm = 7.2,                // 1/1.3", 24 mm equiv.
-                          pixelLarghezza = 4032, pixelLarghezzaAlta = 8064),
-            ProfiloCamera("Mavic 3E / 3M", 17.3, 12.29, R.string.cam_mavic3e, altezzaSensoreMm = 13.0,  // 4/3", 24 mm equiv.
-                          pixelLarghezza = 5280, codici = CodiciWpml(77, 0, 66, enterprise = true)),
-            ProfiloCamera("Mavic 3T", 6.4, 4.4, R.string.cam_mavic3t, altezzaSensoreMm = 4.8,          // 1/2", 24 mm equiv.
-                          pixelLarghezza = 8000, intervalloMinimoS = 3.0,
-                          codici = CodiciWpml(77, 1, 67, enterprise = true)),
-            ProfiloCamera("Matrice 30 / 30T", 6.4, 4.5, R.string.cam_m30, altezzaSensoreMm = 4.8,
-                          pixelLarghezza = 4000, codici = CodiciWpml(67, 0, 52, enterprise = true)),
-            ProfiloCamera("Matrice 4E / 4T", 17.3, 12.29, altezzaSensoreMm = 13.0,
-                          pixelLarghezza = 5280, codici = CodiciWpml(99, 0, null, enterprise = true)),   // codice da verificare
-            ProfiloCamera("Matrice 300 / 350 + P1 (35 mm)", 35.9, 35.0, altezzaSensoreMm = 24.0,
-                          pixelLarghezza = 8192, codici = CodiciWpml(60, 0, null, enterprise = true)),
-            ProfiloCamera("Other drone", 9.6, 6.7, R.string.cam_altro, altezzaSensoreMm = 7.2),
-        )
+        val MINI3 = ProfiloCamera("Mini 3 / Mini 3 Pro", 9.6, 6.7, altezzaSensoreMm = 7.2,       // 1/1.3", 24 mm equiv.
+                                  pixelLarghezza = 4032, pixelLarghezzaAlta = 8064, megapixelAlta = 48)
+        val MINI4PRO = ProfiloCamera("Mini 4 Pro", 9.6, 6.7, altezzaSensoreMm = 7.2,             // 1/1.3", 24 mm equiv.
+                                     pixelLarghezza = 4032, pixelLarghezzaAlta = 8064, megapixelAlta = 48)
+        val MAVIC3E = ProfiloCamera("Mavic 3E / 3M", 17.3, 12.29, R.string.cam_mavic3e, altezzaSensoreMm = 13.0,  // 4/3", 24 mm equiv.
+                                    pixelLarghezza = 5280, codici = CodiciWpml(77, 0, 66, enterprise = true))
+        val MAVIC3T = ProfiloCamera("Mavic 3T", 6.4, 4.4, R.string.cam_mavic3t, altezzaSensoreMm = 4.8,          // 1/2", 24 mm equiv.
+                                    pixelLarghezza = 8000, intervalloMinimoS = 3.0,
+                                    codici = CodiciWpml(77, 1, 67, enterprise = true))
+        val M30 = ProfiloCamera("Matrice 30 / 30T", 6.4, 4.5, R.string.cam_m30, altezzaSensoreMm = 4.8,
+                                pixelLarghezza = 4000, codici = CodiciWpml(67, 0, 52, enterprise = true))
+        val M4E = ProfiloCamera("Matrice 4E / 4T", 17.3, 12.29, altezzaSensoreMm = 13.0,
+                                pixelLarghezza = 5280, codici = CodiciWpml(99, 0, null, enterprise = true))   // codice da verificare
+        val M300P1 = ProfiloCamera("Matrice 300 / 350 + P1 (35 mm)", 35.9, 35.0, altezzaSensoreMm = 24.0,
+                                   pixelLarghezza = 8192, codici = CodiciWpml(60, 0, null, enterprise = true))
+        // Questi DJI Fly li vola coi waypoint, ma il Mobile SDK non li conosce: il KMZ esportato si
+        // copia nel telecomando (guida, «Col telecomando con lo schermo»). Il file è lo stesso del
+        // Mini 4 Pro, codice 68: provato sul Mini 4 Pro, riferito funzionante su Mini 5 Pro e Mavic 3
+        // Pro, dato per buono sugli altri. Sensori: 1" da 50 MP in 4:3 (13,2×9,9 mm, 24 mm equiv.
+        // → 9,2 mm); Mavic 4 Pro 4/3 in 3:2 (17,3×11,5 mm), 28 mm equiv. → 14,3 mm; i 5 s a 100 MP
+        // sono una stima prudente.
+        val MINI5PRO = ProfiloCamera("Mini 5 Pro", 13.2, 9.2, altezzaSensoreMm = 9.9,
+                                     pixelLarghezza = 4096, pixelLarghezzaAlta = 8192, megapixelAlta = 50, soloDjiFly = true)
+        val AIR3 = ProfiloCamera("Air 3", 9.6, 6.7, R.string.cam_air3, altezzaSensoreMm = 7.2,
+                                 pixelLarghezza = 4032, pixelLarghezzaAlta = 8064, megapixelAlta = 48, soloDjiFly = true)
+        val AIR3S = ProfiloCamera("Air 3S", 13.2, 9.2, R.string.cam_air3s, altezzaSensoreMm = 9.9,
+                                  pixelLarghezza = 4096, pixelLarghezzaAlta = 8192, megapixelAlta = 50, soloDjiFly = true)
+        val MAVIC3 = ProfiloCamera("Mavic 3 / Classic / Pro (Hasselblad)", 17.3, 12.29, altezzaSensoreMm = 13.0,
+                                   pixelLarghezza = 5280, soloDjiFly = true)
+        val MAVIC4PRO = ProfiloCamera("Mavic 4 Pro (Hasselblad 28 mm)", 17.3, 14.3, altezzaSensoreMm = 11.5,
+                                      pixelLarghezza = 6144, pixelLarghezzaAlta = 12288, megapixelAlta = 100, soloDjiFly = true)
+        val ALTRO = ProfiloCamera("Other drone", 9.6, 6.7, R.string.cam_altro, altezzaSensoreMm = 7.2)
+
+        val TUTTI = listOf(MINI3, MINI4PRO, MAVIC3E, MAVIC3T, M30, M4E, M300P1,
+                           MINI5PRO, AIR3, AIR3S, MAVIC3, MAVIC4PRO, ALTRO)
 
         /** Sceglie il profilo dal modello annunciato dal drone collegato. */
         fun perModello(modello: String?): ProfiloCamera {
             val m = (modello ?: "").uppercase()
             return when {
-                m.contains("MINI_4") || m.contains("MINI 4") -> TUTTI[1]
-                m.contains("MINI_3") || m.contains("MINI 3") -> TUTTI[0]
-                m.contains("M3E") || m.contains("MAVIC_3_ENTERPRISE") || m.contains("M3M") -> TUTTI[2]
-                m.contains("M3T") || m.contains("THERMAL") -> TUTTI[3]
-                m.contains("M30") -> TUTTI[4]
-                m.contains("M4E") || m.contains("M4T") || m.contains("MATRICE_4") -> TUTTI[5]
-                m.contains("M300") || m.contains("M350") -> TUTTI[6]
-                else -> TUTTI[1]
+                m.contains("MINI_4") || m.contains("MINI 4") -> MINI4PRO
+                m.contains("MINI_3") || m.contains("MINI 3") -> MINI3
+                m.contains("M3E") || m.contains("MAVIC_3_ENTERPRISE") || m.contains("M3M") -> MAVIC3E
+                m.contains("M3T") || m.contains("THERMAL") -> MAVIC3T
+                m.contains("M30") -> M30
+                m.contains("M4E") || m.contains("M4T") || m.contains("MATRICE_4") -> M4E
+                m.contains("M300") || m.contains("M350") -> M300P1
+                else -> MINI4PRO
             }
         }
     }
@@ -165,7 +186,7 @@ data class PianoVolo(
     val sovrapposizioneAvanti: Double = 0.80,
     val sovrapposizioneLato: Double = 0.65,
     val velocita: Double = 4.0,
-    val camera: ProfiloCamera = ProfiloCamera.TUTTI[1],
+    val camera: ProfiloCamera = ProfiloCamera.MINI4PRO,
     /** Direzione delle strisciate, in gradi: 0 = nord-sud. Si allinea al lato lungo dell'area. */
     val orientamentoGradi: Double = 0.0,
     /** Inclinazione della camera in gradi: -90 = a picco (mappatura), 0 = orizzonte (facciate). */

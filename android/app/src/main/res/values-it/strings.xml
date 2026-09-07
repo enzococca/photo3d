@@ -91,6 +91,9 @@
     <string name="cam_mavic3e">Mavic 3E / 3M (grandangolo)</string>
     <string name="cam_mavic3t">Mavic 3T (grandangolo)</string>
     <string name="cam_m30">Matrice 30 / 30T (grandangolo)</string>
+    <string name="cam_air3">Air 3 (grandangolo)</string>
+    <string name="cam_air3s">Air 3S (grandangolo)</string>
+    <string name="cam_solo_fly">%1$s (solo DJI Fly)</string>
     <string name="cam_altro">Altro drone (valori a mano)</string>
     <string name="drone_dji">drone DJI</string>
     <string name="kmz_non_creato">il file della missione non è stato creato</string>

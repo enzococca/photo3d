@@ -123,6 +123,10 @@ class Camera:
     sottocodice_drone: int = 0
     payload: Optional[int] = None
     enterprise: bool = False
+    # i megapixel dello scatto in alta risoluzione (48, 50, 100): solo per l'etichetta
+    megapixel_alta: Optional[int] = None
+    # il Mobile SDK non lo conosce: il KMZ si vola solo da DJI Fly, copiato nel telecomando
+    solo_fly: bool = False
 
     def impronta(self, quota: float) -> float:
         return self.larghezza_mm / self.focale_mm * quota
@@ -142,17 +146,29 @@ class Camera:
     def json(self) -> dict:
         return {"id": self.id, "nome": self.nome, "altaRisoluzione": self.pixel_alta is not None,
                 "intervalloMinimo": self.intervallo_min, "intervalloMinimoAlta": self.intervallo_min_alta,
-                "enterprise": self.enterprise}
+                "megapixelAlta": self.megapixel_alta, "enterprise": self.enterprise, "soloFly": self.solo_fly}
 
 
 CAMERE: list[Camera] = [
-    Camera("mini4pro", "DJI Mini 4 Pro", 9.6, 7.2, 6.7, 4032, 8064),
-    Camera("mini3", "DJI Mini 3 / Mini 3 Pro", 9.6, 7.2, 6.7, 4032, 8064),
+    Camera("mini4pro", "DJI Mini 4 Pro", 9.6, 7.2, 6.7, 4032, 8064, megapixel_alta=48),
+    Camera("mini3", "DJI Mini 3 / Mini 3 Pro", 9.6, 7.2, 6.7, 4032, 8064, megapixel_alta=48),
     Camera("mavic3e", "DJI Mavic 3E / 3M", 17.3, 13.0, 12.29, 5280, None, 2.0, 5.0, 77, 0, 66, True),
     Camera("mavic3t", "DJI Mavic 3T (grandangolo)", 6.4, 4.8, 4.4, 8000, None, 3.0, 5.0, 77, 1, 67, True),
     Camera("m30", "DJI Matrice 30 / 30T", 6.4, 4.8, 4.5, 4000, None, 2.0, 5.0, 67, 0, 52, True),
     Camera("m4e", "DJI Matrice 4E / 4T", 17.3, 13.0, 12.29, 5280, None, 2.0, 5.0, 99, 0, None, True),
     Camera("m300p1", "DJI Matrice 300 / 350 + P1 (35 mm)", 35.9, 24.0, 35.0, 8192, None, 2.0, 5.0, 60, 0, None, True),
+    # Questi DJI Fly li vola coi waypoint, ma il Mobile SDK non li conosce: il KMZ si copia nel
+    # telecomando (guida, «Col telecomando con lo schermo»). Il file è lo stesso del Mini 4 Pro,
+    # codice 68: provato sul Mini 4 Pro, riferito funzionante su Mini 5 Pro e Mavic 3 Pro, dato per
+    # buono sugli altri. Il file non sceglie l'obiettivo: sui droni con più camere si mette il
+    # grandangolo a mano. Sensori: 1" da 50 MP in 4:3 (13,2×9,9 mm, 24 mm equiv. → 9,2 mm);
+    # Mavic 4 Pro 4/3 in 3:2 (17,3×11,5 mm), 28 mm equiv. con 72° di campo → 14,3 mm; i 5 s a
+    # 100 MP sono una stima prudente.
+    Camera("mini5pro", "DJI Mini 5 Pro", 13.2, 9.9, 9.2, 4096, 8192, megapixel_alta=50, solo_fly=True),
+    Camera("air3", "DJI Air 3 (grandangolo)", 9.6, 7.2, 6.7, 4032, 8064, megapixel_alta=48, solo_fly=True),
+    Camera("air3s", "DJI Air 3S (grandangolo)", 13.2, 9.9, 9.2, 4096, 8192, megapixel_alta=50, solo_fly=True),
+    Camera("mavic3", "DJI Mavic 3 / Classic / Pro (Hasselblad)", 17.3, 13.0, 12.29, 5280, solo_fly=True),
+    Camera("mavic4pro", "DJI Mavic 4 Pro (Hasselblad 28 mm)", 17.3, 11.5, 14.3, 6144, 12288, megapixel_alta=100, solo_fly=True),
     Camera("altro", "Altro drone (24 mm equivalenti)", 9.6, 7.2, 6.7, 4000),
 ]
 
