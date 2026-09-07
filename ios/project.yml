@@ -51,6 +51,8 @@ targets:
         NSCameraUsageDescription: Photo3D usa la fotocamera per scattare le foto della sessione di fotogrammetria.
         NSPhotoLibraryUsageDescription: Photo3D importa le foto scelte dalla libreria per la fotogrammetria.
         NSLocalNetworkUsageDescription: Photo3D cerca il Mac con photo3d-server sulla rete locale per inviare le foto.
+        # GroundSdk di Parrot usa la posizione (Wi‑Fi del drone, mappa): Apple vuole la frase anche se l'app non la chiede mai (ITMS-90683)
+        NSLocationWhenInUseUsageDescription: Photo3D usa la posizione per collegarsi al drone Parrot sul suo Wi‑Fi e per mostrare il volo sulla mappa.
         NSBonjourServices:
           - _photo3d._tcp
         NSAppTransportSecurity:

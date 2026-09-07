@@ -44,6 +44,8 @@
 	<string>Photo3D usa la fotocamera per scattare le foto della sessione di fotogrammetria.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Photo3D cerca il Mac con photo3d-server sulla rete locale per inviare le foto.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Photo3D usa la posizione per collegarsi al drone Parrot sul suo Wi‑Fi e per mostrare il volo sulla mappa.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Photo3D importa le foto scelte dalla libreria per la fotogrammetria.</string>
 	<key>UIApplicationSceneManifest</key>
