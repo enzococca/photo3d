@@ -122,3 +122,36 @@ def test_con_il_token_la_pagina_e_libera_ma_le_api_no(storage, settings):
     assert c.get("/piano/static/piano.css").status_code == 200
     assert c.get("/api/piano/camere").status_code == 401
     assert c.get("/api/piano/camere", headers={"X-Photo3D-Token": "segreto"}).status_code == 200
+
+
+def test_il_kmz_finisce_dentro_dji_fly(storage, settings, tmp_path, dispositivo_dji):
+    from photo3d_server.dji_fly import SOTTOCARTELLA
+    c = client(storage, settings)
+    radice, UUID1, UUID2 = dispositivo_dji["radice"], dispositivo_dji["uuid1"], dispositivo_dji["uuid2"]
+    # le tratte del piano, con i loro punti
+    tratte = c.post("/api/piano/dji-fly/tratte", json=piano_tuqan()).json()
+    assert len(tratte) >= 2 and tratte[0]["nome"].endswith(".kmz") and tratte[0]["punti"] > 2
+    # la cartella si guarda dalla radice del dispositivo
+    r = c.get("/api/piano/dji-fly/cartelle", params={"percorso": str(radice)})
+    assert r.status_code == 200
+    voci = r.json()["cartelle"]
+    assert len(voci) == 1 and voci[0]["percorso"] == str(radice / SOTTOCARTELLA)
+    assert [m["cartella"] for m in voci[0]["missioni"]] == [UUID2, UUID1]
+    assert c.get("/api/piano/dji-fly/cartelle", params={"percorso": str(tmp_path / "no")}).status_code == 400
+    assert c.get("/api/piano/dji-fly/cartelle").status_code == 200
+    # la copia: un piano con un solo blocco acceso, così una tratta sola
+    p = piano_tuqan()
+    p["blocchi"][0]["attivo"] = False
+    una = c.post("/api/piano/dji-fly/tratte", json=p).json()
+    assert len(una) == 1
+    r = c.post("/api/piano/dji-fly/copia", json={"piano": p, "percorso": str(radice), "contenitori": [UUID1]})
+    assert r.status_code == 200, r.text
+    assert r.json()["copiati"][0]["contenitore"] == UUID1
+    scritto = (radice / SOTTOCARTELLA / UUID1 / f"{UUID1}.kmz").read_bytes()
+    assert len(scritto) == r.json()["copiati"][0]["byte"]
+    assert c.post("/api/piano/dji-fly/copia", json={"piano": p, "percorso": str(radice), "contenitori": []}).status_code == 400
+    assert c.post("/api/piano/dji-fly/copia", json={"piano": p, "percorso": "", "contenitori": [UUID1]}).status_code == 400
+    # le cartelle pronte
+    r = c.post("/api/piano/dji-fly/zip", json={"piano": p, "contenitori": [UUID2]})
+    assert r.status_code == 200 and r.headers["content-disposition"].endswith('-dji-fly.zip"')
+    assert f"{UUID2}/{UUID2}.kmz" in zipfile.ZipFile(io.BytesIO(r.content)).namelist()

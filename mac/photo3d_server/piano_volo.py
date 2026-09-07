@@ -947,20 +947,29 @@ def slug(nome: str) -> str:
     return s[:40] or "piano"
 
 
-def zip_kmz(piano: dict) -> bytes:
-    """Un archivio con un KMZ per tratta di ogni blocco, più il KML del piano intero."""
+def kmz_per_tratta(piano: dict) -> list[tuple[str, bytes]]:
+    """Un KMZ per tratta di ogni blocco acceso, nell'ordine di volo: nome del file e byte."""
     cam = camera(piano.get("camera", "mini4pro"))
     base = slug(piano.get("nome", "piano"))
     percorsi = percorsi_del_piano(piano)
+    out: list[tuple[str, bytes]] = []
+    for k, p in enumerate(percorsi):
+        tratte = p.tratte(float(piano.get("minutiBatteria", 18)))
+        for t in tratte:
+            nome = f"{base}-{k + 1}-{slug(p.nome)}" if len(percorsi) > 1 else base
+            nome_file = f"{nome}.kmz" if len(tratte) == 1 else f"{nome}-tratta{t.numero}.kmz"
+            out.append((nome_file, kmz(t.percorso, cam)))
+    return out
+
+
+def zip_kmz(piano: dict) -> bytes:
+    """Un archivio con un KMZ per tratta di ogni blocco, più il KML del piano intero."""
+    base = slug(piano.get("nome", "piano"))
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
-        for k, p in enumerate(percorsi):
-            tratte = p.tratte(float(piano.get("minutiBatteria", 18)))
-            for t in tratte:
-                nome = f"{base}-{k + 1}-{slug(p.nome)}" if len(percorsi) > 1 else base
-                nome_file = f"{nome}.kmz" if len(tratte) == 1 else f"{nome}-tratta{t.numero}.kmz"
-                z.writestr(nome_file, kmz(t.percorso, cam))
-        z.writestr(f"{base}.kml", kml(percorsi, piano.get("nome", "piano")))
+        for nome_file, dati in kmz_per_tratta(piano):
+            z.writestr(nome_file, dati)
+        z.writestr(f"{base}.kml", kml(percorsi_del_piano(piano), piano.get("nome", "piano")))
     return buffer.getvalue()
 
 

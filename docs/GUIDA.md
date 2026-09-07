@@ -367,6 +367,16 @@ Pro) il file non sceglie l'obiettivo: prima di partire metti la camera **grandan
 principale) e, con lo scatto a intervallo, avvia il *Timed Shot* a mano. Anche qui, prima volta con
 una tratta corta sopra un prato.
 
+**Col telecomando senza schermo (RC-N2, RC-N3).** Cambia solo dove sta la cartella, perché a volare
+è sempre DJI Fly, sul telefono. Su **Android** la cartella è la stessa dell'RC 2,
+`Android/data/dji.go.v5/files/waypoint/<cartella>/<cartella>.kmz`: la raggiungi dal computer col
+cavo, come col telecomando; sul telefono stesso, da Android 11 in poi, solo con un gestore di file
+che passi da Shizuku (per esempio FV File Explorer), perché le app non entrano nei dati delle altre.
+Su **iPhone e iPad** si usa l'app File: *Sul mio iPhone → DJI Fly → wayline_mission → <cartella>*;
+metti il KMZ in iCloud Drive o in File, incollalo nella cartella della missione fittizia, copia il
+nome del file originale, cancellalo e rinomina il nuovo con quel nome. Da DJI Fly 1.17 le missioni
+si possono anche caricare sul cloud DJI, e si ritrovano sull'altro dispositivo.
+
 1. **Esporta il piano.** Scegli il modo di scatto adatto a DJI Fly: **uno scatto per punto** (lo
    scatto sta nel file e DJI Fly lo esegue da sola; ogni tratta resta sotto i 100 waypoint, quindi
    più file), oppure **scatto a intervallo** (file leggeri con le sole svolte, ma lo scatto a tempo
@@ -376,10 +386,17 @@ una tratta corta sopra un prato.
    missione qualsiasi con due punti e salvala: DJI Fly crea una cartella con un nome del tipo
    `550E8400-E29B-…` e dentro un file `.kmz` con lo stesso nome. Una missione fittizia per ogni
    tratta.
-3. **Sostituisci i file.** Collega il telecomando al computer con l'USB-C (su Mac serve *Android
-   File Transfer* o *OpenMTP*, macOS non apre i dispositivi Android da solo). Vai in
-   `Android/data/dji.go.v5/files/waypoint/<cartella>/` e sostituisci il `.kmz` con quello della
-   tratta, **rinominato col nome della cartella**.
+3. **Sostituisci i file.** Collega il telecomando (o il telefono) al computer con l'USB-C. Nel
+   pianificatore il pannello **Copia in DJI Fly** fa il lavoro: **Cerca il dispositivo** trova la
+   cartella dei waypoint (su Windows il telecomando o il telefono collegati via USB, su Linux il
+   dispositivo montato, ovunque una scheda SD o un percorso che incolli), elenca le missioni
+   fittizie con data e numero di punti, assegna una tratta a ciascuna e **Copia nel dispositivo**
+   scrive ogni KMZ al posto del file della missione, col nome giusto. Se il dispositivo non si vede
+   come cartella (su Mac l'RC 2 e i telefoni Android non si montano: servono *Android File
+   Transfer* o *OpenMTP*), scrivi i nomi delle missioni fittizie e **Scarica le cartelle pronte**:
+   uno zip con `<cartella>/<cartella>.kmz`, da trascinare dentro `waypoint/` sostituendo le
+   cartelle omonime. A mano, il percorso è `Android/data/dji.go.v5/files/waypoint/<cartella>/`:
+   sostituisci il `.kmz` con quello della tratta, **rinominato col nome della cartella**.
 4. **Vola.** Riapri DJI Fly: la libreria delle missioni mostra le rotte importate. Controlla quota e
    velocità e parti; a fine tratta il drone rientra, cambi batteria e lanci la seguente. Se una
    tratta si interrompe a metà, DJI Fly fa scegliere da quale waypoint ripartire: segnati l'ultimo

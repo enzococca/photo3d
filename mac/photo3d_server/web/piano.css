@@ -51,3 +51,7 @@ footer { margin-top: auto; font-size: 11px; color: var(--muto); border-top: 1px 
 #simulazione progress { height: 8px; accent-color: var(--accento); }
 .drone-icona { font-size: 22px; line-height: 22px; text-align: center; filter: drop-shadow(0 0 2px #000); }
 .decollo-icona { width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #000; border: 2px solid #000; font: bold 13px/18px sans-serif; text-align: center; }
+#flyTratte .riga { flex-wrap: nowrap; }
+#flyTratte .fly-tratta { flex: 1; min-width: 120px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#flyTratte input[type=text] { flex: 1.4; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+#flyPercorso { flex: 1; }

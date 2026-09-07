@@ -44,6 +44,27 @@
     </div>
   </section>
 
+  <section class="scheda" id="djifly">
+    <div class="riga fra">
+      <h2 data-t="flyTitolo">Copia in DJI Fly</h2>
+      <button id="flyCerca" title="">🔄 <span data-t="flyCerca">Cerca il dispositivo</span></button>
+    </div>
+    <p class="messaggio" id="flySpiega" data-t="flySpiega">Telecomando con lo schermo o telefono collegato via USB: ogni tratta va al posto di una missione fittizia salvata in DJI Fly.</p>
+    <div class="riga">
+      <label style="flex:1"><span data-t="flyCartella">Cartella dei waypoint del dispositivo</span><select id="flyCartella"></select></label>
+    </div>
+    <div class="riga">
+      <input id="flyPercorso" type="text" data-ph="flyPercorso" placeholder="…oppure incolla un percorso" title="">
+      <button id="flyApri" data-t="flyApri">Guarda</button>
+    </div>
+    <datalist id="flyMissioni"></datalist>
+    <div id="flyTratte"></div>
+    <div class="riga">
+      <button id="flyCopia" class="primario" title="">📲 <span data-t="flyCopia">Copia nel dispositivo</span></button>
+      <button id="flyZip" title="">🗂 <span data-t="flyZip">Scarica le cartelle pronte</span></button>
+    </div>
+  </section>
+
   <section>
     <div class="riga fra">
       <h2 data-t="blocchi">Blocchi</h2>

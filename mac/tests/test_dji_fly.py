@@ -1,0 +1,72 @@
+"""Il KMZ dentro DJI Fly: trovare la cartella dei waypoint, leggere le missioni fittizie, copiare
+ogni tratta al posto di una di loro col nome giusto, o preparare le cartelle da trascinare."""
+import io
+import sys
+import zipfile
+
+import pytest
+
+from photo3d_server import dji_fly, piano_volo as pv
+from photo3d_server.dji_fly import ErroreDjiFly
+
+
+def test_la_cartella_dei_waypoint_si_trova_da_qualunque_livello(dispositivo_dji, tmp_path):
+    radice, waypoint = dispositivo_dji["radice"], dispositivo_dji["waypoint"]
+    assert dji_fly.normalizza(str(radice)) == waypoint
+    assert dji_fly.normalizza(str(radice / "Android")) == waypoint
+    assert dji_fly.normalizza(str(radice / "Android" / "data" / "dji.go.v5")) == waypoint
+    assert dji_fly.normalizza(str(waypoint) + " ") == waypoint
+    with pytest.raises(ErroreDjiFly):
+        dji_fly.normalizza(str(tmp_path / "non-esiste"))
+    with pytest.raises(ErroreDjiFly):
+        dji_fly.normalizza(str(tmp_path))          # esiste, ma senza la struttura di DJI Fly
+    assert isinstance(dji_fly.candidati(), list)   # dipende dalla macchina: basta che non esploda
+
+
+def test_le_missioni_fittizie_si_leggono_dalla_piu_recente(dispositivo_dji):
+    m = dji_fly.missioni(dispositivo_dji["waypoint"])
+    assert [x.cartella for x in m] == [dispositivo_dji["uuid2"], dispositivo_dji["uuid1"]]
+    assert all(x.punti == 2 and x.autore == "Photo3D" and x.dimensione > 0 for x in m)
+    assert m[0].json()["cartella"] == dispositivo_dji["uuid2"]
+    assert dji_fly.punti_del_kmz(b"non sono uno zip") == (None, None)
+
+
+def test_ogni_tratta_finisce_al_posto_della_sua_missione_col_nome_giusto(dispositivo_dji, piano_di_prova):
+    waypoint, u1, u2 = dispositivo_dji["waypoint"], dispositivo_dji["uuid1"], dispositivo_dji["uuid2"]
+    tratte = pv.kmz_per_tratta(piano_di_prova)
+    assert len(tratte) >= 2
+    due = tratte[:2]
+    esiti = dji_fly.copia(waypoint, due, [u2, u1])
+    assert [e["contenitore"] for e in esiti] == [u2, u1]
+    assert (waypoint / u2 / f"{u2}.kmz").read_bytes() == due[0][1]
+    assert (waypoint / u1 / f"{u1}.kmz").read_bytes() == due[1][1]
+    assert sorted(p.name for p in (waypoint / u1).iterdir()) == [f"{u1}.kmz"]   # nessun file in più
+    riletta = dji_fly.missioni(waypoint)[0]
+    assert riletta.punti == dji_fly.punti_del_kmz(due[0][1])[0] and riletta.punti > 2
+    # gli errori parlano chiaro: contenitori pochi, doppi, inesistenti, nomi strani
+    with pytest.raises(ErroreDjiFly, match="servono 2 contenitori"):
+        dji_fly.copia(waypoint, due, [u1])
+    with pytest.raises(ErroreDjiFly, match="due tratte"):
+        dji_fly.copia(waypoint, due, [u1, u1])
+    with pytest.raises(ErroreDjiFly, match="non c'è la missione"):
+        dji_fly.copia(waypoint, due, [u1, "spuria-che-non-esiste"])
+    with pytest.raises(ErroreDjiFly, match="non valido"):
+        dji_fly.copia(waypoint, due, [u1, "../fuori"])
+    with pytest.raises(ErroreDjiFly, match="nessuna tratta"):
+        dji_fly.copia(waypoint, [], [])
+
+
+def test_le_cartelle_pronte_da_trascinare(dispositivo_dji, piano_di_prova):
+    u1, u2 = dispositivo_dji["uuid1"], dispositivo_dji["uuid2"]
+    tratte = pv.kmz_per_tratta(piano_di_prova)[:2]
+    dati = dji_fly.zip_contenitori(tratte, [u1, u2])
+    with zipfile.ZipFile(io.BytesIO(dati)) as z:
+        assert sorted(z.namelist()) == sorted([f"{u1}/{u1}.kmz", f"{u2}/{u2}.kmz", "LEGGIMI.txt"])
+        assert z.read(f"{u1}/{u1}.kmz") == tratte[0][1]
+        assert "waypoint" in z.read("LEGGIMI.txt").decode()
+
+
+def test_i_dispositivi_mtp_esistono_solo_su_windows():
+    assert dji_fly.e_mtp("mtp://DJI RC 2/Internal shared storage") and not dji_fly.e_mtp("/Volumes/SD")
+    if not sys.platform.startswith("win"):
+        assert dji_fly.dispositivi_mtp() == []

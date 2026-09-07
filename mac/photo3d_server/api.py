@@ -16,7 +16,7 @@ from . import config as config_mod
 from .config import ENGINE_NAMES, PRESET_NAMES, Settings, destinations
 from .engines import install as engine_install
 from .engines import registry as engine_registry
-from . import piano_volo
+from . import dji_fly, piano_volo
 from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
 PROGRESS_INSTALL_RE = re.compile(r"PROGRESS install ([0-9.]+)")
@@ -543,6 +543,81 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
         return Response(content=dati, media_type=tipo,
                         headers={"Content-Disposition": f'attachment; filename="{nome}.{estensione}"'})
+
+    # ---- il KMZ dentro DJI Fly: la cartella dei waypoint del telecomando o del telefono
+
+    def _tratte_kmz(piano: dict) -> list:
+        try:
+            return piano_volo.kmz_per_tratta(piano)
+        except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
+            raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
+
+    @app.get("/api/piano/dji-fly/cartelle")
+    def dji_fly_cartelle(percorso: str = "") -> dict:
+        """Le cartelle waypoint viste come percorso (e su Windows i dispositivi MTP), con le
+        missioni salvate dentro; con `percorso` si guarda solo quella, anche se è la radice del
+        dispositivo o della scheda."""
+        voci = []
+        if percorso.strip():
+            if dji_fly.e_mtp(percorso):
+                voci = [d for d in dji_fly.dispositivi_mtp() if d["percorso"] == percorso]
+                if not voci:
+                    raise HTTPException(status_code=400, detail=f"Dispositivo non trovato: {percorso}")
+            else:
+                try:
+                    cartella = dji_fly.normalizza(percorso)
+                    voci = [{"percorso": str(cartella), "missioni": [m.json() for m in dji_fly.missioni(cartella)]}]
+                except dji_fly.ErroreDjiFly as e:
+                    raise HTTPException(status_code=400, detail=str(e))
+                except OSError as e:
+                    raise HTTPException(status_code=400, detail=f"Cartella non leggibile: {e}")
+        else:
+            for cartella in dji_fly.candidati():
+                try:
+                    voci.append({"percorso": str(cartella), "missioni": [m.json() for m in dji_fly.missioni(cartella)]})
+                except OSError:
+                    continue
+            voci += dji_fly.dispositivi_mtp()
+        return {"cartelle": voci, "sottocartella": dji_fly.SOTTOCARTELLA.as_posix(), "ios": dji_fly.CARTELLA_IOS}
+
+    @app.post("/api/piano/dji-fly/tratte")
+    def dji_fly_tratte(piano: dict) -> list:
+        """Le tratte che finirebbero in DJI Fly: nome del file, byte e waypoint."""
+        return [{"nome": nome, "byte": len(dati), "punti": dji_fly.punti_del_kmz(dati)[0]}
+                for nome, dati in _tratte_kmz(piano)]
+
+    @app.post("/api/piano/dji-fly/copia")
+    def dji_fly_copia(corpo: dict) -> dict:
+        """Scrive il KMZ di ogni tratta al posto della missione fittizia scelta, col suo nome."""
+        piano = corpo.get("piano") or {}
+        percorso = str(corpo.get("percorso") or "")
+        contenitori = [str(c).strip() for c in (corpo.get("contenitori") or [])]
+        tratte = _tratte_kmz(piano)
+        try:
+            if dji_fly.e_mtp(percorso):
+                esiti = dji_fly.copia_mtp(percorso, tratte, contenitori)
+            else:
+                if not percorso.strip():
+                    raise dji_fly.ErroreDjiFly("scegli la cartella dei waypoint del dispositivo")
+                esiti = dji_fly.copia(dji_fly.normalizza(percorso), tratte, contenitori)
+        except dji_fly.ErroreDjiFly as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except OSError as e:
+            raise HTTPException(status_code=500, detail=f"Scrittura fallita: {e}")
+        return {"copiati": esiti}
+
+    @app.post("/api/piano/dji-fly/zip")
+    def dji_fly_zip(corpo: dict):
+        """Le cartelle pronte da trascinare, quando il dispositivo non si vede come cartella."""
+        piano = corpo.get("piano") or {}
+        contenitori = [str(c).strip() for c in (corpo.get("contenitori") or [])]
+        try:
+            dati = dji_fly.zip_contenitori(_tratte_kmz(piano), contenitori)
+        except dji_fly.ErroreDjiFly as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        nome = piano_volo.slug(piano.get("nome", "piano"))
+        return Response(content=dati, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{nome}-dji-fly.zip"'})
 
     @app.get("/api/piani")
     def elenca_piani() -> list:

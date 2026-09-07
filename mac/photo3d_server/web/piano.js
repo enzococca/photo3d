@@ -69,6 +69,22 @@
     s_camera: ['Il drone: il suo sensore e la sua focale danno l’impronta a terra, il passo fra gli scatti e il GSD', 'The drone: its sensor and focal length give the ground footprint, the photo spacing and the GSD'],
     s_minuti: ['I minuti di volo che affidi a una batteria: il percorso si spezza in tratte di questa durata (18 per il Mini 4 Pro)', 'The flight minutes you trust one battery with: the route is split into legs of this length (18 for the Mini 4 Pro)'],
     s_alta: ['Scatti in alta risoluzione (48, 50 o 100 MP secondo il drone): dettaglio doppio, ma la camera regge al più uno scatto ogni 5 s e si vola più piano', 'High-resolution shots (48, 50 or 100 MP depending on the drone): twice the detail, but the camera manages at most one shot every 5 s, so you fly slower'],
+    flyTitolo: ['Copia in DJI Fly', 'Copy into DJI Fly'], flyCerca: ['Cerca il dispositivo', 'Find the device'],
+    flySpiega: ['Telecomando con lo schermo o telefono collegato via USB: ogni tratta va al posto di una missione fittizia salvata in DJI Fly, col nome della sua cartella.', 'Screen controller or phone connected over USB: each leg replaces a placeholder mission saved in DJI Fly, taking its folder name.'],
+    flyCartella: ['Cartella dei waypoint del dispositivo', 'Waypoint folder on the device'], flyApri: ['Guarda', 'Look'],
+    flyPercorso: ['…oppure incolla un percorso (scheda SD, dispositivo montato, cartella waypoint)', '…or paste a path (SD card, mounted device, waypoint folder)'],
+    flyCopia: ['Copia nel dispositivo', 'Copy to the device'], flyZip: ['Scarica le cartelle pronte', 'Download the ready folders'],
+    flyNessuna: ['Nessun dispositivo visto come cartella. Su Windows collega il telecomando o il telefono via USB; su Linux monta il dispositivo; su Mac serve OpenMTP: scrivi i nomi delle missioni fittizie e scarica le cartelle pronte da trascinare.', 'No device visible as a folder. On Windows connect the controller or phone over USB; on Linux mount the device; on a Mac you need OpenMTP: type the placeholder mission names and download the ready folders to drag in.'],
+    flyTrovate: ['%1 cartelle trovate', '%1 folders found'], flyMissioniN: ['%1 missioni', '%1 missions'],
+    flyPunti: ['%1 punti', '%1 points'], flyNienteTratte: ['Nessuna tratta: accendi un blocco con una rotta.', 'No legs: switch on a block with a route.'],
+    flyContenitore: ['nome della missione fittizia (cartella)', 'placeholder mission name (folder)'],
+    flyCopiato: ['Copiate %1 tratte in %2. Riapri DJI Fly: le trovi nella libreria delle missioni.', 'Copied %1 legs into %2. Reopen DJI Fly: they are in the mission library.'],
+    flyServeCartella: ['Scegli la cartella dei waypoint del dispositivo, o incolla un percorso.', 'Pick the waypoint folder of the device, or paste a path.'],
+    flyServeNomi: ['Scrivi il nome della missione fittizia per ogni tratta.', 'Type the placeholder mission name for every leg.'],
+    s_flyCerca: ['Cerca la cartella dei waypoint di DJI Fly: dispositivi USB su Windows, dispositivi montati su Linux, schede SD ovunque', 'Looks for DJI Fly’s waypoint folder: USB devices on Windows, mounted devices on Linux, SD cards everywhere'],
+    s_flyCopia: ['Scrive il KMZ di ogni tratta al posto del file della missione fittizia scelta, col nome della sua cartella', 'Writes each leg’s KMZ over the chosen placeholder mission file, with its folder name'],
+    s_flyZip: ['Uno zip con <cartella>/<cartella>.kmz per ogni tratta, da trascinare in Android/data/dji.go.v5/files/waypoint con OpenMTP o Android File Transfer', 'A zip with <folder>/<folder>.kmz per leg, to drag into Android/data/dji.go.v5/files/waypoint with OpenMTP or Android File Transfer'],
+    s_flyPercorso: ['La radice del dispositivo o della scheda basta: la cartella Android/data/dji.go.v5/files/waypoint si trova da sola', 'The root of the device or card is enough: the Android/data/dji.go.v5/files/waypoint folder is found by itself'],
     gruppoSdk: ['Pilotabili dall’app Android (Mobile SDK)', 'Flown by the Android app (Mobile SDK)'],
     gruppoFly: ['Solo con DJI Fly: KMZ copiato nel telecomando', 'Only with DJI Fly: KMZ copied to the controller'],
     s_importa: ['Legge un KML, KMZ o GeoJSON: le tracce diventano percorsi, i poligoni aree per la griglia', 'Reads a KML, KMZ or GeoJSON: tracks become routes, polygons become grid areas'],
@@ -119,7 +135,8 @@
   document.documentElement.lang = IT ? 'it' : 'en';
   const suggerimenti = { nome: 's_nome', salva: 's_salva', salvati: 's_salvati', apri: 's_apri', elimina: 's_elimina', camera: 's_camera',
     minuti: 's_minuti', alta: 's_alta', importa: 's_importa', vai: 's_vai', piuGriglia: 's_piuGriglia', piuAnello: 's_piuAnello',
-    piuPercorso: 's_piuPercorso', nuovo: 's_nuovo', decollo: 's_decollo', simAvvia: 's_simAvvia', simVelocita: 's_simVelocita', doveSono: 's_doveSono' };
+    piuPercorso: 's_piuPercorso', nuovo: 's_nuovo', decollo: 's_decollo', simAvvia: 's_simAvvia', simVelocita: 's_simVelocita', doveSono: 's_doveSono',
+    flyCerca: 's_flyCerca', flyCopia: 's_flyCopia', flyZip: 's_flyZip', flyPercorso: 's_flyPercorso' };
   Object.entries(suggerimenti).forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.title = t(k); });
   document.querySelectorAll('[data-esporta]').forEach(b => { b.title = t('s_' + b.dataset.esporta); });
 
@@ -378,6 +395,7 @@
         messaggio('');
         mostraNumeri();
         disegna();
+        document.dispatchEvent(new Event('piano-ricalcolato'));
       } catch (e) { messaggio(t('errore', e.message), true); }
     }, 250);
   }
@@ -615,6 +633,101 @@
         setTimeout(() => URL.revokeObjectURL(url), 2000);
       } catch (e) { messaggio(t('errore', e.message), true); }
     };
+  });
+
+  // ---------------------------------------------------------------- DJI Fly: il KMZ nel telecomando o nel telefono
+  let flyCartelle = [];   // [{percorso, missioni: [{cartella, modificato, punti, autore}]}]
+  let flyTratte = [];     // [{nome, byte, punti}]
+  function flyQuando(m) {
+    if (!m.modificato) return '';
+    const d = new Date(typeof m.modificato === 'number' ? m.modificato * 1000 : m.modificato);
+    return isNaN(d) ? '' : d.toLocaleString(IT ? 'it-IT' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
+  }
+  function flyMissioni() {
+    const c = flyCartelle.find(x => x.percorso === $('flyCartella').value);
+    return c ? c.missioni : [];
+  }
+  function flyRendi() {
+    const missioni = flyMissioni();
+    $('flyMissioni').innerHTML = missioni.map(m => {
+      const note = [flyQuando(m), m.punti != null ? t('flyPunti', m.punti) : '', m.autore === 'Photo3D' ? 'Photo3D' : ''].filter(Boolean).join(' · ');
+      return `<option value="${m.cartella}">${note}</option>`;
+    }).join('');
+    const scelti = [...document.querySelectorAll('#flyTratte input')].map(i => i.value);
+    $('flyTratte').innerHTML = flyTratte.length ? flyTratte.map((tr, i) => {
+      const valore = scelti[i] !== undefined ? scelti[i] : (missioni[i] ? missioni[i].cartella : '');
+      return `<div class="riga"><span class="fly-tratta" title="${tr.nome}">${i + 1}. ${tr.nome} · ${t('flyPunti', tr.punti == null ? '?' : tr.punti)}</span>` +
+             `<input type="text" list="flyMissioni" value="${valore}" placeholder="${t('flyContenitore')}" spellcheck="false"></div>`;
+    }).join('') : `<p class="messaggio">${t('flyNienteTratte')}</p>`;
+  }
+  function flyElencoCartelle(scegli) {
+    $('flyCartella').innerHTML = flyCartelle.length
+      ? flyCartelle.map(c => `<option value="${c.percorso}" ${c.percorso === scegli ? 'selected' : ''}>${c.percorso} · ${t('flyMissioniN', c.missioni.length)}</option>`).join('')
+      : `<option value="">${t('flyNessuna').split('.')[0]}</option>`;
+  }
+  async function flyTratteDelPiano() {
+    flyTratte = await (await api('/api/piano/dji-fly/tratte', { method: 'POST',
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(piano) })).json();
+  }
+  $('flyCerca').onclick = async () => {
+    try {
+      const r = await (await api('/api/piano/dji-fly/cartelle')).json();
+      flyCartelle = r.cartelle;
+      flyElencoCartelle(flyCartelle.length ? flyCartelle[0].percorso : '');
+      await flyTratteDelPiano();
+      flyRendi();
+      messaggio(flyCartelle.length ? t('flyTrovate', flyCartelle.length) : t('flyNessuna'), !flyCartelle.length);
+    } catch (e) { messaggio(t('errore', e.message), true); }
+  };
+  $('flyApri').onclick = async () => {
+    const percorso = $('flyPercorso').value.trim();
+    if (!percorso) { messaggio(t('flyServeCartella'), true); return; }
+    try {
+      const r = await (await api('/api/piano/dji-fly/cartelle?' + new URLSearchParams({ percorso }))).json();
+      flyCartelle = flyCartelle.filter(c => !r.cartelle.some(n => n.percorso === c.percorso)).concat(r.cartelle);
+      flyElencoCartelle(r.cartelle[0].percorso);
+      await flyTratteDelPiano();
+      flyRendi();
+      messaggio(t('flyMissioniN', r.cartelle[0].missioni.length));
+    } catch (e) { messaggio(t('errore', e.message), true); }
+  };
+  $('flyCartella').onchange = () => { document.querySelectorAll('#flyTratte input').forEach(i => { i.value = ''; }); flyRendi(); };
+  function flyContenitori() {
+    const nomi = [...document.querySelectorAll('#flyTratte input')].map(i => i.value.trim());
+    if (!nomi.length || nomi.some(n => !n)) { messaggio(t('flyServeNomi'), true); return null; }
+    return nomi;
+  }
+  $('flyCopia').onclick = async () => {
+    try {
+      if (!flyTratte.length) { await flyTratteDelPiano(); flyRendi(); }
+      const percorso = $('flyCartella').value || $('flyPercorso').value.trim();
+      if (!percorso) { messaggio(t('flyServeCartella'), true); return; }
+      const contenitori = flyContenitori();
+      if (!contenitori) return;
+      const r = await (await api('/api/piano/dji-fly/copia', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ piano, percorso, contenitori }) })).json();
+      messaggio(t('flyCopiato', r.copiati.length, percorso));
+      $('flyCerca').click();
+    } catch (e) { messaggio(t('errore', e.message), true); }
+  };
+  $('flyZip').onclick = async () => {
+    try {
+      if (!flyTratte.length) { await flyTratteDelPiano(); flyRendi(); }
+      const contenitori = flyContenitori();
+      if (!contenitori) return;
+      const r = await api('/api/piano/dji-fly/zip', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ piano, contenitori }) });
+      const nome = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+      const url = URL.createObjectURL(await r.blob());
+      const a = Object.assign(document.createElement('a'), { href: url, download: nome ? nome[1] : 'dji-fly.zip' });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch (e) { messaggio(t('errore', e.message), true); }
+  };
+  // le tratte da copiare seguono il piano: appena il pannello è stato usato, si riallineano a ogni ricalcolo
+  document.addEventListener('piano-ricalcolato', async () => {
+    if (!flyTratte.length && !flyCartelle.length) return;
+    try { await flyTratteDelPiano(); flyRendi(); } catch (e) { /* il messaggio lo dà già il ricalcolo */ }
   });
 
   // ---------------------------------------------------------------- piani sul server

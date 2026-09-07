@@ -31,3 +31,47 @@ def _motori_in_cartella_temporanea(tmp_path, monkeypatch):
     """Come per il token: la macchina che esegue i test può avere il motore open
     installato davvero, e i test non devono accorgersene."""
     monkeypatch.setenv("PHOTO3D_ENGINES", str(tmp_path / "engines-test"))
+
+
+# ---- per i test del KMZ dentro DJI Fly: un telecomando finto e un piano di prova
+
+UUID1 = "550E8400-E29B-41D4-A716-446655440000"
+UUID2 = "6BA7B810-9DAD-11D1-80B4-00C04FD430C8"
+
+
+@pytest.fixture
+def dispositivo_dji(tmp_path):
+    """Un telecomando finto: la radice con Android/data/dji.go.v5/files/waypoint e due missioni
+    fittizie di due punti, come le salva DJI Fly (la seconda più recente), più una cartella spuria."""
+    import os
+    import time
+    from photo3d_server import piano_volo as pv
+    from photo3d_server.dji_fly import SOTTOCARTELLA
+    p = pv.Percorso(nome="fittizia", punti=[(35.8277, 36.9588), (35.8278, 36.9588)], quota=50.0,
+                    velocita=2.5, inclinazione=-90.0, modo="intervallo", passo_foto=10.0, intervallo_minimo=2.0)
+    fittizia = pv.kmz(p, pv.camera("mini4pro"))
+    radice = tmp_path / "DJI RC 2"
+    waypoint = radice / SOTTOCARTELLA
+    for k, nome in enumerate((UUID1, UUID2)):
+        (waypoint / nome).mkdir(parents=True)
+        (waypoint / nome / f"{nome}.kmz").write_bytes(fittizia)
+        os.utime(waypoint / nome / f"{nome}.kmz", (time.time() - 100 + k, time.time() - 100 + k))
+    (waypoint / "spuria").mkdir()
+    (waypoint / "note.txt").write_text("x")
+    return {"radice": radice, "waypoint": waypoint, "uuid1": UUID1, "uuid2": UUID2, "fittizia": fittizia}
+
+
+@pytest.fixture
+def piano_di_prova():
+    """Il piano di Tell Tuqan ridotto: una griglia nadirale e un anello, come nei test dell'API."""
+    import math
+    centro = (35.8277, 36.9588)
+    d_lat = 822 / 2 / 111_320.0
+    d_lon = 846 / 2 / (111_320.0 * math.cos(math.radians(centro[0])))
+    area = [[centro[0] - d_lat, centro[1] - d_lon], [centro[0] - d_lat, centro[1] + d_lon],
+            [centro[0] + d_lat, centro[1] + d_lon], [centro[0] + d_lat, centro[1] - d_lon]]
+    return {"nome": "Tell Tuqan", "camera": "mini4pro", "alta": True, "minutiBatteria": 18,
+            "blocchi": [{"tipo": "griglia", "nome": "A nadirale", "area": area, "quota": 110, "inclinazione": -90,
+                         "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "intervallo"},
+                        {"tipo": "anello", "nome": "D anello alto", "centro": list(centro), "raggio": 200, "quota": 75,
+                         "inclinazione": -35, "avanti": 80, "velocita": 4, "alta": False}]}
