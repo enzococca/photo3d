@@ -6,6 +6,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from photo3d_server import piano_volo
 from photo3d_server.api import create_app
 
 DATI = Path(__file__).parent / "data"
@@ -216,3 +217,26 @@ def test_la_scheda_excel_delle_tratte(storage, settings):
     assert r.headers["content-type"].startswith("application/vnd.openxmlformats")
     from openpyxl import load_workbook
     assert load_workbook(io.BytesIO(r.content)).sheetnames[0] == "Tratte"
+
+
+def test_la_scheda_html_e_le_mappe_delle_tratte(storage, settings):
+    c = client(storage, settings)
+    piano = piano_tuqan()
+    n = len(piano_volo.tratte_del_piano(piano))
+    r = c.post("/api/piano/esporta/xlsx", json=piano)
+    from openpyxl import load_workbook
+    assert len(load_workbook(io.BytesIO(r.content)).sheetnames) == 4 + n
+    r = c.post("/api/piano/esporta/xlsx?immagini=false", json=piano)
+    assert len(load_workbook(io.BytesIO(r.content)).sheetnames) == 4
+    r = c.post("/api/piano/esporta/html", json=piano)
+    assert r.status_code == 200 and r.headers["content-disposition"].endswith('-scheda.html"')
+    assert r.headers["content-type"].startswith("text/html") and r.text.count('<section class="tratta"') == n
+    assert r.text.count("data:image/jpeg;base64,") == n
+    r = c.post("/api/piano/esporta/immagini", json=piano)
+    assert r.status_code == 200 and r.headers["content-disposition"].endswith('-mappe.zip"')
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        assert len(z.namelist()) == n and all(nome.endswith(".jpg") for nome in z.namelist())
+    r = c.post("/api/piano/esporta/immagini?tratta=0", json=piano)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.content[:3] == b"\xff\xd8\xff"
+    assert r.headers["content-disposition"].endswith('.jpg"')
+    assert c.post("/api/piano/esporta/immagini?tratta=99", json=piano).status_code == 404

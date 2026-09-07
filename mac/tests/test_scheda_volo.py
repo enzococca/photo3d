@@ -9,7 +9,7 @@ from photo3d_server import piano_volo as pv, scheda_volo
 
 def test_la_scheda_ha_una_riga_per_tratta_con_i_numeri_del_calcolo(piano_di_prova):
     piano = dict(piano_di_prova, decollo=[35.82, 36.95])
-    wb = load_workbook(io.BytesIO(scheda_volo.excel(piano)))
+    wb = load_workbook(io.BytesIO(scheda_volo.excel(piano, immagini=False)))
     assert wb.sheetnames == ["Tratte", "Blocchi", "Piano", "Waypoint"]
     ws = wb["Tratte"]
     titoli = [c.value for c in ws[3]]
@@ -43,3 +43,34 @@ def test_la_scheda_ha_una_riga_per_tratta_con_i_numeri_del_calcolo(piano_di_prov
     # i waypoint: tutti quelli delle tratte
     wp = list(wb["Waypoint"].iter_rows(min_row=2, values_only=True))
     assert len(wp) == sum(len(t.percorso.punti) for t in tratte) and wp[0][0] == 1 and wp[0][2] == 0
+
+
+def test_un_foglio_per_tratta_con_i_valori_e_la_mappa(piano_di_prova):
+    tratte = pv.tratte_del_piano(piano_di_prova)
+    wb = load_workbook(io.BytesIO(scheda_volo.excel(piano_di_prova)))
+    assert wb.sheetnames[:4] == ["Tratte", "Blocchi", "Piano", "Waypoint"]
+    fogli = wb.sheetnames[4:]
+    assert len(fogli) == len(tratte) and fogli[0] == "T1 A nadirale" and all(len(n) <= 31 for n in fogli)
+    ws = wb[fogli[0]]
+    assert ws["A1"].value.startswith("Tell Tuqan · A nadirale · tratta 1 di")
+    voci = {r[0]: r[1] for r in ws.iter_rows(min_row=5, max_col=2, values_only=True) if r[0]}
+    assert voci["Quota (m)"] == 110 and voci["Tratta"].startswith("1 di") and voci["File"].endswith(".kmz")
+    assert len(ws._images) == 1 and ws._images[0].anchor._from.col == 3   # la mappa in D4
+    ultimo = wb[fogli[-1]]
+    assert ultimo["A1"].value.startswith("Tell Tuqan · D anello alto")
+
+
+def test_la_scheda_html_ha_le_tabelle_e_una_sezione_per_tratta_con_la_mappa(piano_di_prova):
+    tratte = pv.tratte_del_piano(piano_di_prova)
+    pagina = scheda_volo.html(piano_di_prova)
+    assert pagina.startswith("<!doctype html>") and "<title>Tell Tuqan · scheda delle tratte</title>" in pagina
+    assert pagina.count('<section class="tratta"') == len(tratte)
+    assert pagina.count('<img src="data:image/jpeg;base64,') == len(tratte)
+    assert "A nadirale · tratta 1 di" in pagina and "D anello alto" in pagina and "GSD (cm/px)" in pagina
+    conti = pv.calcola(piano_di_prova)["totale"]
+    assert f"<b>{conti['scatti']}</b><span>scatti</span>" in pagina
+    senza = scheda_volo.html(piano_di_prova, immagini=False)
+    assert "<img" not in senza and senza.count('<section class="tratta"') == len(tratte)
+    # niente HTML dentro dal nome del piano
+    strano = dict(piano_di_prova, nome="<b>x</b>")
+    assert "<b>x</b>" not in scheda_volo.html(strano, immagini=False)

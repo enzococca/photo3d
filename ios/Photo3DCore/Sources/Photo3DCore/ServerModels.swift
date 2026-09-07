@@ -279,9 +279,10 @@ public struct FlightLeg: Codable, Hashable, Sendable, Identifiable {
 }
 
 /// I formati in cui il server scrive una tratta: il KMZ di DJI Fly, il piano di QGroundControl
-/// (ArduPilot e PX4), il MAVLink di Parrot (FreeFlight 7) e il CSV di Litchi.
+/// (ArduPilot e PX4), il MAVLink di Parrot (FreeFlight 7), il CSV di Litchi, la mappa della
+/// tratta (JPEG); e la scheda del piano intero, in Excel o HTML.
 public enum FlightPlanFormat: String, CaseIterable, Sendable {
-    case kmz, plan, mavlink, litchi, xlsx
+    case kmz, plan, mavlink, litchi, immagini, xlsx, html
 
     public var fileExtension: String {
         switch self {
@@ -289,12 +290,14 @@ public enum FlightPlanFormat: String, CaseIterable, Sendable {
         case .plan: "plan"
         case .mavlink: "mavlink"
         case .litchi: "csv"
+        case .immagini: "jpg"
         case .xlsx: "xlsx"
+        case .html: "html"
         }
     }
 
-    /// La scheda Excel è del piano intero: non c'è un file per tratta.
-    public var perLeg: Bool { self != .xlsx }
+    /// La scheda (Excel o HTML) è del piano intero: non c'è un file per tratta.
+    public var perLeg: Bool { self != .xlsx && self != .html }
 }
 
 /// Un file esportato dal server, col nome che il server gli ha dato.

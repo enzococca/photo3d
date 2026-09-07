@@ -109,7 +109,12 @@
     videoNiente: ['Il browser non sa registrare video (serve Chrome, Edge o Safari recente)', 'This browser cannot record video (Chrome, Edge or a recent Safari needed)'],
     videoConverto: ['Conversione in MP4 sul server…', 'Converting to MP4 on the server…'],
     xlsxTratte: ['Excel delle tratte', 'Legs spreadsheet'],
-    s_xlsx: ['Un foglio Excel con una riga per tratta: quota, camera, velocità, sovrapposizioni, direzione, scatto, waypoint, scatti, minuti, batterie, GSD, decollo; più i blocchi, il piano e tutti i waypoint', 'A spreadsheet with one row per leg: altitude, camera, speed, overlaps, direction, shooting, waypoints, shots, minutes, batteries, GSD, take-off; plus the blocks, the plan and every waypoint'],
+    s_xlsx: ['Un foglio Excel con una riga per tratta: quota, camera, velocità, sovrapposizioni, direzione, scatto, waypoint, scatti, minuti, batterie, GSD, decollo; più i blocchi, il piano, tutti i waypoint e un foglio per tratta con la mappa della sola sua rotta', 'A spreadsheet with one row per leg: altitude, camera, speed, overlaps, direction, shooting, waypoints, shots, minutes, batteries, GSD, take-off; plus the blocks, the plan, every waypoint and one sheet per leg with the map of its route alone'],
+    htmlScheda: ['Scheda HTML', 'HTML report'],
+    s_html: ['La stessa scheda in una sola pagina HTML con le mappe dentro: si apre ovunque, si stampa, si manda a chi vola', 'The same report as a single HTML page with the maps inside: opens anywhere, prints, goes to whoever flies'],
+    immaginiTratte: ['Mappe delle tratte (zip)', 'Leg maps (zip)'],
+    s_immagini: ['Una immagine satellitare per tratta con la sola rotta che la riguarda, il decollo, primo e ultimo punto e i numeri', 'One satellite image per leg with only its route, take-off, first and last point and the figures'],
+    esportoMappe: ['Preparo le mappe delle tratte, qualche secondo…', 'Rendering the leg maps, a few seconds…'],
     gruppoSdk: ['Pilotabili dall’app Android (Mobile SDK)', 'Flown by the Android app (Mobile SDK)'],
     gruppoFly: ['Solo con DJI Fly: KMZ copiato nel telecomando', 'Only with DJI Fly: KMZ copied to the controller'],
     s_importa: ['Legge un KML, KMZ o GeoJSON: le tracce diventano percorsi, i poligoni aree per la griglia', 'Reads a KML, KMZ or GeoJSON: tracks become routes, polygons become grid areas'],
@@ -890,6 +895,7 @@
   document.querySelectorAll('[data-esporta]').forEach(btn => {
     btn.onclick = async () => {
       try {
+        if (['xlsx', 'html', 'immagini'].includes(btn.dataset.esporta)) messaggio(t('esportoMappe'));
         const r = await api('/api/piano/esporta/' + btn.dataset.esporta, { method: 'POST',
           headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(piano) });
         const nome = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);

@@ -19,7 +19,7 @@ from .engines import registry as engine_registry
 import shutil
 import subprocess
 import tempfile
-from . import dji_fly, formati_volo, piano_volo, scheda_volo
+from . import dji_fly, formati_volo, mappa_tratta, piano_volo, scheda_volo
 from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
 PROGRESS_INSTALL_RE = re.compile(r"PROGRESS install ([0-9.]+)")
@@ -526,11 +526,13 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         }
 
     @app.post("/api/piano/esporta/{formato}")
-    def esporta_piano(formato: str, piano: dict, tratta: int = -1, da: int = -1):
+    def esporta_piano(formato: str, piano: dict, tratta: int = -1, da: int = -1, immagini: bool = True):
         """I file del piano: KML e GeoJSON interi; KMZ (DJI), plan (QGroundControl), mavlink
         (Parrot) e litchi (CSV) uno per tratta, in uno zip, oppure il file di una sola tratta con
         `tratta` (posizione nell'ordine di volo, da 0), come serve al telefono; con `da` la tratta
-        riparte dall'ultimo waypoint raggiunto (la ripresa dopo il cambio batteria)."""
+        riparte dall'ultimo waypoint raggiunto (la ripresa dopo il cambio batteria). La scheda
+        delle tratte in `xlsx` e `html` (con le mappe, salvo `immagini=false`), e le sole mappe
+        con `immagini`: uno zip di JPEG, o quella di una tratta."""
         nome = piano_volo.slug(piano.get("nome", "piano"))
         cam = piano_volo.camera(piano.get("camera", "mini4pro"))
         if da >= 0 and tratta >= 0:
@@ -559,8 +561,19 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
                                           piano_volo.aree_attive(piano)).encode("utf-8")
                 tipo, nome_file = "application/geo+json", f"{nome}.geojson"
             elif formato == "xlsx":
-                dati = scheda_volo.excel(piano)
+                dati = scheda_volo.excel(piano, immagini=immagini)
                 tipo, nome_file = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", f"{nome}-tratte.xlsx"
+            elif formato == "html":
+                dati = scheda_volo.html(piano, immagini=immagini).encode("utf-8")
+                tipo, nome_file = "text/html; charset=utf-8", f"{nome}-scheda.html"
+            elif formato == "immagini":
+                if tratta >= 0:
+                    tratte = piano_volo.tratte_del_piano(piano)
+                    if tratta >= len(tratte):
+                        raise HTTPException(status_code=404, detail=f"Il piano ha {len(tratte)} tratte")
+                    dati, tipo, nome_file = mappa_tratta.immagine_tratta(piano, tratta), "image/jpeg", f"{tratte[tratta].nome_file}.jpg"
+                else:
+                    dati, tipo, nome_file = mappa_tratta.zip_immagini(piano), "application/zip", f"{nome}-mappe.zip"
             elif formato in ("kmz", *formati_volo.FORMATI):
                 if tratta >= 0:
                     file = (piano_volo.kmz_per_tratta(piano) if formato == "kmz"
@@ -574,7 +587,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
                 else:
                     dati, tipo, nome_file = formati_volo.zip_formato(piano, formato), "application/zip", f"{nome}-{formato}.zip"
             else:
-                raise HTTPException(status_code=404, detail="Formato sconosciuto: kml, geojson, kmz, plan, mavlink, litchi o xlsx")
+                raise HTTPException(status_code=404, detail="Formato sconosciuto: kml, geojson, kmz, plan, mavlink, litchi, xlsx, html o immagini")
         except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
             raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
         return Response(content=dati, media_type=tipo,

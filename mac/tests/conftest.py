@@ -75,3 +75,20 @@ def piano_di_prova():
                          "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "intervallo"},
                         {"tipo": "anello", "nome": "D anello alto", "centro": list(centro), "raggio": 200, "quota": 75,
                          "inclinazione": -35, "avanti": 80, "velocita": 4, "alta": False}]}
+
+
+@pytest.fixture(autouse=True)
+def tegole_finte(monkeypatch):
+    """Le mappe delle tratte non vanno in rete nei test: ogni tegola è un quadrato di un colore
+    che dipende dalle sue coordinate, così si vede che la composizione è al posto giusto."""
+    from PIL import Image
+    from photo3d_server import mappa_tratta
+    richieste = []
+
+    def tegola(z, x, y):
+        richieste.append((z, x, y))
+        return Image.new("RGB", (256, 256), ((z * 13) % 256, (x * 7) % 256, (y * 11) % 256))
+
+    monkeypatch.setattr(mappa_tratta, "scarica_tegola", tegola)
+    mappa_tratta._cache.clear()
+    return richieste

@@ -256,9 +256,14 @@ sull'indirizzo `127.0.0.1`, non su quello di rete in chiaro), «Vai a» accetta 
 GeoJSON e lo zip dei KMZ (uno per tratta). Sul telefono, nella schermata Drone, **Piano dal server**
 lo scarica e lo apre come un file importato: i blocchi compaiono come pulsanti e si vola uno alla
 volta. **Esporta** scarica gli stessi file per Google Earth, QGIS o la cartella dei waypoint di
-DJI Fly, e **Excel delle tratte**: un foglio con una riga per tratta (quota, camera, velocità,
-sovrapposizioni, direzione, scatto, waypoint, scatti, minuti, batterie, GSD, decollo), i totali per
-blocco e per piano, e tutti i waypoint: la scheda da stampare e portare in campo.
+DJI Fly, e la scheda delle tratte: **Excel delle tratte** è un foglio con una riga per tratta
+(quota, camera, velocità, sovrapposizioni, direzione, scatto, waypoint, scatti, minuti, batterie,
+GSD, decollo), i totali per blocco e per piano, tutti i waypoint, e un foglio per tratta con la
+**mappa della sola sua rotta** sulla foto satellitare (decollo H, primo e ultimo punto, scatti,
+scala e numeri). **Scheda HTML** è la stessa scheda in una sola pagina con le mappe dentro, che si
+apre ovunque e si stampa; **Mappe delle tratte** è lo zip delle sole immagini, una per tratta, da
+mostrare a chi vola. Le mappe usano le stesse foto satellitari del pianificatore, quindi servono
+la rete e qualche secondo.
 
 ### Simulare il volo, sullo schermo e col drone a terra
 
