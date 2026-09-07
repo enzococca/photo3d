@@ -1,0 +1,19 @@
+# GroundSdk di Parrot: il pilotaggio di Anafi, Anafi USA e Anafi Ai dall'iPhone. Parrot lo
+# distribuisce solo con CocoaPods, dai suoi repository git (SdkCore è un framework compilato).
+# Dopo `xcodegen generate` va rifatto `pod install`, e si compila la workspace, non il progetto.
+platform :ios, '17.0'
+use_frameworks!
+
+target 'Photo3D' do
+  pod 'SdkCore',     :git => 'https://github.com/Parrot-Developers/pod_sdkcore.git',     :tag => '8.4.2'
+  pod 'GroundSdk',   :git => 'https://github.com/Parrot-Developers/pod_groundsdk.git',   :tag => '8.4.2'
+  pod 'ArsdkEngine', :git => 'https://github.com/Parrot-Developers/pod_arsdkengine.git', :tag => '8.4.2'
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |t|
+    t.build_configurations.each do |c|
+      c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '17.0'
+    end
+  end
+end

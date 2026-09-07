@@ -80,6 +80,8 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
         let single = client.flightExportRequest(format: .mavlink, plan: json, leg: 2)
         #expect(single.url?.absoluteString == "http://172.16.13.84:8765/api/piano/esporta/mavlink?tratta=2")
         #expect(single.httpBody == json && FlightPlanFormat.mavlink.fileExtension == "mavlink")
+        let resumed = client.flightExportRequest(format: .mavlink, plan: json, leg: 2, from: 7)
+        #expect(resumed.url?.absoluteString == "http://172.16.13.84:8765/api/piano/esporta/mavlink?tratta=2&da=7")
 
         let http = HTTPURLResponse(url: single.url!, statusCode: 200, httpVersion: nil,
                                    headerFields: ["Content-Disposition": #"attachment; filename="tell-tuqan-tratta1.mavlink""#])!

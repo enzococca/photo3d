@@ -523,12 +523,30 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         }
 
     @app.post("/api/piano/esporta/{formato}")
-    def esporta_piano(formato: str, piano: dict, tratta: int = -1):
+    def esporta_piano(formato: str, piano: dict, tratta: int = -1, da: int = -1):
         """I file del piano: KML e GeoJSON interi; KMZ (DJI), plan (QGroundControl), mavlink
         (Parrot) e litchi (CSV) uno per tratta, in uno zip, oppure il file di una sola tratta con
-        `tratta` (posizione nell'ordine di volo, da 0), come serve al telefono."""
+        `tratta` (posizione nell'ordine di volo, da 0), come serve al telefono; con `da` la tratta
+        riparte dall'ultimo waypoint raggiunto (la ripresa dopo il cambio batteria)."""
         nome = piano_volo.slug(piano.get("nome", "piano"))
         cam = piano_volo.camera(piano.get("camera", "mini4pro"))
+        if da >= 0 and tratta >= 0:
+            try:
+                tratte = piano_volo.tratte_del_piano(piano)
+            except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
+                raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
+            if tratta >= len(tratte):
+                raise HTTPException(status_code=404, detail=f"Il piano ha {len(tratte)} tratte")
+            t = tratte[tratta]
+            resto = t.percorso.da_ripresa(da)
+            if formato == "kmz":
+                dati, tipo = piano_volo.kmz(resto, cam), "application/vnd.google-earth.kmz"
+            elif formato in formati_volo.FORMATI:
+                dati, tipo = formati_volo.file_della_tratta(resto, formato, t.decollo, t.nome_file), formati_volo.FORMATI[formato][1]
+            else:
+                raise HTTPException(status_code=404, detail="Formato sconosciuto per la ripresa: kmz, plan, mavlink o litchi")
+            return Response(content=dati, media_type=tipo,
+                            headers={"Content-Disposition": f'attachment; filename="{t.nome_file}-da{da}.{formati_volo.FORMATI[formato][0] if formato != "kmz" else "kmz"}"'})
         try:
             if formato == "kml":
                 dati = piano_volo.kml_del_piano(piano, piano.get("nome", nome)).encode("utf-8")

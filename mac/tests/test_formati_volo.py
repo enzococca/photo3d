@@ -115,3 +115,13 @@ def test_i_profili_dei_droni_non_dji():
     assert pv.camera("mini4pro").json()["gruppo"] == "sdk" and pv.camera("mavic3e").json()["gruppo"] == "sdk"
     # 29 mm equivalenti: impronta più stretta del Mini 4 Pro alla stessa quota
     assert pv.camera("autel_evo2pro").impronta(100) < pv.camera("mini4pro").impronta(100)
+
+
+def test_la_ripresa_riparte_dall_ultimo_waypoint_raggiunto():
+    p = percorso()
+    assert p.da_ripresa(2).punti == p.punti[2:] and p.da_ripresa(0).punti == p.punti
+    assert p.da_ripresa(-3).punti == p.punti
+    assert len(p.da_ripresa(99).punti) == 2 and p.da_ripresa(99).punti == p.punti[-2:]
+    assert p.da_ripresa(1).quota == p.quota and p.da_ripresa(1).modo == p.modo
+    righe = fv.parrot_mavlink(p.da_ripresa(2)).splitlines()
+    assert sum(1 for r in righe[1:] if r.split("\t")[3] == "16") == 2

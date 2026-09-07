@@ -10,6 +10,7 @@ camerax = "1.4.2"
 mlkitBarcode = "17.3.0"
 djiMsdk = "5.18.0"
 osmdroid = "6.1.20"
+groundsdk = "7.7.3"     # Parrot GroundSDK: Anafi, Anafi USA, Anafi Ai
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -30,6 +31,8 @@ dji-aircraft = { group = "com.dji", name = "dji-sdk-v5-aircraft", version.ref = 
 dji-aircraft-provided = { group = "com.dji", name = "dji-sdk-v5-aircraft-provided", version.ref = "djiMsdk" }
 dji-network = { group = "com.dji", name = "dji-sdk-v5-networkImp", version.ref = "djiMsdk" }
 osmdroid = { group = "org.osmdroid", name = "osmdroid-android", version.ref = "osmdroid" }
+parrot-groundsdk = { group = "com.parrot.drone.groundsdk", name = "groundsdk", version.ref = "groundsdk" }
+parrot-arsdkengine = { group = "com.parrot.drone.groundsdk", name = "arsdkengine", version.ref = "groundsdk" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

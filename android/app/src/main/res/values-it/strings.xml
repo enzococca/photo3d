@@ -94,6 +94,13 @@
     <string name="cam_air3">Air 3 (grandangolo)</string>
     <string name="cam_air3s">Air 3S (grandangolo)</string>
     <string name="cam_solo_fly">%1$s (solo DJI Fly)</string>
+    <string name="parrot_non_pronto">Parrot non collegato, o piano di volo non disponibile</string>
+    <string name="parrot_non_disponibile">Il Parrot non può partire: %1$s</string>
+    <string name="parrot_rifiuta_piano">il drone ha rifiutato il file del piano</string>
+    <string name="parrot_fermato">Piano fermato: il Parrot rientra al punto di decollo</string>
+    <string name="parrot_fermato_hover">Piano fermato: il Parrot resta fermo in aria, fallo rientrare col telecomando</string>
+    <string name="parrot_in_pausa">Piano di volo in pausa sul drone</string>
+    <string name="parrot_foto">Le foto restano sulla scheda del Parrot: importale con «Aggiungi da File o scheda SD».</string>
     <string name="cam_altro">Altro drone (valori a mano)</string>
     <string name="drone_dji">drone DJI</string>
     <string name="kmz_non_creato">il file della missione non è stato creato</string>

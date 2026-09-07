@@ -182,3 +182,17 @@ def test_i_formati_per_gli_altri_droni_e_la_singola_tratta(storage, settings):
     tratte = c.post("/api/piano/dji-fly/tratte", json=p).json()
     assert tratte[0]["chiave"] == "0-1" and tratte[0]["decollo"] == [35.82, 36.95] and tratte[0]["nome"].endswith(".kmz")
     assert c.post("/api/piano/esporta/docx", json=p).status_code == 404
+
+
+def test_la_singola_tratta_riparte_da_un_waypoint(storage, settings):
+    c = client(storage, settings)
+    p = piano_tuqan()
+    intera = c.post("/api/piano/esporta/mavlink", params={"tratta": 0}, json=p).text
+    ripresa = c.post("/api/piano/esporta/mavlink", params={"tratta": 0, "da": 5}, json=p)
+    assert ripresa.status_code == 200 and ripresa.headers["content-disposition"].endswith('-da5.mavlink"')
+    conta = lambda testo: sum(1 for r in testo.splitlines()[1:] if r.split("\t")[3] == "16")
+    assert conta(ripresa.text) == conta(intera) - 5
+    kmz = c.post("/api/piano/esporta/kmz", params={"tratta": 0, "da": 5}, json=p)
+    assert kmz.status_code == 200 and kmz.headers["content-disposition"].endswith('-da5.kmz"')
+    assert c.post("/api/piano/esporta/mavlink", params={"tratta": 40, "da": 1}, json=p).status_code == 404
+    assert c.post("/api/piano/esporta/kml", params={"tratta": 0, "da": 1}, json=p).status_code == 404

@@ -18,8 +18,9 @@ UPLOAD=0
 
 command -v xcodegen >/dev/null || { echo "Manca xcodegen (brew install xcodegen)"; exit 1; }
 
-echo "==> Genero il progetto"
-(cd "$IOS" && xcodegen generate)
+echo "==> Genero il progetto e i pod (GroundSdk di Parrot)"
+command -v pod >/dev/null || { echo "Manca CocoaPods (brew install cocoapods): serve per GroundSdk"; exit 1; }
+(cd "$IOS" && xcodegen generate && pod install)
 
 echo "==> Numero di build: uso la data corrente"
 BUILD_NUMBER="$(date +%Y%m%d%H%M)"
@@ -34,7 +35,7 @@ echo "==> Versione dichiarata dall'app: $VERSIONE_APP"
 echo "==> Archivio (può chiedere l'accesso al portachiavi la prima volta)"
 mkdir -p "$BUILD"
 rm -rf "$ARCHIVE"
-xcodebuild -project "$IOS/Photo3D.xcodeproj" -scheme Photo3D \
+xcodebuild -workspace "$IOS/Photo3D.xcworkspace" -scheme Photo3D \
   -destination "generic/platform=iOS" -configuration Release \
   -archivePath "$ARCHIVE" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \

@@ -35,3 +35,7 @@ mac-app/Photo3DServer.xcodeproj/
 # sporco dopo ogni build iOS, bloccando scripts/rilascia.sh
 ios/Photo3D.xcodeproj/
 build/
+
+# CocoaPods (Parrot GroundSdk): i pod si scaricano con `pod install`, la workspace la genera lui
+ios/Pods/
+ios/Photo3D.xcworkspace/

@@ -99,6 +99,8 @@ android {
                                 "**/libsfjni.so", "**/libDJICommonJNI.so", "**/libDJICSDKCommon.so",
                                 "**/libDJIUpgradeCore.so", "**/libDJIUpgradeJNI.so")
         }
+        // DJI e Parrot (GroundSDK) portano entrambi la libc++ condivisa: se ne tiene una sola
+        jniLibs { pickFirsts += setOf("**/libc++_shared.so") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -127,6 +129,9 @@ dependencies {
     compileOnly(libs.dji.aircraft.provided)
     runtimeOnly(libs.dji.network)
     implementation(libs.osmdroid)   // mappa OpenStreetMap: nessuna chiave da registrare
+    // Parrot: il pilotaggio di Anafi, Anafi USA e Anafi Ai (piano di volo MAVLink caricato dall'app)
+    implementation(libs.parrot.groundsdk)
+    runtimeOnly(libs.parrot.arsdkengine)
     // prove sulla logica pura del piano di volo (griglia, KMZ, import, tratte): girano sul Mac
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20220924")   // org.json vero: quello di android.jar è vuoto

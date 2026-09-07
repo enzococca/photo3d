@@ -313,6 +313,14 @@ class Percorso:
             return len(self.punti)
         return round(self.lunghezza / max(self.passo_effettivo, 0.5)) + 1
 
+    def da_ripresa(self, raggiunto: int) -> "Percorso":
+        """Quel che resta da volare dopo l'ultimo waypoint raggiunto: si riparte da lì, così la
+        strisciata interrotta si rifà per intero. Almeno due punti, perché sia ancora una rotta."""
+        if len(self.punti) < 2:
+            return self
+        i = min(max(raggiunto, 0), len(self.punti) - 2)
+        return replace(self, punti=self.punti[i:], scatti_dichiarati=None)
+
     def minuti(self) -> float:
         return (self.lunghezza / max(self.velocita_effettiva, 0.1) + self.svolte * SECONDI_PER_SVOLTA) / 60.0
 

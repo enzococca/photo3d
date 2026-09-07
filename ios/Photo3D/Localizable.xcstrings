@@ -271,6 +271,16 @@
         }
       }
     },
+    "Avvio non riuscito: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start: %@"
+          }
+        }
+      }
+    },
     "Barra da %lld mm su %@": {
       "localizations": {
         "en": {
@@ -377,6 +387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Finishing session…"
+          }
+        }
+      }
+    },
+    "Collegamento perso: il drone rientra da solo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connection lost: the drone returns by itself."
           }
         }
       }
@@ -571,6 +591,16 @@
         }
       }
     },
+    "Decolla": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take off"
+          }
+        }
+      }
+    },
     "Destinazioni sul Mac": {
       "localizations": {
         "en": {
@@ -761,6 +791,16 @@
         }
       }
     },
+    "Ferma": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop"
+          }
+        }
+      }
+    },
     "File per l'app di volo": {
       "localizations": {
         "en": {
@@ -851,6 +891,36 @@
         }
       }
     },
+    "Il Parrot non può partire: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Parrot cannot start: %@"
+          }
+        }
+      }
+    },
+    "Il drone ha rifiutato il file del piano.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The drone rejected the plan file."
+          }
+        }
+      }
+    },
+    "Il file del piano non ha waypoint.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The plan file has no waypoints."
+          }
+        }
+      }
+    },
     "Il file di DJI Fly, uno per tratta. Con l'RC 2 si copia dal computer; sull'iPhone usa «Copia in DJI Fly» qui sotto.": {
       "localizations": {
         "en": {
@@ -931,6 +1001,16 @@
         }
       }
     },
+    "In volo: punto %lld di %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flying: point %lld of %lld"
+          }
+        }
+      }
+    },
     "Incolla i punti di controllo (formato gcp_list.txt di ODM) per un rilievo in coordinate reali.": {
       "localizations": {
         "en": {
@@ -947,6 +1027,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Point at the QR"
+          }
+        }
+      }
+    },
+    "Interrotta al punto %lld di %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrupted at point %lld of %lld"
+          }
+        }
+      }
+    },
+    "Interrotta: riprendi dal punto %lld.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Interrupted: resume from point %lld."
           }
         }
       }
@@ -997,6 +1097,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Send to Mac"
+          }
+        }
+      }
+    },
+    "Invio del piano al drone…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending the plan to the drone…"
+          }
+        }
+      }
+    },
+    "Invio del piano…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending the plan…"
           }
         }
       }
@@ -1231,6 +1351,16 @@
         }
       }
     },
+    "Missione in corso": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mission in progress"
+          }
+        }
+      }
+    },
     "Modello": {
       "localizations": {
         "en": {
@@ -1307,6 +1437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "No Mac found on the network"
+          }
+        }
+      }
+    },
+    "Nessun piano caricato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No plan uploaded"
           }
         }
       }
@@ -1481,6 +1621,36 @@
         }
       }
     },
+    "Parrot": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parrot"
+          }
+        }
+      }
+    },
+    "Parrot non collegato, o piano di volo non disponibile.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parrot not connected, or flight plan unavailable."
+          }
+        }
+      }
+    },
+    "Parrot non collegato.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Parrot not connected."
+          }
+        }
+      }
+    },
     "Parrot · FreeFlight 7": {
       "localizations": {
         "en": {
@@ -1501,6 +1671,16 @@
         }
       }
     },
+    "Piano caricato: pronto al decollo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan uploaded: ready for take-off"
+          }
+        }
+      }
+    },
     "Piano dal server": {
       "localizations": {
         "en": {
@@ -1517,6 +1697,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Flight plan"
+          }
+        }
+      }
+    },
+    "Piano di volo in pausa sul drone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Flight plan paused on the drone"
+          }
+        }
+      }
+    },
+    "Piano fermato: il Parrot resta fermo in aria, fallo rientrare col telecomando.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan stopped: the Parrot is hovering, bring it back with the controller."
+          }
+        }
+      }
+    },
+    "Piano fermato: il Parrot rientra al punto di decollo.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan stopped: the Parrot is returning to the take-off point."
           }
         }
       }
@@ -1547,6 +1757,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Server default"
+          }
+        }
+      }
+    },
+    "Prepara": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare"
+          }
+        }
+      }
+    },
+    "Prepara prima il piano.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prepare the plan first."
           }
         }
       }
@@ -1587,6 +1817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "First line: the coordinate system (e.g. EPSG:32633). Then one line per point: X Y Z pixelX pixelY photoname."
+          }
+        }
+      }
+    },
+    "Pronto al decollo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ready for take-off"
           }
         }
       }
@@ -1731,6 +1971,16 @@
         }
       }
     },
+    "Riprendi dal punto %lld": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume from point %lld"
+          }
+        }
+      }
+    },
     "Salva": {
       "localizations": {
         "en": {
@@ -1867,6 +2117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Pick the photo where the reference is clearest: pinch to zoom, then tap both ends."
+          }
+        }
+      }
+    },
+    "Scegli un piano dal server: le tratte si volano una alla volta.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pick a plan from the server: legs are flown one at a time."
           }
         }
       }
@@ -2121,6 +2381,16 @@
         }
       }
     },
+    "Telefono sul Wi‑Fi del drone o sullo SkyController via USB. Il Parrot vola la tratta con le foto ogni tot metri e torna al decollo; le foto restano sulla sua scheda.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phone on the drone's Wi‑Fi or on the SkyController over USB. The Parrot flies the leg shooting every N metres and returns to take-off; the photos stay on its card."
+          }
+        }
+      }
+    },
     "Texture": {
       "localizations": {
         "en": {
@@ -2217,6 +2487,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Access token (tunnel only)"
+          }
+        }
+      }
+    },
+    "Tratta": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leg"
+          }
+        }
+      }
+    },
+    "Tratta finita": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leg finished"
+          }
+        }
+      }
+    },
+    "Tratta finita: il drone rientra.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leg finished: the drone is returning."
           }
         }
       }

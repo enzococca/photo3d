@@ -167,21 +167,26 @@ def litchi_csv(p: pv.Percorso) -> str:
 
 # ------------------------------------------------------------------ per tratta, e a pacchetti
 
+def file_della_tratta(p: pv.Percorso, formato: str, decollo: Optional[pv.Punto] = None, nome: str = "") -> bytes:
+    """Il file di una tratta nel formato chiesto."""
+    if formato == "plan":
+        testo = qgc_plan(p, decollo, nome)
+    elif formato == "mavlink":
+        testo = parrot_mavlink(p)
+    elif formato == "litchi":
+        testo = litchi_csv(p)
+    else:
+        raise ValueError(f"formato sconosciuto: {formato}")
+    return testo.encode("utf-8")
+
+
 def file_per_tratta(piano: dict, formato: str) -> list[tuple[str, bytes]]:
     """Un file per tratta di ogni blocco acceso, nell'ordine di volo, nel formato chiesto."""
     if formato not in FORMATI:
         raise ValueError(f"formato sconosciuto: {formato}")
     estensione = FORMATI[formato][0]
-    out: list[tuple[str, bytes]] = []
-    for t in pv.tratte_del_piano(piano):
-        if formato == "plan":
-            testo = qgc_plan(t.percorso, t.decollo, t.nome_file)
-        elif formato == "mavlink":
-            testo = parrot_mavlink(t.percorso)
-        else:
-            testo = litchi_csv(t.percorso)
-        out.append((f"{t.nome_file}.{estensione}", testo.encode("utf-8")))
-    return out
+    return [(f"{t.nome_file}.{estensione}", file_della_tratta(t.percorso, formato, t.decollo, t.nome_file))
+            for t in pv.tratte_del_piano(piano)]
 
 
 LEGGIMI = {

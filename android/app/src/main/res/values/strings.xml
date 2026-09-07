@@ -94,6 +94,13 @@
     <string name="cam_air3">Air 3 (wide)</string>
     <string name="cam_air3s">Air 3S (wide)</string>
     <string name="cam_solo_fly">%1$s (DJI Fly only)</string>
+    <string name="parrot_non_pronto">Parrot not connected, or flight plan not available</string>
+    <string name="parrot_non_disponibile">The Parrot cannot start: %1$s</string>
+    <string name="parrot_rifiuta_piano">the drone rejected the flight plan file</string>
+    <string name="parrot_fermato">Plan stopped: the Parrot is returning to the take-off point</string>
+    <string name="parrot_fermato_hover">Plan stopped: the Parrot is hovering, bring it back with the controller</string>
+    <string name="parrot_in_pausa">Flight plan paused on the drone</string>
+    <string name="parrot_foto">The photos stay on the Parrot’s card: import them with “Add from Files or SD card”.</string>
     <string name="cam_altro">Other drone (values by hand)</string>
     <string name="drone_dji">DJI drone</string>
     <string name="kmz_non_creato">the mission file was not created</string>

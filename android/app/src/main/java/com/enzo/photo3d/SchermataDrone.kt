@@ -448,7 +448,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                  style = MaterialTheme.typography.bodySmall)
             Slider(value = inclinazione, onValueChange = { inclinazione = it }, valueRange = -90f..0f)
 
-            if (stato is StatoDrone.Collegato) {
+            if (stato is StatoDrone.Collegato && vm.drone.haVideo) {
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()) {
@@ -628,11 +628,15 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 Text(stringResource(R.string.scarico_stato, fatte, totali),
                      style = MaterialTheme.typography.bodySmall)
             }
-            Button(enabled = stato is StatoDrone.Collegato && scarico == null, onClick = {
-                vm.importaDalDrone(idSessione) { quante ->
-                    messaggio = if (quante > 0) testoFotoAggiunte.format(quante) else testoNessunaFoto
-                }
-            }) { Text(stringResource(R.string.riprendi_foto)) }
+            if (vm.drone.haScaricoFoto) {
+                Button(enabled = stato is StatoDrone.Collegato && scarico == null, onClick = {
+                    vm.importaDalDrone(idSessione) { quante ->
+                        messaggio = if (quante > 0) testoFotoAggiunte.format(quante) else testoNessunaFoto
+                    }
+                }) { Text(stringResource(R.string.riprendi_foto)) }
+            } else {
+                Text(stringResource(R.string.parrot_foto), style = MaterialTheme.typography.bodySmall)
+            }
 
             messaggio?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }

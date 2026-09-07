@@ -138,7 +138,8 @@ da app di terze parti col Mobile SDK v5, ma solo su Android e col telefono colle
 ## 5b. Volare col drone (app Android)
 
 Con un telefono **Android** Photo3D pilota i droni DJI supportati dal Mobile SDK v5: Mini 3,
-Mini 3 Pro, **Mini 4 Pro**, Mavic 3 Enterprise / 3T / 3M, Matrice 30, 4E/4T, 300 e 350. I consumer
+Mini 3 Pro, **Mini 4 Pro**, Mavic 3 Enterprise / 3T / 3M, Matrice 30, 4E/4T, 300 e 350, e i
+**Parrot** Anafi, Anafi USA e Anafi Ai (questi anche dall'iPhone, vedi più sotto). I consumer
 più recenti (**Mini 5 Pro**, Air 3 e 3S, Mavic 3 e 4 Pro) non si pilotano dall'app, ma volano lo
 stesso piano da DJI Fly: vedi «Col telecomando con lo schermo».
 
@@ -160,6 +161,7 @@ parti. Modelli supportati:
 | DJI Matrice 4D / 4TD | Enterprise / Dock | Voli automatici da stazione |
 | DJI Matrice 300 / 350 RTK | Enterprise | Camere intercambiabili (P1, H20) |
 | DJI Matrice 400 | Enterprise | Il più grande della serie |
+| **Parrot Anafi, Anafi USA, Anafi Ai** | Parrot | Con GroundSDK, da Android **e da iPhone**: telefono sul Wi‑Fi del drone o sullo SkyController |
 
 > **Non tutti i DJI recenti sono pilotabili da app esterne**: restano fuori Air 3 e Air 3S,
 > Mavic 3 (Classic, Pro), Mavic 4 Pro, Mini 5 Pro, Neo, Flip e Avata 2, e i telecomandi con schermo
@@ -363,6 +365,24 @@ centro verso cui guarda la camera negli anelli, quello verde è il drone.
 > dal punto giusto. Se il drone rifiuta il file dell'app, esporta il KMZ e volalo da DJI Fly, dove
 > dopo il cambio batteria si sceglie a mano da quale waypoint ripartire (l'app te lo dice).
 
+### I Parrot: Anafi, Anafi USA, Anafi Ai
+
+Con i Parrot l'app pilota davvero, su Android e su iPhone, perché Parrot ha un SDK aperto
+(GroundSDK). Il telefono si mette sul **Wi‑Fi del drone** (Anafi) o si collega allo
+**SkyController** col cavo; l'app trova il drone da sola e in cima alla schermata compaiono
+modello e batteria. Poi tutto va come coi DJI: **Prepara la tratta** scrive il piano di volo nel
+formato di Parrot (decollo, velocità, camera inclinata, foto ogni tot metri in GPS-lapse o una per
+punto, i waypoint col muso lungo la rotta o verso il punto di mira, rientro) e lo carica sul drone;
+**Decolla** lo avvia; **Ferma** interrompe e fa rientrare il drone; **Riprendi da dove ha
+lasciato** rifà quel che resta della tratta dopo il cambio batteria. Le foto le scatta il drone da
+solo, a distanza, quindi non c'è nessun Timed Shot da impostare, e restano sulla sua scheda: si
+importano con **Aggiungi da File o scheda SD**. Sull'iPhone la sezione **Parrot** della schermata
+Drone fa le stesse cose, tratta per tratta, col piano preso dal server. Niente immagine della camera
+nell'app e niente scarico delle foto via radio: quelli restano dei DJI.
+
+Prima volta anche qui con una tratta corta sopra un prato: il caricamento del piano, il decollo,
+la foto ogni tot metri (la spia della camera), Ferma a metà con il rientro, Riprendi.
+
 ### Col telecomando con lo schermo: il KMZ in DJI Fly
 
 Con il DJI RC 2 (o RC Pro) Photo3D non può pilotare, perché quei telecomandi non accettano app di
@@ -433,9 +453,10 @@ giusti anche se poi si vola con l'app del produttore.
   autocostruiti. Si apre in QGroundControl o Mission Planner, si controllano quota e camera, si
   carica sul drone. Lo scatto lo comanda l'autopilota (`DO_SET_CAM_TRIGG_DIST`): la camera deve
   essere collegata a lui.
-- **Parrot (.mavlink)**: **Anafi, Anafi USA e Anafi Ai**, nel dialetto di GroundSDK. Su iPhone o
-  Android si condivide il file della singola tratta con **FreeFlight 7**, che lo apre nel Flight
-  Plan; le foto sono in GPS-lapse. Lo stesso file si carica da QGroundControl o con GroundSDK.
+- **Parrot (.mavlink)**: **Anafi, Anafi USA e Anafi Ai**, nel dialetto di GroundSDK, per chi
+  preferisce volare da **FreeFlight 7** (si condivide il file della singola tratta, che si apre nel
+  Flight Plan) o da QGroundControl. Con Photo3D su Android o iPhone il file non serve: l'app li
+  pilota direttamente, vedi «I Parrot».
 - **Litchi (.csv)**: i **DJI senza waypoint in DJI Fly** (Mini 2 e SE, Air 2 e 2S, Mavic 2,
   Phantom 4), che Litchi vola su iOS e Android. Si importa il CSV nel Mission Hub
   (flylitchi.com/hub), si salva, e la missione compare nell'app. Camera interpolata
@@ -447,7 +468,8 @@ giusti anche se poi si vola con l'app del produttore.
 ### Dall'iPhone: la schermata Drone
 
 L'app iOS non pilota (il Mobile SDK di DJI è solo Android), ma dall'aeroplanino in alto fa tutto
-il resto. **Piano dal server** prende il piano disegnato nel pianificatore e ne mostra le tratte;
+il resto, e con i **Parrot** pilota (sezione Parrot: Prepara, Decolla, Ferma, Riprendi, tratta per
+tratta). **Piano dal server** prende il piano disegnato nel pianificatore e ne mostra le tratte;
 **File per l'app di volo** manda al foglio di condivisione il KMZ, il piano QGroundControl, il
 MAVLink di Parrot o il CSV di Litchi, tutte le tratte in uno zip o la singola tratta dal pulsante
 sulla sua riga (per FreeFlight 7 serve la singola tratta). **Copia in DJI Fly** è la versione

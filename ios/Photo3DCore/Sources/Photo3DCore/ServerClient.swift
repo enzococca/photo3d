@@ -315,10 +315,12 @@ public struct ServerClient: Sendable {
     /// Il file del piano nel formato chiesto: lo zip di tutte le tratte, o la sola tratta `leg`
     /// (posizione nell'ordine di volo, da 0) come file nudo, che è quello che si condivide con
     /// FreeFlight 7 o si copia in DJI Fly.
-    public func flightExportRequest(format: FlightPlanFormat, plan: Data, leg: Int? = nil) -> URLRequest {
+    public func flightExportRequest(format: FlightPlanFormat, plan: Data, leg: Int? = nil, from: Int? = nil) -> URLRequest {
         var r = request("POST", "/api/piano/esporta/\(format.rawValue)")
         if let leg, let url = r.url, var comps = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-            comps.queryItems = [URLQueryItem(name: "tratta", value: String(leg))]
+            var items = [URLQueryItem(name: "tratta", value: String(leg))]
+            if let from { items.append(URLQueryItem(name: "da", value: String(from))) }   // la ripresa: dal waypoint raggiunto
+            comps.queryItems = items
             r.url = comps.url
         }
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -345,8 +347,8 @@ public struct ServerClient: Sendable {
         try Self.decode(try await transport.send(flightLegsRequest(plan: plan)))
     }
 
-    public func flightExport(format: FlightPlanFormat, plan: Data, leg: Int? = nil) async throws -> ExportedFile {
-        let (data, http) = try await transport.send(flightExportRequest(format: format, plan: plan, leg: leg))
+    public func flightExport(format: FlightPlanFormat, plan: Data, leg: Int? = nil, from: Int? = nil) async throws -> ExportedFile {
+        let (data, http) = try await transport.send(flightExportRequest(format: format, plan: plan, leg: leg, from: from))
         guard (200..<300).contains(http.statusCode) else {
             throw ServerClientError.httpStatus(http.statusCode, Self.detail(from: data))
         }

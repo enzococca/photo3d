@@ -24,6 +24,8 @@ struct DroneView: View {
     @State private var folder = DJIFlyFolder()
     @State private var assignment: [String: String] = [:]   // chiave della tratta → cartella della missione
     @State private var copyMessage: String?
+    @State private var parrot = ParrotPilot()
+    @State private var parrotLeg = 0
 
     private static let bookmarkKey = "djiFlyFolderBookmark"
 
@@ -31,6 +33,7 @@ struct DroneView: View {
         NavigationStack {
             List {
                 planSection
+                if parrot.hasDrone { parrotSection }
                 if !legs.isEmpty {
                     legsSection
                     exportSection
@@ -42,7 +45,7 @@ struct DroneView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Chiudi") { dismiss() } }
             }
-            .task { await loadPlans() }
+            .task { parrot.start(); await loadPlans() }
             .refreshable { await loadPlans() }
             .sheet(item: $shareItem) { item in ShareSheet(items: [item.url]) }
             .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
@@ -188,6 +191,79 @@ struct DroneView: View {
         } footer: {
             Text("Nell'app File: Sul mio iPhone → DJI Fly → wayline_mission. Ogni tratta va al posto di una missione salvata in DJI Fly, col nome della sua cartella.")
         }
+    }
+
+    // MARK: - Parrot: il volo dall'iPhone
+
+    private var parrotSection: some View {
+        Section {
+            HStack {
+                Image(systemName: parrot.connected ? "antenna.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
+                    .foregroundStyle(parrot.connected ? .green : .secondary)
+                Text(parrot.modelName)
+                Spacer()
+                if let level = parrot.batteryLevel { Text("\(level)%").foregroundStyle(.secondary) }
+            }
+            if legs.isEmpty {
+                Text("Scegli un piano dal server: le tratte si volano una alla volta.").foregroundStyle(.secondary)
+            } else {
+                Picker("Tratta", selection: $parrotLeg) {
+                    ForEach(Array(legs.enumerated()), id: \.offset) { index, leg in
+                        Text("\(index + 1). \(leg.nome)").tag(index)
+                    }
+                }
+                HStack {
+                    Button("Prepara") { Task { await parrotUpload(from: nil) } }
+                        .disabled(busy || !parrot.connected || parrot.phase == .flying)
+                    Button("Decolla") { parrotTakeOff() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(busy || parrot.phase != .ready)
+                    Button("Ferma", role: .destructive) { parrot.stop() }
+                        .disabled(parrot.phase != .flying)
+                }
+                if parrot.phase == .interrupted, parrot.reached >= 0, let index = parrot.legIndex, index == parrotLeg {
+                    Button("Riprendi dal punto \(parrot.reached + 1)") { Task { await parrotUpload(from: parrot.reached); parrotTakeOff() } }
+                        .disabled(busy || !parrot.connected)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(parrotPhaseLabel)
+                    if let message = parrot.message { Text(message).font(.caption).foregroundStyle(.secondary) }
+                }
+            }
+        } header: {
+            Text("Parrot")
+        } footer: {
+            Text("Telefono sul Wi‑Fi del drone o sullo SkyController via USB. Il Parrot vola la tratta con le foto ogni tot metri e torna al decollo; le foto restano sulla sua scheda.")
+        }
+    }
+
+    private var parrotPhaseLabel: String {
+        switch parrot.phase {
+        case .none: return String(localized: "Nessun piano caricato")
+        case .uploading: return String(localized: "Invio del piano…")
+        case .ready: return String(localized: "Pronto al decollo")
+        case .flying: return String(localized: "In volo: punto \(max(parrot.reached, 0) + 1) di \(parrot.legPoints)")
+        case .interrupted: return String(localized: "Interrotta al punto \(max(parrot.reached, 0) + 1) di \(parrot.legPoints)")
+        case .finished: return String(localized: "Tratta finita")
+        }
+    }
+
+    /// Il file MAVLink della tratta scelta (intera, o dal waypoint raggiunto) dal server, e su nel drone.
+    private func parrotUpload(from: Int?) async {
+        guard let endpoint, let planJSON, legs.indices.contains(parrotLeg) else { return }
+        busy = true
+        defer { busy = false }
+        errorMessage = nil
+        do {
+            let file = try await ServerClient(endpoint: endpoint).flightExport(format: .mavlink, plan: planJSON, leg: parrotLeg, from: from)
+            try await parrot.upload(mavlink: file.data, legIndex: parrotLeg, legPoints: legs[parrotLeg].punti, skipped: from ?? 0)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func parrotTakeOff() {
+        do { try parrot.takeOff() } catch { errorMessage = error.localizedDescription }
     }
 
     // MARK: - Chiamate al server

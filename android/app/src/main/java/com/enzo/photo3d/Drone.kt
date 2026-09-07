@@ -133,6 +133,11 @@ data class ProfiloCamera(
                                 pixelLarghezza = 5280, codici = CodiciWpml(99, 0, null, enterprise = true))   // codice da verificare
         val M300P1 = ProfiloCamera("Matrice 300 / 350 + P1 (35 mm)", 35.9, 35.0, altezzaSensoreMm = 24.0,
                                    pixelLarghezza = 8192, codici = CodiciWpml(60, 0, null, enterprise = true))
+        // Parrot: si pilotano con GroundSDK (ParrotManager); il KMZ non c'entra, resta il codice di default
+        val ANAFI = ProfiloCamera("Parrot Anafi / Anafi USA", 5.8, 4.3, altezzaSensoreMm = 4.3,         // 1/2.4", 21 MP, 26 mm equiv.
+                                  pixelLarghezza = 5344)
+        val ANAFI_AI = ProfiloCamera("Parrot Anafi Ai", 6.4, 4.4, altezzaSensoreMm = 4.8,                 // 1/2", 48 MP, 24 mm equiv.
+                                     pixelLarghezza = 4000, pixelLarghezzaAlta = 8000, megapixelAlta = 48)
         // Questi DJI Fly li vola coi waypoint, ma il Mobile SDK non li conosce: il KMZ esportato si
         // copia nel telecomando (guida, «Col telecomando con lo schermo»). Il file è lo stesso del
         // Mini 4 Pro, codice 68: provato sul Mini 4 Pro, riferito funzionante su Mini 5 Pro e Mavic 3
@@ -151,7 +156,7 @@ data class ProfiloCamera(
                                       pixelLarghezza = 6144, pixelLarghezzaAlta = 12288, megapixelAlta = 100, soloDjiFly = true)
         val ALTRO = ProfiloCamera("Other drone", 9.6, 6.7, R.string.cam_altro, altezzaSensoreMm = 7.2)
 
-        val TUTTI = listOf(MINI3, MINI4PRO, MAVIC3E, MAVIC3T, M30, M4E, M300P1,
+        val TUTTI = listOf(MINI3, MINI4PRO, MAVIC3E, MAVIC3T, M30, M4E, M300P1, ANAFI, ANAFI_AI,
                            MINI5PRO, AIR3, AIR3S, MAVIC3, MAVIC4PRO, ALTRO)
 
         /** Sceglie il profilo dal modello annunciato dal drone collegato. */
@@ -165,6 +170,8 @@ data class ProfiloCamera(
                 m.contains("M30") -> M30
                 m.contains("M4E") || m.contains("M4T") || m.contains("MATRICE_4") -> M4E
                 m.contains("M300") || m.contains("M350") -> M300P1
+                m.contains("ANAFI AI") || m.contains("ANAFI_2") -> ANAFI_AI
+                m.contains("ANAFI") -> ANAFI
                 else -> MINI4PRO
             }
         }
@@ -346,6 +353,20 @@ class DroneManager(private val app: Application) {
     private val _missione = MutableStateFlow(StatoMissione())
     val missione: StateFlow<StatoMissione> = _missione
 
+    /** Quando è collegato un Parrot, missione e posizione passano da GroundSDK invece che da DJI. */
+    var pilotaParrot = false
+        private set
+    private val parrot = ParrotManager(app, _missione,
+        alCollegamento = { collegato ->
+            if (collegato != null) { pilotaParrot = true; _stato.value = collegato }
+            else { pilotaParrot = false; _stato.value = if (registrato) StatoDrone.InAttesa else if (BuildConfig.DRONE) _stato.value else StatoDrone.NonConfigurato }
+        },
+        ricorda = { raggiunto, dove -> ricordaAvanzamento(raggiunto, dove) },
+        scorda = { idSessioneCorrente?.let { scordaAvanzamento(it) } })
+    /** L'occhio del drone e lo scarico delle foto ci sono solo coi DJI. */
+    val haVideo: Boolean get() = !pilotaParrot
+    val haScaricoFoto: Boolean get() = !pilotaParrot
+
     private var registrato = false
     private var nomeMissione: String? = null
     /** La tratta caricata sul drone, così com'è nel KMZ: serve a ricavare quel che resta da volare. */
@@ -359,23 +380,24 @@ class DroneManager(private val app: Application) {
     // ---------- registrazione e collegamento
 
     fun avvia() {
-        if (!BuildConfig.DRONE) { _stato.value = StatoDrone.NonConfigurato; return }
+        parrot.avvia()      // i Parrot non hanno chiave: GroundSDK cerca il drone da subito
+        if (!BuildConfig.DRONE) { if (!pilotaParrot) _stato.value = StatoDrone.NonConfigurato; return }
         if (registrato) return
-        _stato.value = StatoDrone.Registrazione
+        if (!pilotaParrot) _stato.value = StatoDrone.Registrazione
         SDKManager.getInstance().init(app, object : SDKManagerCallback {
             override fun onRegisterSuccess() {
                 registrato = true
                 runCatching { WPMZManager.getInstance().init(app) }
                 runCatching { ascoltaMissione() }
-                _stato.value = StatoDrone.InAttesa
+                if (!pilotaParrot) _stato.value = StatoDrone.InAttesa
             }
             override fun onRegisterFailure(errore: IDJIError?) {
                 _stato.value = StatoDrone.Errore(app.getString(R.string.registrazione_fallita,
                     errore?.description() ?: app.getString(R.string.errore_sconosciuto)))
             }
-            override fun onProductConnect(prodotto: Int) = aggiornaProdotto()
-            override fun onProductDisconnect(prodotto: Int) { _stato.value = StatoDrone.InAttesa; interrompi() }
-            override fun onProductChanged(prodotto: Int) = aggiornaProdotto()
+            override fun onProductConnect(prodotto: Int) { if (!pilotaParrot) aggiornaProdotto() }
+            override fun onProductDisconnect(prodotto: Int) { if (!pilotaParrot) { _stato.value = StatoDrone.InAttesa; interrompi() } }
+            override fun onProductChanged(prodotto: Int) { if (!pilotaParrot) aggiornaProdotto() }
             override fun onInitProcess(evento: DJISDKInitEvent?, totale: Int) {}
             override fun onDatabaseDownloadProgress(fatto: Long, totale: Long) {}
         })
@@ -395,7 +417,7 @@ class DroneManager(private val app: Application) {
      *  telefono — così la griglia si può preparare anche prima di accendere il drone. */
     fun posizione(): PuntoVolo? = posizioneDrone() ?: posizioneTelefono()
 
-    fun posizioneDrone(): PuntoVolo? = runCatching {
+    fun posizioneDrone(): PuntoVolo? = if (pilotaParrot) parrot.posizione() else runCatching {
         val p = KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation))
         if (p == null) null else valida(PuntoVolo(p.latitude, p.longitude))
     }.getOrNull()
@@ -469,6 +491,12 @@ class DroneManager(private val app: Application) {
      */
     fun preparaMissione(idSessione: String, tratta: Int, percorso: Percorso, codici: CodiciWpml,
                         al: (Boolean, String) -> Unit) {
+        if (pilotaParrot) {
+            idSessioneCorrente = idSessione
+            trattaCorrente = tratta
+            parrot.preparaMissione(percorso, al)
+            return
+        }
         val nome = "photo3d_${System.currentTimeMillis() / 1000}"
         val kmz = File(File(app.cacheDir, "missioni").apply { mkdirs() }, "$nome.kmz")
         val esito = runCatching { kmz.writeBytes(Wpml.kmz(percorso, codici)) }
@@ -514,6 +542,7 @@ class DroneManager(private val app: Application) {
 
     /** Avvia la tratta caricata: il drone decolla, va al primo punto e vola il percorso. */
     fun avviaMissione(al: (Boolean, String) -> Unit) {
+        if (pilotaParrot) { parrot.avviaMissione(al); return }
         val nome = nomeMissione ?: run { al(false, app.getString(R.string.prima_piano)); return }
         val percorso = percorsoCaricato
         // la camera si prepara a terra: modalità intervallo e cadenza; lo scatto parte sulla strisciata
@@ -537,6 +566,12 @@ class DroneManager(private val app: Application) {
      */
     fun riprendiMissione(idSessione: String, tratta: Int, percorsoTratta: Percorso, raggiunto: Int,
                          fermatoA: PuntoVolo?, codici: CodiciWpml, al: (Boolean, String) -> Unit) {
+        if (pilotaParrot) {
+            idSessioneCorrente = idSessione
+            trattaCorrente = tratta
+            parrot.riprendiMissione(percorsoTratta, raggiunto, fermatoA, al)
+            return
+        }
         val resto = percorsoTratta.daRipresa(raggiunto, fermatoA)
         val scartati = percorsoTratta.punti.size - resto.punti.size
         preparaMissione(idSessione, tratta, resto, codici) { ok, testo ->
@@ -554,6 +589,7 @@ class DroneManager(private val app: Application) {
     private var scartiRipresa = 0
 
     fun fermaMissione(al: (Boolean, String) -> Unit) {
+        if (pilotaParrot) { parrot.fermaMissione(al); return }
         val nome = nomeMissione ?: run { al(false, app.getString(R.string.nessuna_missione)); return }
         fermaScatto()
         WaypointMissionManager.getInstance().stopMission(nome, object : CommonCallbacks.CompletionCallback {

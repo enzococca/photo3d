@@ -1,0 +1,54 @@
+PODS:
+  - ArsdkEngine (8.4.2):
+    - GroundSdk (= 8.4.2)
+    - SwiftProtobuf (= 1.13.0)
+  - GroundSdk (8.4.2):
+    - GroundSdk/Proto (= 8.4.2)
+    - SdkCore (= 8.4.2)
+    - SwiftProtobuf (= 1.13.0)
+  - GroundSdk/Proto (8.4.2):
+    - SdkCore (= 8.4.2)
+    - SwiftProtobuf (= 1.13.0)
+  - SdkCore (8.4.2)
+  - SwiftProtobuf (1.13.0)
+
+DEPENDENCIES:
+  - ArsdkEngine (from `https://github.com/Parrot-Developers/pod_arsdkengine.git`, tag `8.4.2`)
+  - GroundSdk (from `https://github.com/Parrot-Developers/pod_groundsdk.git`, tag `8.4.2`)
+  - SdkCore (from `https://github.com/Parrot-Developers/pod_sdkcore.git`, tag `8.4.2`)
+
+SPEC REPOS:
+  trunk:
+    - SwiftProtobuf
+
+EXTERNAL SOURCES:
+  ArsdkEngine:
+    :git: https://github.com/Parrot-Developers/pod_arsdkengine.git
+    :tag: 8.4.2
+  GroundSdk:
+    :git: https://github.com/Parrot-Developers/pod_groundsdk.git
+    :tag: 8.4.2
+  SdkCore:
+    :git: https://github.com/Parrot-Developers/pod_sdkcore.git
+    :tag: 8.4.2
+
+CHECKOUT OPTIONS:
+  ArsdkEngine:
+    :git: https://github.com/Parrot-Developers/pod_arsdkengine.git
+    :tag: 8.4.2
+  GroundSdk:
+    :git: https://github.com/Parrot-Developers/pod_groundsdk.git
+    :tag: 8.4.2
+  SdkCore:
+    :git: https://github.com/Parrot-Developers/pod_sdkcore.git
+    :tag: 8.4.2
+
+SPEC CHECKSUMS:
+  ArsdkEngine: ed2a444639e2cdf08cf2a45e80fb6357f0c7f941
+  GroundSdk: a08f9a6bda9832ebab061cad6c185c0306b2485d
+  SdkCore: 3c812a63fc9ebd3363f44756d8724a957e287053
+  SwiftProtobuf: fd4693388a96c8c2df35d3b063272b0e7c499d00
+
+PODFILE CHECKSUM: b80dcade6aad1c359ef32f5e933552f4800f0491
+
+COCOAPODS: 1.17.0

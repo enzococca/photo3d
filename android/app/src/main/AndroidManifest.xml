@@ -9,8 +9,9 @@
     <!-- per aprire l'installatore sull'APK dell'aggiornamento: l'ultimo sì lo dà l'utente -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
-    <!-- osmdroid tiene in cache le mappe -->
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- osmdroid tiene in cache le mappe; GroundSDK di Parrot la chiede fino alla 29, e vince la sua -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"
+        tools:replace="android:maxSdkVersion" />
     <uses-feature android:name="android.hardware.camera" android:required="true" />
     <application
         android:name=".Photo3DApp"
