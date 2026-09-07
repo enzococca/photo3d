@@ -132,6 +132,14 @@ class MissioneTest {
         val linee = xml(voci[Wpml.WAYLINES]!!)
         assertEquals(36, elementi(linee, "Placemark").size)
         assertEquals("68", testo(linee, "droneEnumValue"))
+        // il template ha gli stessi punti: DJI Fly ricostruisce la missione da lì quando la risalva
+        assertEquals("waypoint", testo(modello, "templateType"))
+        assertEquals("110", testo(modello, "globalHeight"))
+        assertEquals("usePointSetting", testo(modello, "gimbalPitchMode"))
+        assertEquals(36, elementi(modello, "Placemark").size)
+        assertEquals(elementi(linee, "coordinates").map { it.textContent.trim() },
+                     elementi(modello, "coordinates").map { it.textContent.trim() })
+        assertTrue(elementi(modello, "height").isEmpty() && elementi(modello, "globalWaypointTurnMode").isEmpty())
         assertEquals("goBack", testo(linee, "executeRCLostAction"))
         assertEquals("110", testo(linee, "executeHeight"))
         assertEquals("relativeToStartPoint", testo(linee, "executeHeightMode"))
@@ -171,6 +179,13 @@ class MissioneTest {
         assertEquals("77", testo(l2, "droneEnumValue"))
         assertEquals("sequence", testo(l2, "actionGroupMode"))
         assertTrue(elementi(l2, "fileSuffix").isNotEmpty())
+        // nel template gli Enterprise hanno anche quota e parametri globali della specifica WPML
+        val t2 = xml(unzip(enterprise)[Wpml.TEMPLATE]!!)
+        assertEquals(tratta.percorso.punti.size, elementi(t2, "height").size)
+        assertEquals(tratta.percorso.punti.size, elementi(t2, "executeHeight").size)
+        assertEquals(testo(l2, "waypointTurnMode"), testo(t2, "globalWaypointTurnMode"))
+        assertEquals("0", testo(t2, "globalUseStraightLine"))
+        assertEquals("waypoint", testo(t2, "templateType"))
     }
 
     @Test

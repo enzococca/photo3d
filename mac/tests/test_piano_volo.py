@@ -96,6 +96,12 @@ def test_il_kmz_ha_i_due_file_di_dji_e_il_codice_del_mini():
         linee = ET.fromstring(z.read("wpmz/waylines.wpml"))
     assert valori(modello, "droneEnumValue") == ["68"]
     assert valori(modello, "createTime") == ["1700000000000"]
+    # il template ha gli stessi punti: DJI Fly ricostruisce la missione da lì quando la risalva
+    assert valori(modello, "templateType") == ["waypoint"] and valori(modello, "globalHeight") == ["110"]
+    assert valori(modello, "gimbalPitchMode") == ["usePointSetting"]
+    assert len(valori(modello, "index")) == 36 and valori(modello, "index") == valori(linee, "index")
+    assert valori(modello, "coordinates") == valori(linee, "coordinates")
+    assert valori(modello, "height") == [] and valori(modello, "globalWaypointTurnMode") == []
     assert len(valori(linee, "index")) == 36
     assert valori(linee, "executeHeight")[0] == "110"
     assert valori(linee, "waypointHeadingMode")[0] == "followWayline"
@@ -153,6 +159,11 @@ def test_per_punto_e_enterprise():
     assert valori(l2, "payloadEnumValue") == ["66"] and valori(l2, "droneEnumValue") == ["77"]
     assert valori(l2, "actionGroupMode")[0] == "sequence"
     assert valori(l2, "fileSuffix")
+    # nel template gli Enterprise hanno anche quota e parametri globali della specifica WPML
+    t2 = ET.fromstring(zipfile.ZipFile(io.BytesIO(pv.kmz(tratta.percorso, m3e))).read("wpmz/template.kml"))
+    assert len(valori(t2, "height")) == len(tratta.percorso.punti) == len(valori(t2, "executeHeight"))
+    assert valori(t2, "globalWaypointTurnMode") == [valori(l2, "waypointTurnMode")[0]]
+    assert valori(t2, "globalUseStraightLine") == ["0"] and valori(t2, "templateType") == ["waypoint"]
 
 
 def test_l_anello_guarda_il_centro():

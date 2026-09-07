@@ -415,13 +415,62 @@ def _mission_config(cam: Camera, velocita_trasferimento: float = 10.0) -> str:
     return "\n".join(righe) + "\n"
 
 
-def template_kml(cam: Camera, adesso_ms: int, autore: str = "Photo3D") -> str:
-    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
-            f'<kml xmlns="{NS_KML}" xmlns:wpml="{NS_WPML}">\n  <Document>\n'
-            f"    <wpml:author>{_xml(autore)}</wpml:author>\n"
+def _svolta(p: Percorso, cam: Camera) -> tuple[bool, str, int]:
+    """Alle svolte il drone si ferma (scatto a intervallo su strisciate dritte) o passa in curva.
+    DJI Fly scrive sempre useStraightLine 0 e disegna storto chi scrive 1; agli Enterprise il
+    tratto dritto si chiede."""
+    ferma = p.modo == "intervallo" and p.poi is None
+    modo = "toPointAndStopWithDiscontinuityCurvature" if ferma else "toPointAndPassWithContinuityCurvature"
+    return ferma, modo, 1 if (ferma and cam.enterprise) else 0
+
+
+def _muso(p: Percorso) -> tuple[str, str]:
+    """Dove guarda il muso: lungo la rotta, o verso il punto di mira."""
+    poi = f"{p.poi[0]:.8f},{p.poi[1]:.8f},0.000000" if p.poi else "0.000000,0.000000,0.000000"
+    return ("towardPOI" if p.poi else "followWayline"), poi
+
+
+def _intestazione() -> str:
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="{NS_KML}" xmlns:wpml="{NS_WPML}">\n  <Document>\n'
+
+
+def template_kml(p: Percorso, cam: Camera, adesso_ms: int, autore: str = "Photo3D") -> str:
+    """Il template della missione: configurazione, cartella del modello «waypoint» e gli stessi
+    punti di waylines.wpml. DJI Fly vola da waylines.wpml ma ricostruisce la missione dal template
+    quando la risalva sul telecomando o la sincronizza col cloud: col template senza punti la
+    missione risalvata usciva scombinata (FlyPath, issue #13). Gli Enterprise vogliono anche i
+    parametri globali che la specifica WPML mette nel template."""
+    _, modo_svolta, dritto = _svolta(p, cam)
+    heading, poi = _muso(p)
+    globali = ""
+    if cam.enterprise:
+        globali = (f"      <wpml:globalWaypointTurnMode>{modo_svolta}</wpml:globalWaypointTurnMode>\n"
+                   f"      <wpml:globalUseStraightLine>{dritto}</wpml:globalUseStraightLine>\n"
+                   "      <wpml:globalWaypointHeadingParam>\n"
+                   f"        <wpml:waypointHeadingMode>{heading}</wpml:waypointHeadingMode>\n"
+                   "        <wpml:waypointHeadingAngle>0</wpml:waypointHeadingAngle>\n"
+                   f"        <wpml:waypointPoiPoint>{poi}</wpml:waypointPoiPoint>\n"
+                   "        <wpml:waypointHeadingPoiIndex>0</wpml:waypointHeadingPoiIndex>\n"
+                   "      </wpml:globalWaypointHeadingParam>\n")
+    return (_intestazione()
+            + f"    <wpml:author>{_xml(autore)}</wpml:author>\n"
             f"    <wpml:createTime>{adesso_ms}</wpml:createTime>\n"
             f"    <wpml:updateTime>{adesso_ms}</wpml:updateTime>\n"
-            + _mission_config(cam) + "  </Document>\n</kml>\n")
+            + _mission_config(cam)
+            + "    <Folder>\n"
+            "      <wpml:templateType>waypoint</wpml:templateType>\n"
+            "      <wpml:templateId>0</wpml:templateId>\n"
+            "      <wpml:waylineCoordinateSysParam>\n"
+            "        <wpml:coordinateMode>WGS84</wpml:coordinateMode>\n"
+            "        <wpml:heightMode>relativeToStartPoint</wpml:heightMode>\n"
+            "        <wpml:positioningType>GPS</wpml:positioningType>\n"
+            "      </wpml:waylineCoordinateSysParam>\n"
+            f"      <wpml:autoFlightSpeed>{_num(p.velocita_effettiva)}</wpml:autoFlightSpeed>\n"
+            f"      <wpml:globalHeight>{_num(p.quota)}</wpml:globalHeight>\n"
+            "      <wpml:caliFlightEnable>0</wpml:caliFlightEnable>\n"
+            "      <wpml:gimbalPitchMode>usePointSetting</wpml:gimbalPitchMode>\n"
+            + globali + _placemarks(p, cam, template=True)
+            + "    </Folder>\n  </Document>\n</kml>\n")
 
 
 def _gruppo(id_: int, indice: int, modo: str, azione: str) -> str:
@@ -435,29 +484,28 @@ def _gruppo(id_: int, indice: int, modo: str, azione: str) -> str:
             "          </wpml:actionTrigger>\n" + azione + "        </wpml:actionGroup>\n")
 
 
-def waylines_wpml(p: Percorso, cam: Camera) -> str:
+def _placemarks(p: Percorso, cam: Camera, template: bool = False) -> str:
+    """I Placemark dei waypoint, uguali nei due file del KMZ; nel template gli Enterprise vogliono
+    anche la quota nella forma della specifica (height, ellipsoidHeight)."""
     v = p.velocita_effettiva
     modo_gruppo = "sequence" if cam.enterprise else "parallel"
-    svolta_ferma = p.modo == "intervallo" and p.poi is None
-    modo_svolta = ("toPointAndStopWithDiscontinuityCurvature" if svolta_ferma
-                   else "toPointAndPassWithContinuityCurvature")
-    poi = f"{p.poi[0]:.8f},{p.poi[1]:.8f},0.000000" if p.poi else "0.000000,0.000000,0.000000"
-    heading = "towardPOI" if p.poi else "followWayline"
-    out = [f'<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="{NS_KML}" xmlns:wpml="{NS_WPML}">\n  <Document>\n',
-           _mission_config(cam),
-           "    <Folder>\n      <wpml:templateId>0</wpml:templateId>\n"
-           "      <wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode>\n"
-           "      <wpml:waylineId>0</wpml:waylineId>\n"
-           f"      <wpml:distance>{_num(p.lunghezza)}</wpml:distance>\n"
-           f"      <wpml:duration>{_num(p.minuti() * 60)}</wpml:duration>\n"
-           f"      <wpml:autoFlightSpeed>{_num(v)}</wpml:autoFlightSpeed>\n"]
+    _, modo_svolta, dritto = _svolta(p, cam)
+    heading, poi = _muso(p)
+    out: list[str] = []
     gruppo = azione = 0
     suffisso = re.sub(r"[^A-Za-z0-9]", "", p.nome)[:8] or "P3D"
     for i, (lat, lon) in enumerate(p.punti):
         out.append("      <Placemark>\n        <Point>\n          <coordinates>\n"
                    f"            {lon:.8f},{lat:.8f}\n          </coordinates>\n        </Point>\n"
-                   f"        <wpml:index>{i}</wpml:index>\n"
-                   f"        <wpml:executeHeight>{_num(p.quota)}</wpml:executeHeight>\n"
+                   f"        <wpml:index>{i}</wpml:index>\n")
+        if template and cam.enterprise:
+            out.append(f"        <wpml:ellipsoidHeight>{_num(p.quota)}</wpml:ellipsoidHeight>\n"
+                       f"        <wpml:height>{_num(p.quota)}</wpml:height>\n"
+                       "        <wpml:useGlobalHeight>0</wpml:useGlobalHeight>\n"
+                       "        <wpml:useGlobalSpeed>0</wpml:useGlobalSpeed>\n"
+                       "        <wpml:useGlobalHeadingParam>0</wpml:useGlobalHeadingParam>\n"
+                       "        <wpml:useGlobalTurnParam>0</wpml:useGlobalTurnParam>\n")
+        out.append(f"        <wpml:executeHeight>{_num(p.quota)}</wpml:executeHeight>\n"
                    f"        <wpml:waypointSpeed>{_num(v)}</wpml:waypointSpeed>\n"
                    "        <wpml:waypointHeadingParam>\n"
                    f"          <wpml:waypointHeadingMode>{heading}</wpml:waypointHeadingMode>\n"
@@ -471,7 +519,7 @@ def waylines_wpml(p: Percorso, cam: Camera) -> str:
                    f"          <wpml:waypointTurnMode>{modo_svolta}</wpml:waypointTurnMode>\n"
                    "          <wpml:waypointTurnDampingDist>0</wpml:waypointTurnDampingDist>\n"
                    "        </wpml:waypointTurnParam>\n"
-                   f"        <wpml:useStraightLine>{1 if (svolta_ferma and cam.enterprise) else 0}</wpml:useStraightLine>\n")
+                   f"        <wpml:useStraightLine>{dritto}</wpml:useStraightLine>\n")
         if i == 0:
             gruppo += 1
             azione += 1
@@ -512,16 +560,28 @@ def waylines_wpml(p: Percorso, cam: Camera) -> str:
                    f"          <wpml:waypointGimbalPitchAngle>{_num(p.inclinazione)}</wpml:waypointGimbalPitchAngle>\n"
                    "          <wpml:waypointGimbalYawAngle>0</wpml:waypointGimbalYawAngle>\n"
                    "        </wpml:waypointGimbalHeadingParam>\n      </Placemark>\n")
-    out.append("    </Folder>\n  </Document>\n</kml>\n")
     return "".join(out)
 
 
+def waylines_wpml(p: Percorso, cam: Camera) -> str:
+    """I punti da volare, come li scrive DJI Fly."""
+    return (_intestazione() + _mission_config(cam)
+            + "    <Folder>\n      <wpml:templateId>0</wpml:templateId>\n"
+            "      <wpml:executeHeightMode>relativeToStartPoint</wpml:executeHeightMode>\n"
+            "      <wpml:waylineId>0</wpml:waylineId>\n"
+            f"      <wpml:distance>{_num(p.lunghezza)}</wpml:distance>\n"
+            f"      <wpml:duration>{_num(p.minuti() * 60)}</wpml:duration>\n"
+            f"      <wpml:autoFlightSpeed>{_num(p.velocita_effettiva)}</wpml:autoFlightSpeed>\n"
+            + _placemarks(p, cam) + "    </Folder>\n  </Document>\n</kml>\n")
+
+
 def kmz(p: Percorso, cam: Camera, adesso_ms: Optional[int] = None) -> bytes:
-    """Il KMZ di DJI: template.kml minimo e waylines.wpml con i punti, come li scrive DJI Fly."""
+    """Il KMZ di DJI: template.kml con configurazione e punti, waylines.wpml con i punti da volare,
+    come li scrive DJI Fly."""
     adesso_ms = adesso_ms if adesso_ms is not None else int(datetime.now(timezone.utc).timestamp() * 1000)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("wpmz/template.kml", template_kml(cam, adesso_ms))
+        z.writestr("wpmz/template.kml", template_kml(p, cam, adesso_ms))
         z.writestr("wpmz/waylines.wpml", waylines_wpml(p, cam))
     return buffer.getvalue()
 

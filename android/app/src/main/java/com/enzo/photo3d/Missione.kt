@@ -309,8 +309,9 @@ data class CodiciWpml(
 
 /**
  * Scrive il KMZ nella forma che DJI Fly stessa produce per i droni consumer: `template.kml`
- * minimo e `waylines.wpml` con i punti. È il formato che il Mini 4 Pro accetta di sicuro, sia
- * caricato dall'app col Mobile SDK sia copiato nella cartella dei waypoint di DJI Fly.
+ * con la configurazione e i punti, `waylines.wpml` con i punti da volare. È il formato che il
+ * Mini 4 Pro accetta di sicuro, sia caricato dall'app col Mobile SDK sia copiato nella cartella
+ * dei waypoint di DJI Fly.
  */
 object Wpml {
     const val NS = "http://www.dji.com/wpmz/1.0.2"
@@ -322,7 +323,7 @@ object Wpml {
         val uscita = ByteArrayOutputStream()
         ZipOutputStream(uscita).use { zip ->
             zip.putNextEntry(ZipEntry(TEMPLATE))
-            zip.write(template(codici, adesso, autore).toByteArray())
+            zip.write(template(p, codici, adesso, autore).toByteArray())
             zip.closeEntry()
             zip.putNextEntry(ZipEntry(WAYLINES))
             zip.write(waylines(p, codici).toByteArray())
@@ -360,25 +361,64 @@ object Wpml {
         append("    </wpml:missionConfig>\n")
     }
 
-    fun template(codici: CodiciWpml, adesso: Long, autore: String): String = buildString {
-        append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        append("<kml xmlns=\"http://www.opengis.net/kml/2.2\" xmlns:wpml=\"$NS\">\n")
+    private val INTESTAZIONE = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+        "<kml xmlns=\"http://www.opengis.net/kml/2.2\" xmlns:wpml=\"$NS\">\n"
+
+    /** Alle svolte il drone si ferma (scatto a intervallo su strisciate dritte) o passa in curva. */
+    private fun svoltaFerma(p: Percorso) = p.modoScatto == ModoScatto.INTERVALLO && p.poi == null
+    private fun modoSvolta(p: Percorso) = if (svoltaFerma(p)) "toPointAndStopWithDiscontinuityCurvature"
+                                          else "toPointAndPassWithContinuityCurvature"
+    /** DJI Fly scrive sempre 0 e disegna storto chi scrive 1; agli Enterprise il tratto dritto si chiede. */
+    private fun dritto(p: Percorso, codici: CodiciWpml) = if (svoltaFerma(p) && codici.enterprise) 1 else 0
+    private fun heading(p: Percorso) = if (p.poi != null) "towardPOI" else "followWayline"
+    private fun poiTesto(p: Percorso) =
+        p.poi?.let { "${coord(it.lat)},${coord(it.lon)},0.000000" } ?: "0.000000,0.000000,0.000000"
+
+    /**
+     * Il template della missione: configurazione, cartella del modello «waypoint» e gli stessi punti
+     * di waylines.wpml. DJI Fly vola da waylines.wpml ma ricostruisce la missione dal template
+     * quando la risalva sul telecomando o la sincronizza col cloud: col template senza punti la
+     * missione risalvata usciva scombinata (FlyPath, issue #13). Gli Enterprise vogliono anche i
+     * parametri globali che la specifica WPML mette nel template.
+     */
+    fun template(p: Percorso, codici: CodiciWpml, adesso: Long, autore: String): String = buildString {
+        append(INTESTAZIONE)
         append("  <Document>\n")
         append("    <wpml:author>${xml(autore)}</wpml:author>\n")
         append("    <wpml:createTime>$adesso</wpml:createTime>\n")
         append("    <wpml:updateTime>$adesso</wpml:updateTime>\n")
         append(missionConfig(codici, 10.0))
+        append("    <Folder>\n")
+        append("      <wpml:templateType>waypoint</wpml:templateType>\n")
+        append("      <wpml:templateId>0</wpml:templateId>\n")
+        append("      <wpml:waylineCoordinateSysParam>\n")
+        append("        <wpml:coordinateMode>WGS84</wpml:coordinateMode>\n")
+        append("        <wpml:heightMode>relativeToStartPoint</wpml:heightMode>\n")
+        append("        <wpml:positioningType>GPS</wpml:positioningType>\n")
+        append("      </wpml:waylineCoordinateSysParam>\n")
+        append("      <wpml:autoFlightSpeed>${num(p.velocitaEffettiva)}</wpml:autoFlightSpeed>\n")
+        append("      <wpml:globalHeight>${num(p.quota)}</wpml:globalHeight>\n")
+        append("      <wpml:caliFlightEnable>0</wpml:caliFlightEnable>\n")
+        append("      <wpml:gimbalPitchMode>usePointSetting</wpml:gimbalPitchMode>\n")
+        if (codici.enterprise) {
+            append("      <wpml:globalWaypointTurnMode>${modoSvolta(p)}</wpml:globalWaypointTurnMode>\n")
+            append("      <wpml:globalUseStraightLine>${dritto(p, codici)}</wpml:globalUseStraightLine>\n")
+            append("      <wpml:globalWaypointHeadingParam>\n")
+            append("        <wpml:waypointHeadingMode>${heading(p)}</wpml:waypointHeadingMode>\n")
+            append("        <wpml:waypointHeadingAngle>0</wpml:waypointHeadingAngle>\n")
+            append("        <wpml:waypointPoiPoint>${poiTesto(p)}</wpml:waypointPoiPoint>\n")
+            append("        <wpml:waypointHeadingPoiIndex>0</wpml:waypointHeadingPoiIndex>\n")
+            append("      </wpml:globalWaypointHeadingParam>\n")
+        }
+        append(placemarks(p, codici, template = true))
+        append("    </Folder>\n")
         append("  </Document>\n")
         append("</kml>\n")
     }
 
+    /** I punti da volare, come li scrive DJI Fly. */
     fun waylines(p: Percorso, codici: CodiciWpml): String = buildString {
-        val v = p.velocitaEffettiva
-        val modoGruppo = if (codici.enterprise) "sequence" else "parallel"
-        var gruppo = 0
-        var azione = 0
-        append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        append("<kml xmlns=\"http://www.opengis.net/kml/2.2\" xmlns:wpml=\"$NS\">\n")
+        append(INTESTAZIONE)
         append("  <Document>\n")
         append(missionConfig(codici, 10.0))
         append("    <Folder>\n")
@@ -387,10 +427,20 @@ object Wpml {
         append("      <wpml:waylineId>0</wpml:waylineId>\n")
         append("      <wpml:distance>${num(p.lunghezzaMetri)}</wpml:distance>\n")
         append("      <wpml:duration>${num(p.minuti() * 60)}</wpml:duration>\n")
-        append("      <wpml:autoFlightSpeed>${num(v)}</wpml:autoFlightSpeed>\n")
-        val svoltaFerma = p.modoScatto == ModoScatto.INTERVALLO && p.poi == null
-        val modoSvolta = if (svoltaFerma) "toPointAndStopWithDiscontinuityCurvature"
-                         else "toPointAndPassWithContinuityCurvature"
+        append("      <wpml:autoFlightSpeed>${num(p.velocitaEffettiva)}</wpml:autoFlightSpeed>\n")
+        append(placemarks(p, codici))
+        append("    </Folder>\n")
+        append("  </Document>\n")
+        append("</kml>\n")
+    }
+
+    /** I Placemark dei waypoint, uguali nei due file; nel template gli Enterprise vogliono anche la quota. */
+    private fun placemarks(p: Percorso, codici: CodiciWpml, template: Boolean = false): String = buildString {
+        val v = p.velocitaEffettiva
+        val modoGruppo = if (codici.enterprise) "sequence" else "parallel"
+        var gruppo = 0
+        var azione = 0
+        val modoSvolta = modoSvolta(p)
         p.punti.forEachIndexed { i, punto ->
             append("      <Placemark>\n")
             append("        <Point>\n")
@@ -399,13 +449,21 @@ object Wpml {
             append("          </coordinates>\n")
             append("        </Point>\n")
             append("        <wpml:index>$i</wpml:index>\n")
+            if (template && codici.enterprise) {
+                // la quota nella forma della specifica WPML per il template degli Enterprise
+                append("        <wpml:ellipsoidHeight>${num(p.quota)}</wpml:ellipsoidHeight>\n")
+                append("        <wpml:height>${num(p.quota)}</wpml:height>\n")
+                append("        <wpml:useGlobalHeight>0</wpml:useGlobalHeight>\n")
+                append("        <wpml:useGlobalSpeed>0</wpml:useGlobalSpeed>\n")
+                append("        <wpml:useGlobalHeadingParam>0</wpml:useGlobalHeadingParam>\n")
+                append("        <wpml:useGlobalTurnParam>0</wpml:useGlobalTurnParam>\n")
+            }
             append("        <wpml:executeHeight>${num(p.quota)}</wpml:executeHeight>\n")
             append("        <wpml:waypointSpeed>${num(v)}</wpml:waypointSpeed>\n")
             append("        <wpml:waypointHeadingParam>\n")
-            append("          <wpml:waypointHeadingMode>${if (p.poi != null) "towardPOI" else "followWayline"}</wpml:waypointHeadingMode>\n")
+            append("          <wpml:waypointHeadingMode>${heading(p)}</wpml:waypointHeadingMode>\n")
             append("          <wpml:waypointHeadingAngle>0</wpml:waypointHeadingAngle>\n")
-            val poi = p.poi?.let { "${coord(it.lat)},${coord(it.lon)},0.000000" } ?: "0.000000,0.000000,0.000000"
-            append("          <wpml:waypointPoiPoint>$poi</wpml:waypointPoiPoint>\n")
+            append("          <wpml:waypointPoiPoint>${poiTesto(p)}</wpml:waypointPoiPoint>\n")
             append("          <wpml:waypointHeadingAngleEnable>0</wpml:waypointHeadingAngleEnable>\n")
             append("          <wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode>\n")
             append("          <wpml:waypointHeadingPoiIndex>0</wpml:waypointHeadingPoiIndex>\n")
@@ -414,8 +472,7 @@ object Wpml {
             append("          <wpml:waypointTurnMode>$modoSvolta</wpml:waypointTurnMode>\n")
             append("          <wpml:waypointTurnDampingDist>0</wpml:waypointTurnDampingDist>\n")
             append("        </wpml:waypointTurnParam>\n")
-            // DJI Fly scrive sempre 0 e disegna storto chi scrive 1; agli Enterprise il tratto dritto si chiede
-            append("        <wpml:useStraightLine>${if (svoltaFerma && codici.enterprise) 1 else 0}</wpml:useStraightLine>\n")
+            append("        <wpml:useStraightLine>${dritto(p, codici)}</wpml:useStraightLine>\n")
             if (i == 0) {
                 // al primo punto la camera si mette all'inclinazione voluta, e ci resta
                 gruppo++; azione++
@@ -464,9 +521,6 @@ $extra              </wpml:actionActuatorFuncParam>
             append("        </wpml:waypointGimbalHeadingParam>\n")
             append("      </Placemark>\n")
         }
-        append("    </Folder>\n")
-        append("  </Document>\n")
-        append("</kml>\n")
     }
 
     private fun gruppoAzioni(id: Int, indice: Int, modo: String, azioni: () -> String): String = buildString {

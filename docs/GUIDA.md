@@ -383,7 +383,9 @@ una tratta corta sopra un prato.
 4. **Vola.** Riapri DJI Fly: la libreria delle missioni mostra le rotte importate. Controlla quota e
    velocità e parti; a fine tratta il drone rientra, cambi batteria e lanci la seguente. Se una
    tratta si interrompe a metà, DJI Fly fa scegliere da quale waypoint ripartire: segnati l'ultimo
-   raggiunto, perché atterrando il conteggio si azzera.
+   raggiunto, perché atterrando il conteggio si azzera. La missione si può anche ritoccare e
+   risalvare in DJI Fly, o sincronizzare col cloud: il file ha i punti anche nel template che DJI
+   Fly rilegge in quei casi.
 5. **Le foto** arrivano dalla scheda: in Photo3D usa **Aggiungi da File o scheda SD**.
 
 DJI Fly può disegnare le rotte un po' storte in anteprima, ma le vola bene. Anche qui, prima di
