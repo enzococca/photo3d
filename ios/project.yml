@@ -53,8 +53,21 @@ targets:
         NSLocalNetworkUsageDescription: Photo3D cerca il Mac con photo3d-server sulla rete locale per inviare le foto.
         # GroundSdk di Parrot usa la posizione (Wi‑Fi del drone, mappa): Apple vuole la frase anche se l'app non la chiede mai (ITMS-90683)
         NSLocationWhenInUseUsageDescription: Photo3D usa la posizione per collegarsi al drone Parrot sul suo Wi‑Fi e per mostrare il volo sulla mappa.
+        # il server Photo3D, e i droni Parrot (GroundSdk li cerca via Bonjour: senza queste voci
+        # iOS 14+ non fa vedere niente; un servizio per modello: Anafi 4K, Thermal, Ai, UA, USA, 3)
         NSBonjourServices:
           - _photo3d._tcp
+          - _arsdk-0914._udp.
+          - _arsdk-0919._udp.
+          - _arsdk-091a._udp.
+          - _arsdk-091b._udp.
+          - _arsdk-091e._udp.
+          - _arsdk-091f._udp.
+          - _arsdk-0920._udp.
+          - _arsdk-0924._udp.
+        # lo SkyController di Parrot via cavo passa dal framework External Accessory
+        UISupportedExternalAccessoryProtocols:
+          - com.parrot.dronesdk
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true

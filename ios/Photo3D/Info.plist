@@ -39,6 +39,18 @@
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_photo3d._tcp</string>
+		<string>_arsdk-0914._udp.</string>
+		<string>_arsdk-0919._udp.</string>
+		<string>_arsdk-091a._udp.</string>
+		<string>_arsdk-091b._udp.</string>
+		<string>_arsdk-091e._udp.</string>
+		<string>_arsdk-091f._udp.</string>
+		<string>_arsdk-0920._udp.</string>
+		<string>_arsdk-0924._udp.</string>
+	</array>
+	<key>UISupportedExternalAccessoryProtocols</key>
+	<array>
+		<string>com.parrot.dronesdk</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Photo3D usa la fotocamera per scattare le foto della sessione di fotogrammetria.</string>
