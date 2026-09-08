@@ -18,7 +18,8 @@
         android:label="Photo3D"
         android:icon="@mipmap/ic_launcher"
         android:usesCleartextTraffic="true"
-        tools:replace="android:usesCleartextTraffic"
+        android:networkSecurityConfig="@xml/network_security_config"
+        tools:replace="android:usesCleartextTraffic,android:networkSecurityConfig"
         android:theme="@style/Theme.Photo3D">
         <meta-data android:name="com.dji.sdk.API_KEY" android:value="${djiApiKey}" />
         <activity android:name=".MainActivity" android:exported="true"

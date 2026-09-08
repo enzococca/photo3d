@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Il server Photo3D sul Mac parla HTTP in chiaro sulla rete locale. Il GroundSDK di Parrot
+  (arsdkengine) porta un network_security_config che permette il chiaro solo verso il drone
+  (192.168.42.1) e il proxy locale: da quando c'è, usesCleartextTraffic nel manifest non conta
+  più e le chiamate al Mac fallivano con «cleartext traffic to 192.168.1.x not permitted».
+  Questo file, con lo stesso nome, prende il posto di quello della libreria: chiaro permesso
+  ovunque (la rete locale), e i domini di Parrot restano.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">192.168.42.1</domain>
+        <domain includeSubdomains="true">127.0.0.1</domain>
+    </domain-config>
+</network-security-config>
