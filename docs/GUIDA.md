@@ -438,8 +438,13 @@ si possono anche caricare sul cloud DJI, e si ritrovano sull'altro dispositivo.
    **Esporta KMZ**: uno zip con un KMZ per tratta.
 2. **Crea i contenitori in DJI Fly.** Sul telecomando apri il volo con waypoint, disegna una
    missione qualsiasi con due punti e salvala: DJI Fly crea una cartella con un nome del tipo
-   `550E8400-E29B-…` e dentro un file `.kmz` con lo stesso nome. Una missione fittizia per ogni
-   tratta.
+   `550E8400-E29B-…` e dentro un file `.kmz` con lo stesso nome. **Serve una missione fittizia
+   per ogni tratta**: DJI Fly elenca solo le missioni che ha creato lei, una per cartella e con un
+   solo file dentro, e non cerca cartelle nuove. Una cartella aggiunta a mano con un nome inventato
+   non compare nella libreria (lo confermano FlyPath e Litchi Utilities, che infatti possono solo
+   sostituire missioni esistenti). Per il piano di dodici tratte, dodici missioni fittizie; falle
+   tutte prima, a casa, che ciascuna richiede un minuto. Con meno missioni si può riusare la stessa
+   cartella, ma tra una tratta e l'altra bisogna ricollegare il telecomando al computer.
 3. **Sostituisci i file.** Collega il telecomando (o il telefono) al computer con l'USB-C. Nel
    pianificatore il pannello **Copia in DJI Fly** fa il lavoro: **Cerca il dispositivo** trova la
    cartella dei waypoint (su Windows il telecomando o il telefono collegati via USB, su Linux il
