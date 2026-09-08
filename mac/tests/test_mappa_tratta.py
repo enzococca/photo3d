@@ -55,3 +55,27 @@ def test_lo_zip_ha_una_mappa_per_tratta_col_nome_del_file_della_tratta(piano_di_
     with zipfile.ZipFile(io.BytesIO(mappa_tratta.zip_immagini(piano_di_prova))) as z:
         assert z.namelist() == [f"{t.nome_file}.jpg" for t in tratte]
         assert Image.open(io.BytesIO(z.read(z.namelist()[0]))).format == "JPEG"
+
+
+def test_un_area_piccolissima_si_ingrandisce_e_le_tegole_mancanti_vengono_da_quella_sopra(monkeypatch):
+    from PIL import Image as Im
+    richieste = []
+
+    def tegola(z, x, y):
+        richieste.append(z)
+        return None if z >= 19 else Im.new("RGB", (256, 256), (10, 200, 10))
+
+    monkeypatch.setattr(mappa_tratta, "scarica_tegola", tegola)
+    mappa_tratta._cache.clear()
+    lato = 40 / 111_320.0   # un quadrato di 40 m
+    piano = {"nome": "Piccolo", "camera": "mini4pro", "minutiBatteria": 18,
+             "blocchi": [{"tipo": "griglia", "nome": "G", "quota": 10, "inclinazione": -90, "avanti": 80, "lato": 65,
+                          "orientamento": 0, "velocita": 3, "modo": "intervallo",
+                          "area": [[40.0, 15.0], [40.0, 15.0 + lato], [40.0 + lato, 15.0 + lato], [40.0 + lato, 15.0]]}]}
+    z, fattore = mappa_tratta._zoom([(40.0, 15.0), (40.0 + lato, 15.0 + lato)], 1400, 936)
+    assert z == mappa_tratta.ZOOM_MASSIMO and 1.0 < fattore <= mappa_tratta.INGRANDIMENTO_MASSIMO
+    img = Im.open(io.BytesIO(mappa_tratta.immagine_tratta(piano, 0)))
+    assert img.size == (1400, 1000)
+    assert 19 in richieste and 18 in richieste          # chieste al 19, mancanti, prese dal 18
+    colori = img.getcolors(maxcolors=1 << 20)
+    assert max(colori)[1][1] > 150                        # il verde delle tegole del 18, non il grigio

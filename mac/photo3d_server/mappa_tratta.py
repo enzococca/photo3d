@@ -36,12 +36,24 @@ def _tegola_dalla_rete(z: int, x: int, y: int) -> Optional[Image.Image]:
 scarica_tegola: Callable[[int, int, int], Optional[Image.Image]] = _tegola_dalla_rete
 
 
-def _tegola(z: int, x: int, y: int) -> Image.Image:
+ZOOM_MASSIMO = 19
+INGRANDIMENTO_MASSIMO = 3.0
+
+
+def _tegola(z: int, x: int, y: int, risalite: int = 2) -> Image.Image:
+    """La tegola, dalla cache o dalla rete; se al livello più fitto manca (le foto satellitari non
+    arrivano dappertutto al 19), si ritaglia e ingrandisce il quarto giusto di quella sopra."""
     chiave = (z, x, y)
     if chiave in _cache:
         _cache.move_to_end(chiave)
         return _cache[chiave]
-    img = scarica_tegola(z, x, y) or Image.new("RGB", (256, 256), GRIGIO)
+    img = scarica_tegola(z, x, y)
+    if img is None and risalite > 0 and z > 0:
+        sopra = _tegola(z - 1, x // 2, y // 2, risalite - 1)
+        qx, qy = (x % 2) * 128, (y % 2) * 128
+        img = sopra.crop((qx, qy, qx + 128, qy + 128)).resize((256, 256), Image.BILINEAR)
+    if img is None:
+        img = Image.new("RGB", (256, 256), GRIGIO)
     _cache[chiave] = img
     while len(_cache) > 800:
         _cache.popitem(last=False)
@@ -58,20 +70,21 @@ def _xy(lat: float, lon: float, z: int) -> tuple[float, float]:
 
 
 def _zoom(punti: list[pv.Punto], larghezza: int, altezza: int, margine: float = 0.84) -> tuple[int, float]:
-    """Lo zoom delle tegole e il fattore con cui rimpicciolirle perché i punti riempiano il riquadro:
-    si prendono le tegole un livello più fitte e si riducono, così l'inquadratura è stretta e nitida."""
+    """Lo zoom delle tegole e il fattore con cui scalarle perché i punti riempiano il riquadro: si
+    prendono le tegole un livello più fitte e si riducono, così l'inquadratura è stretta e nitida;
+    per le aree piccolissime si ingrandisce il livello più fitto, fino a tre volte."""
     lats = [p[0] for p in punti]; lons = [p[1] for p in punti]
-    for z in range(18, 11, -1):
+    for z in range(ZOOM_MASSIMO, 11, -1):
         x0, y0 = _xy(max(lats), min(lons), z); x1, y1 = _xy(min(lats), max(lons), z)
         w, h = max(x1 - x0, 1.0), max(y1 - y0, 1.0)
         if w <= larghezza * margine and h <= altezza * margine:
-            fattore = min(larghezza * margine / w, altezza * margine / h, 1.0)
-            if z < 18 and fattore > 0.5:
+            fattore = min(larghezza * margine / w, altezza * margine / h)
+            if z < ZOOM_MASSIMO and fattore > 0.5:
                 # a questo livello ci sta con margine: meglio il livello sopra, ridotto
                 x0, y0 = _xy(max(lats), min(lons), z + 1); x1, y1 = _xy(min(lats), max(lons), z + 1)
                 w, h = max(x1 - x0, 1.0), max(y1 - y0, 1.0)
                 return z + 1, min(larghezza * margine / w, altezza * margine / h, 1.0)
-            return z, 1.0
+            return z, min(fattore, INGRANDIMENTO_MASSIMO) if z == ZOOM_MASSIMO else 1.0
     return 12, 1.0
 
 
@@ -136,8 +149,8 @@ def immagine_tratta(piano: dict, indice: int, larghezza: int = LARGHEZZA, altezz
     xs, ys = zip(*(_xy(la, lo, z) for la, lo in inquadrati))
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2 - fascia / 2 / fattore
     img = _sfondo(cx, cy, z, int(round(larghezza / fattore)), int(round(altezza / fattore)))
-    if fattore < 1.0:
-        img = img.resize((larghezza, altezza), Image.LANCZOS)
+    if fattore != 1.0:
+        img = img.resize((larghezza, altezza), Image.LANCZOS if fattore < 1.0 else Image.BICUBIC)
     disegno = ImageDraw.Draw(img, "RGBA")
 
     def px(q: pv.Punto) -> tuple[float, float]:
