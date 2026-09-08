@@ -441,7 +441,8 @@ si possono anche caricare sul cloud DJI, e si ritrovano sull'altro dispositivo.
    `550E8400-E29B-…` e dentro un file `.kmz` con lo stesso nome. **Serve una missione fittizia
    per ogni tratta**: DJI Fly elenca solo le missioni che ha creato lei, una per cartella e con un
    solo file dentro, e non cerca cartelle nuove. Una cartella aggiunta a mano con un nome inventato
-   non compare nella libreria (lo confermano FlyPath e Litchi Utilities, che infatti possono solo
+   non compare nella libreria: provato sull'RC 2 con una cartella dal nome inventato e un KMZ
+   valido dentro, DJI Fly l'ha ignorata (e FlyPath e Litchi Utilities, infatti, possono solo
    sostituire missioni esistenti). Per il piano di dodici tratte, dodici missioni fittizie; falle
    tutte prima, a casa, che ciascuna richiede un minuto. Con meno missioni si può riusare la stessa
    cartella, ma tra una tratta e l'altra bisogna ricollegare il telecomando al computer.
