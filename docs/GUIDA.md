@@ -469,7 +469,8 @@ si possono anche caricare sul cloud DJI, e si ritrovano sull'altro dispositivo.
    rinominano**: il nome è l'ora in cui le hai create. Il pannello la legge dal file di ogni missione
    fittizia e la mostra accanto alla tratta («in DJI Fly: 08/09/2026 08:01:35»); l'abbinamento resta
    nel piano e finisce nella scheda Excel e HTML (colonne «Missione DJI Fly» e «Cartella DJI Fly») e
-   sulle mappe delle tratte, così in campo sai quale missione lanciare. Sul Mac la copia temporanea
+   sulle mappe delle tratte, così in campo sai quale missione lanciare. Il KMZ scritto al posto della
+   fittizia conserva la sua ora di creazione, quindi il nome in DJI Fly non cambia. Sul Mac la copia temporanea
    di iDroid viene elencata da sola, segnata «solo per leggere i nomi»: serve a questo, non a
    copiare. A mano, il percorso è `Android/data/dji.go.v5/files/waypoint/<cartella>/`:
    sostituisci il `.kmz` con quello della tratta, **rinominato col nome della cartella**.

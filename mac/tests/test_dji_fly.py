@@ -38,10 +38,12 @@ def test_ogni_tratta_finisce_al_posto_della_sua_missione_col_nome_giusto(disposi
     due = tratte[:2]
     esiti = dji_fly.copia(waypoint, due, [u2, u1])
     assert [e["contenitore"] for e in esiti] == [u2, u1]
-    assert (waypoint / u2 / f"{u2}.kmz").read_bytes() == due[0][1]
-    assert (waypoint / u1 / f"{u1}.kmz").read_bytes() == due[1][1]
+    # stesso contenuto (punti, autore), ma con l'ora di creazione della fittizia
+    for u, (nome, dati) in ((u2, due[0]), (u1, due[1])):
+        scritto = (waypoint / u / f"{u}.kmz").read_bytes()
+        assert dji_fly.info_kmz(scritto)[:2] == dji_fly.info_kmz(dati)[:2] and dji_fly.info_kmz(scritto)[2] != dji_fly.info_kmz(dati)[2]
     assert sorted(p.name for p in (waypoint / u1).iterdir()) == [f"{u1}.kmz"]   # nessun file in più
-    riletta = dji_fly.missioni(waypoint)[0]
+    riletta = next(m for m in dji_fly.missioni(waypoint) if m.cartella == u2)
     assert riletta.punti == dji_fly.punti_del_kmz(due[0][1])[0] and riletta.punti > 2
     # gli errori parlano chiaro: contenitori pochi, doppi, inesistenti, nomi strani
     with pytest.raises(ErroreDjiFly, match="servono 2 contenitori"):
@@ -119,3 +121,26 @@ def test_la_copia_di_idroid_si_elenca_ma_solo_per_leggere(tmp_path, monkeypatch,
     monkeypatch.setattr(dji_fly, "_modelli_percorso", lambda: [])
     assert dji_fly.candidati() == [finto] and dji_fly.e_copia_locale(finto)
     assert [m.cartella for m in dji_fly.missioni(finto)] == [u1]
+
+
+def test_il_kmz_scritto_nella_fittizia_ne_eredita_l_ora_di_creazione(dispositivo_dji, piano_di_prova):
+    waypoint, u1 = dispositivo_dji["waypoint"], dispositivo_dji["uuid1"]
+    prima = dji_fly.info_kmz((waypoint / u1 / f"{u1}.kmz").read_bytes())[2]
+    assert prima
+    nostro = pv.kmz_per_tratta(piano_di_prova)[0]
+    assert dji_fly.info_kmz(nostro[1])[2] != prima
+    dji_fly.copia(waypoint, [nostro], [u1])
+    dopo = (waypoint / u1 / f"{u1}.kmz").read_bytes()
+    assert dji_fly.info_kmz(dopo) == (len(pv.tratte_del_piano(piano_di_prova)[0].percorso.punti), "Photo3D", prima)
+    # anche nel template ci sono createTime e updateTime, allineati
+    import zipfile as zf, io as io_, re
+    with zf.ZipFile(io_.BytesIO(dopo)) as z:
+        testo = z.read("wpmz/template.kml").decode()
+    assert re.search(r"<wpml:createTime>(\d+)<", testo).group(1) == re.search(r"<wpml:updateTime>(\d+)<", testo).group(1) == str(int(round(prima * 1000)))
+    # con l'ora data esplicitamente, e nello zip
+    esplicita = 1_700_000_000.0
+    dji_fly.copia(waypoint, [nostro], [u1], None, [esplicita])
+    assert dji_fly.info_kmz((waypoint / u1 / f"{u1}.kmz").read_bytes())[2] == esplicita
+    with zf.ZipFile(io_.BytesIO(dji_fly.zip_contenitori([nostro], [u1], None, [esplicita]))) as z:
+        assert dji_fly.info_kmz(z.read(f"{u1}/{u1}.kmz"))[2] == esplicita
+    assert dji_fly.con_create_time(b"non sono uno zip", 1.0) == b"non sono uno zip"

@@ -140,6 +140,28 @@ def info_kmz(dati: bytes) -> tuple[Optional[int], Optional[str], Optional[float]
         return None, None, None
 
 
+def con_create_time(dati: bytes, creata: float) -> bytes:
+    """Lo stesso KMZ con `createTime` e `updateTime` (millisecondi) messi all'ora `creata`
+    (secondi): scrivendolo al posto di una missione fittizia, DJI Fly continua a chiamarla con
+    l'ora in cui era stata creata, e il nome resta quello che si è abbinato alla tratta."""
+    ms = str(int(round(creata * 1000)))
+    try:
+        with zipfile.ZipFile(io.BytesIO(dati)) as z:
+            voci = [(i, z.read(i.filename)) for i in z.infolist()]
+    except zipfile.BadZipFile:
+        return dati
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+        for info, contenuto in voci:
+            if info.filename.endswith((".kml", ".wpml")):
+                testo = contenuto.decode("utf-8", "replace")
+                testo = re.sub(r"(<wpml:createTime>)\d+(</wpml:createTime>)", rf"\g<1>{ms}\g<2>", testo)
+                testo = re.sub(r"(<wpml:updateTime>)\d+(</wpml:updateTime>)", rf"\g<1>{ms}\g<2>", testo)
+                contenuto = testo.encode("utf-8")
+            z.writestr(info.filename, contenuto)
+    return buffer.getvalue()
+
+
 def missioni(cartella: Path) -> list[Missione]:
     """Le missioni salvate in una cartella waypoint, dalla più recente."""
     trovate: list[Missione] = []
@@ -186,7 +208,7 @@ ANTEPRIME = "map_preview"
 
 
 def copia(cartella: Path, tratte: list[tuple[str, bytes]], contenitori: list[str],
-          anteprime: Optional[list[Optional[bytes]]] = None) -> list[dict]:
+          anteprime: Optional[list[Optional[bytes]]] = None, create: Optional[list[Optional[float]]] = None) -> list[dict]:
     """Scrive `contenitore/contenitore.kmz` per ogni tratta, nell'ordine, e se ci sono le
     anteprime anche `map_preview/contenitore/contenitore.jpg`, l'immagine che la libreria di DJI
     Fly mostra per la missione. I contenitori devono già esserci: sono le missioni fittizie
@@ -202,6 +224,15 @@ def copia(cartella: Path, tratte: list[tuple[str, bytes]], contenitori: list[str
         if not dest.is_dir():
             raise ErroreDjiFly(f"in {cartella} non c'è la missione {contenitore}")
         file = dest / f"{contenitore}.kmz"
+        # il nome che DJI Fly mostra è l'ora di creazione della fittizia: la si conserva nel KMZ nuovo
+        creata = create[len(esiti)] if create and len(esiti) < len(create) else None
+        if creata is None and file.is_file():
+            try:
+                creata = info_kmz(file.read_bytes())[2]
+            except OSError:
+                creata = None
+        if creata:
+            dati = con_create_time(dati, creata)
         # si scrive sopra al file di DJI Fly: sui dispositivi MTP montati (gvfs) il rinomina non
         # sempre riesce, quindi niente file temporaneo
         file.write_bytes(dati)
@@ -223,7 +254,7 @@ def copia(cartella: Path, tratte: list[tuple[str, bytes]], contenitori: list[str
 
 
 def zip_contenitori(tratte: list[tuple[str, bytes]], contenitori: list[str],
-                    anteprime: Optional[list[Optional[bytes]]] = None) -> bytes:
+                    anteprime: Optional[list[Optional[bytes]]] = None, create: Optional[list[Optional[float]]] = None) -> bytes:
     """Le cartelle pronte, `<contenitore>/<contenitore>.kmz` e `map_preview/<contenitore>/
     <contenitore>.jpg`, da trascinare nella cartella waypoint con iDroid, OpenMTP o Android File
     Transfer quando il dispositivo non si vede come percorso."""
@@ -231,7 +262,8 @@ def zip_contenitori(tratte: list[tuple[str, bytes]], contenitori: list[str],
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
         for k, ((nome, dati), contenitore) in enumerate(zip(tratte, contenitori)):
-            z.writestr(f"{contenitore}/{contenitore}.kmz", dati)
+            creata = create[k] if create and k < len(create) else None
+            z.writestr(f"{contenitore}/{contenitore}.kmz", con_create_time(dati, creata) if creata else dati)
             if anteprime and k < len(anteprime) and anteprime[k]:
                 z.writestr(f"{ANTEPRIME}/{contenitore}/{contenitore}.jpg", anteprime[k])
         z.writestr("LEGGIMI.txt", "Trascina le cartelle delle missioni in Android/data/dji.go.v5/files/waypoint del "

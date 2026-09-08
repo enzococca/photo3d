@@ -86,7 +86,8 @@
     flyFine: ['Copiate e verificate %1 tratte su %2. Riapri DJI Fly: le trovi nella libreria delle missioni.', 'Copied and verified %1 legs out of %2. Reopen DJI Fly: they are in the mission library.'],
     flyFineMale: ['Copiate %1 tratte su %2, ma %3 non tornano alla rilettura: ricopiale.', 'Copied %1 legs out of %2, but %3 do not match on read-back: copy them again.'],
     flyFermato: ['Fermato alla tratta %1: %2', 'Stopped at leg %1: %2'],
-    flySolaLettura: ['copia di iDroid sul Mac: solo per leggere i nomi', 'iDroid copy on the Mac: names only'],
+    flySolaLettura: ['copia di iDroid sul Mac, solo per i nomi', 'iDroid copy on the Mac, names only'],
+    flySolaLetturaSpiega: ['Questa è la copia che iDroid tiene sul Mac: i nomi delle missioni si leggono da qui, ma la copia non arriva al telecomando. Assegna le tratte, poi «Scarica le cartelle pronte» e trascina le cartelle con iDroid.', 'This is the copy iDroid keeps on the Mac: mission names are read from here, but copying does not reach the controller. Assign the legs, then “Download the ready folders” and drag the folders with iDroid.'],
     flyNomeDji: ['in DJI Fly: %1', 'in DJI Fly: %1'],
     flyMacNiente: ['Nessuna cartella del dispositivo: sul Mac il telecomando non si monta. Incolla i nomi delle cartelle e usa «Scarica le cartelle pronte», poi trascina con iDroid o OpenMTP.', 'No device folder: on a Mac the controller does not mount. Paste the folder names and use “Download the ready folders”, then drag with iDroid or OpenMTP.'],
     flyCopiato: ['Copiate %1 tratte in %2. Riapri DJI Fly: le trovi nella libreria delle missioni.', 'Copied %1 legs into %2. Reopen DJI Fly: they are in the mission library.'],
@@ -941,17 +942,24 @@
     // il nome che DJI Fly mostra è l'ora di creazione (le missioni non si rinominano)
     return [m.nomeDji || flyQuando(m), m.punti != null ? t('flyPunti', m.punti) : '', m.autore === 'Photo3D' ? 'Photo3D' : ''].filter(Boolean).join(' · ');
   }
-  function flyNomeDji(cartella) {
+  // l'ora di creazione (il nome in DJI Fly) viene dal file della fittizia; se il file è già un KMZ di
+  // Photo3D (sovrascritto senza conservarla), vale quella ricordata nel piano
+  function flyCreazione(cartella) {
     const m = flyMissioni().find(x => x.cartella === cartella);
-    return m && m.nomeDji ? m.nomeDji : '';
+    const ricordata = Object.values(piano.djiFly || {}).find(v => v && v.cartella === cartella) || {};
+    if (m && m.creata && m.autore !== 'Photo3D') return { nome: m.nomeDji || '', creata: m.creata };
+    if (ricordata.creata || ricordata.nomeDji) return { nome: ricordata.nomeDji || '', creata: ricordata.creata || null };
+    return m && m.creata ? { nome: m.nomeDji || '', creata: m.creata } : { nome: '', creata: null };
   }
+  function flyNomeDji(cartella) { return flyCreazione(cartella).nome; }
+  function flyCreata(cartella) { return flyCreazione(cartella).creata; }
   // il piano ricorda quale missione di DJI Fly è ogni tratta: finisce nella scheda e sulle mappe
   function flyAnnota() {
     const voci = {};
     flyInput().forEach((i, k) => {
       const c = i.value.trim();
       const tr = flyTratte[k];
-      if (c && tr && tr.chiave) voci[tr.chiave] = { cartella: c, nomeDji: flyNomeDji(c) || null };
+      if (c && tr && tr.chiave) voci[tr.chiave] = { cartella: c, nomeDji: flyNomeDji(c) || null, creata: flyCreata(c) };
       const nome = i.parentElement.querySelector('.fly-nome-dji');
       if (nome) nome.textContent = c && flyNomeDji(c) ? t('flyNomeDji', flyNomeDji(c)) : '';
     });
@@ -974,10 +982,13 @@
   function flyRendi() {
     const missioni = flyMissioni();
     const scelti = flyInput().map(i => i.value.trim());
-    const usate = new Set(scelti.filter(Boolean));
-    const libere = missioni.map(m => m.cartella).filter(c => !usate.has(c));
+    // l'abbinamento ricordato nel piano vale prima di tutto; poi le fittizie ancora vergini, in ordine di creazione,
+    // e per ultime quelle che contengono già un KMZ di Photo3D
+    const ricordate = flyTratte.map((tr, i) => scelti[i] || ((piano.djiFly || {})[tr.chiave] || {}).cartella || '');
+    const usate = new Set(ricordate.filter(Boolean));
+    const libere = missioni.filter(m => !usate.has(m.cartella)).sort((a, b) => (a.autore === 'Photo3D') - (b.autore === 'Photo3D')).map(m => m.cartella);
     $('flyTratte').innerHTML = flyTratte.length ? flyTratte.map((tr, i) => {
-      const valore = scelti[i] || libere.shift() || '';   // ogni tratta prende la prima missione libera
+      const valore = ricordate[i] || libere.shift() || '';   // ogni tratta prende la prima missione libera
       return `<div class="riga"><span class="fly-tratta" title="${tr.nome}">${i + 1}. ${tr.nome} · ${t('flyPunti', tr.punti == null ? '?' : tr.punti)}</span>` +
              `<input type="text" list="flyMissioni" value="${valore}" placeholder="${t('flyContenitore')}" spellcheck="false">` +
              `<span class="fly-nome-dji"></span></div>`;
@@ -993,7 +1004,7 @@
   };
   function flyElencoCartelle(scegli) {
     $('flyCartella').innerHTML = flyCartelle.length
-      ? flyCartelle.map(c => `<option value="${c.percorso}" ${c.percorso === scegli ? 'selected' : ''}>${c.percorso} · ${t('flyMissioniN', c.missioni.length)}${c.solaLettura ? ' · ' + t('flySolaLettura') : ''}</option>`).join('')
+      ? flyCartelle.map(c => `<option value="${c.percorso}" ${c.percorso === scegli ? 'selected' : ''}>${c.solaLettura ? t('flySolaLettura') + ' · ' : ''}${t('flyMissioniN', c.missioni.length)} · ${c.percorso}</option>`).join('')
       : `<option value="">${t('flyNessuna').split('.')[0]}</option>`;
   }
   async function flyTratteDelPiano() {
@@ -1007,6 +1018,7 @@
       flyElencoCartelle(flyCartelle.length ? flyCartelle[0].percorso : '');
       await flyTratteDelPiano();
       flyRendi();
+      flyAvvisaSolaLettura();
       messaggio(flyCartelle.length ? t('flyTrovate', flyCartelle.length) : t('flyNessuna'), !flyCartelle.length);
     } catch (e) { messaggio(t('errore', e.message), true); }
   };
@@ -1022,7 +1034,12 @@
       messaggio(t('flyMissioniN', r.cartelle[0].missioni.length));
     } catch (e) { messaggio(t('errore', e.message), true); }
   };
-  $('flyCartella').onchange = () => { flyInput().forEach(i => { i.value = ''; }); flyRendi(); };
+  function flyAvvisaSolaLettura() {
+    const c = flyCartelle.find(x => x.percorso === $('flyCartella').value);
+    if (c && c.solaLettura) flyStato(t('flySolaLetturaSpiega'), false);
+    else if (!$('flyStato').classList.contains('errore') && $('flyStato').textContent === t('flySolaLetturaSpiega')) flyStato('', false);
+  }
+  $('flyCartella').onchange = () => { flyInput().forEach(i => { i.value = ''; }); flyRendi(); flyAvvisaSolaLettura(); };
   function flyContenitori() {
     const nomi = flyInput().map(i => i.value.trim());
     if (!nomi.length || nomi.some(n => !n)) { messaggio(t('flyServeNomi'), true); return null; }
@@ -1064,7 +1081,7 @@
         let r;
         try {
           r = await (await api('/api/piano/dji-fly/copia', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ piano, percorso, contenitori, solo: k }) })).json();
+            body: JSON.stringify({ piano, percorso, contenitori, solo: k, create: contenitori.map(flyCreata) }) })).json();
         } catch (e) {
           flyEsito(k, `${contenitori[k]}: ${e.message}`, true);
           flyStato(t('flyFermato', k + 1, e.message), true, [k, contenitori.length]);
@@ -1094,7 +1111,7 @@
       const contenitori = flyContenitori();
       if (!contenitori) return;
       const r = await api('/api/piano/dji-fly/zip', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ piano, contenitori }) });
+        body: JSON.stringify({ piano, contenitori, create: contenitori.map(flyCreata) }) });
       const nome = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
       const url = URL.createObjectURL(await r.blob());
       const a = Object.assign(document.createElement('a'), { href: url, download: nome ? nome[1] : 'dji-fly.zip' });

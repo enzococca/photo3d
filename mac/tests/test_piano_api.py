@@ -280,3 +280,21 @@ def test_le_cartelle_dicono_se_sono_solo_da_leggere(storage, settings, dispositi
     r = c.get("/api/piano/dji-fly/cartelle?" + urlencode({"percorso": str(dispositivo_dji["radice"])}))
     voce = r.json()["cartelle"][0]
     assert voce["solaLettura"] is False and voce["missioni"][0]["nomeDji"]
+
+
+def test_l_ora_di_creazione_arriva_dalla_pagina_o_dal_piano(storage, settings, dispositivo_dji):
+    from photo3d_server import dji_fly
+    waypoint, u1, u2 = dispositivo_dji["waypoint"], dispositivo_dji["uuid1"], dispositivo_dji["uuid2"]
+    c = client(storage, settings)
+    piano = piano_tuqan()
+    tratte = piano_volo.tratte_del_piano(piano)
+    n = len(tratte)
+    contenitori = [u1, u2] + [f"AAAAAAAA-0000-0000-0000-{k:012d}" for k in range(n - 2)]
+    piano["djiFly"] = {tratte[1].chiave: {"cartella": u2, "nomeDji": "x", "creata": 1_600_000_000}}
+    r = c.post("/api/piano/dji-fly/zip", json={"piano": piano, "contenitori": contenitori, "anteprime": False,
+                                               "create": [1_700_000_000] + [None] * (n - 1)})
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        assert dji_fly.info_kmz(z.read(f"{u1}/{u1}.kmz"))[2] == 1_700_000_000.0     # dalla pagina
+        assert dji_fly.info_kmz(z.read(f"{u2}/{u2}.kmz"))[2] == 1_600_000_000.0     # dal piano
+        terzo = contenitori[2]
+        assert dji_fly.info_kmz(z.read(f"{terzo}/{terzo}.kmz"))[2] not in (1_700_000_000.0, 1_600_000_000.0)

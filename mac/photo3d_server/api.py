@@ -601,6 +601,22 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
             raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
 
+    def _create(corpo: dict, piano: dict, contenitori: list) -> list:
+        """L'ora di creazione di ogni missione fittizia scelta: quella mandata dalla pagina, o
+        quella ricordata nel piano per la cartella; altrimenti nessuna (la copia legge il file)."""
+        mandate = corpo.get("create") or []
+        per_cartella = {v.get("cartella"): v.get("creata") for v in (piano.get("djiFly") or {}).values() if isinstance(v, dict)}
+        out = []
+        for k, c in enumerate(contenitori):
+            v = mandate[k] if k < len(mandate) else None
+            if v is None:
+                v = per_cartella.get(c)
+            try:
+                out.append(float(v) if v is not None else None)
+            except (TypeError, ValueError):
+                out.append(None)
+        return out
+
     def _anteprime(piano: dict, indici: list) -> list:
         """Le anteprime per la libreria di DJI Fly, una per tratta indicata; se la mappa non si
         può disegnare la tratta resta senza (il KMZ va comunque)."""
@@ -677,13 +693,14 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             except (ValueError, IndexError):
                 raise HTTPException(status_code=400, detail=f"Tratta {solo} inesistente: il piano ne ha {len(tratte)}")
         anteprime = _anteprime(piano, indici) if corpo.get("anteprime", True) else None
+        create = _create(corpo, piano, contenitori)
         try:
             if dji_fly.e_mtp(percorso):
                 esiti = dji_fly.copia_mtp(percorso, tratte, contenitori)
             else:
                 if not percorso.strip():
                     raise dji_fly.ErroreDjiFly("scegli la cartella dei waypoint del dispositivo")
-                esiti = dji_fly.copia(dji_fly.normalizza(percorso), tratte, contenitori, anteprime)
+                esiti = dji_fly.copia(dji_fly.normalizza(percorso), tratte, contenitori, anteprime, create)
         except dji_fly.ErroreDjiFly as e:
             raise HTTPException(status_code=400, detail=str(e))
         except OSError as e:
@@ -698,7 +715,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         tratte = _tratte_kmz(piano)
         anteprime = _anteprime(piano, list(range(len(tratte)))) if corpo.get("anteprime", True) else None
         try:
-            dati = dji_fly.zip_contenitori(tratte, contenitori, anteprime)
+            dati = dji_fly.zip_contenitori(tratte, contenitori, anteprime, _create(corpo, piano, contenitori))
         except dji_fly.ErroreDjiFly as e:
             raise HTTPException(status_code=400, detail=str(e))
         nome = piano_volo.slug(piano.get("nome", "piano"))
