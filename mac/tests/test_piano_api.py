@@ -3,6 +3,7 @@ import io
 import json
 import zipfile
 from pathlib import Path
+from urllib.parse import urlencode
 
 from fastapi.testclient import TestClient
 
@@ -137,7 +138,7 @@ def test_il_kmz_finisce_dentro_dji_fly(storage, settings, tmp_path, dispositivo_
     assert r.status_code == 200
     voci = r.json()["cartelle"]
     assert len(voci) == 1 and voci[0]["percorso"] == str(radice / SOTTOCARTELLA)
-    assert [m["cartella"] for m in voci[0]["missioni"]] == [UUID2, UUID1]
+    assert [m["cartella"] for m in voci[0]["missioni"]] == [UUID1, UUID2]   # in ordine di creazione
     assert c.get("/api/piano/dji-fly/cartelle", params={"percorso": str(tmp_path / "no")}).status_code == 400
     assert c.get("/api/piano/dji-fly/cartelle").status_code == 200
     # la copia: un piano con un solo blocco acceso, così una tratta sola
@@ -272,3 +273,10 @@ def test_lo_zip_e_la_copia_portano_le_anteprime_per_dji_fly(storage, settings, d
     r = c.post("/api/piano/dji-fly/copia", json={"piano": piano, "percorso": str(waypoint), "contenitori": contenitori, "solo": 0})
     assert r.status_code == 200 and r.json()["copiati"][0]["anteprima"].endswith(f"{u1}.jpg")
     assert (waypoint / "map_preview" / u1 / f"{u1}.jpg").stat().st_size > 1000
+
+
+def test_le_cartelle_dicono_se_sono_solo_da_leggere(storage, settings, dispositivo_dji):
+    c = client(storage, settings)
+    r = c.get("/api/piano/dji-fly/cartelle?" + urlencode({"percorso": str(dispositivo_dji["radice"])}))
+    voce = r.json()["cartelle"][0]
+    assert voce["solaLettura"] is False and voce["missioni"][0]["nomeDji"]

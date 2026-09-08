@@ -124,6 +124,9 @@ def didascalia(piano: dict, t: pv.TrattaDelPiano) -> tuple[str, str]:
     alta = bool(b.get("alta", piano.get("alta", False)))
     scatto = f"scatto ogni {pv._num(p.intervallo)} s" if p.intervallo else "uno scatto per punto"
     riga1 = f"{piano.get('nome', 'piano')} · {b.get('nome', '')} · tratta {t.numero} di {t.totale}"
+    missione = ((piano.get("djiFly") or {}).get(t.chiave) or {}).get("nomeDji")
+    if missione:
+        riga1 += f" · DJI Fly {missione}"
     riga2 = (f"quota {pv._num(p.quota)} m · camera {pv._num(p.inclinazione)}° · {p.velocita_effettiva:.1f} m/s · "
              f"{scatto} · {len(p.punti)} waypoint · {p.scatti()} scatti · {p.lunghezza / 1000:.1f} km · "
              f"{p.minuti():.0f} min · {p.minuti() / max(minuti_batteria, 1):.1f} batterie · "
@@ -157,6 +160,9 @@ def anteprima_dji(piano: dict, indice: int, numero: Optional[int] = None) -> byt
     n = indice + 1 if numero is None else numero
     riga1 = f"{n} · {t.percorso.nome}"
     riga2 = f"{len(t.percorso.punti)} waypoint · {pv._num(t.percorso.quota)} m · {t.percorso.minuti():.0f} min"
+    missione = ((piano.get("djiFly") or {}).get(t.chiave) or {}).get("nomeDji")
+    if missione:
+        riga2 += f" · DJI Fly {missione}"
     disegno = ImageDraw.Draw(img, "RGBA")
     f1, f2 = _font(84), _font(40)
     w1 = disegno.textlength(riga1, font=f1); w2 = disegno.textlength(riga2, font=f2)

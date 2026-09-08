@@ -11,6 +11,7 @@ c'è un percorso (Mac con l'RC 2) si preparano le cartelle pronte da trascinare.
 """
 from __future__ import annotations
 
+import datetime
 import glob
 import io
 import json
@@ -33,15 +34,26 @@ _UUID = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4
 
 @dataclass(frozen=True)
 class Missione:
-    """Una missione salvata da DJI Fly: la cartella e il suo KMZ omonimo."""
+    """Una missione salvata da DJI Fly: la cartella e il suo KMZ omonimo. `creata` è il
+    createTime del template (secondi): DJI Fly non fa rinominare le missioni e le chiama con
+    quell'ora, quindi `nome_dji` è il nome che si legge nella libreria."""
     cartella: str
     modificato: float
     punti: Optional[int] = None
     autore: Optional[str] = None
     dimensione: int = 0
+    creata: Optional[float] = None
+
+    @property
+    def nome_dji(self) -> Optional[str]:
+        if self.creata is None:
+            return None
+        return datetime.datetime.fromtimestamp(self.creata).strftime("%d/%m/%Y %H:%M:%S")
 
     def json(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        d["nomeDji"] = self.nome_dji
+        return d
 
 
 class ErroreDjiFly(ValueError):
@@ -61,13 +73,21 @@ def _modelli_percorso() -> list[str]:
     return []
 
 
+COPIE_IDROID = ["~/Library/Containers/com.leonboettger.idroid/Data/tmp/waypoint"]
+
+
 def candidati() -> list[Path]:
-    """Le cartelle dei waypoint raggiungibili come percorso, senza che l'utente le cerchi."""
+    """Le cartelle dei waypoint raggiungibili come percorso, senza che l'utente le cerchi. Sul
+    Mac anche la copia temporanea di iDroid, buona solo per leggere i nomi delle missioni."""
     trovate: list[Path] = []
     for modello in _modelli_percorso():
         for p in sorted(glob.glob(modello)):
             if Path(p).is_dir():
                 trovate.append(Path(p))
+    for p in COPIE_IDROID:
+        cartella = Path(os.path.expanduser(p))
+        if cartella.is_dir() and cartella not in trovate:
+            trovate.append(cartella)
     return trovate
 
 
@@ -90,6 +110,12 @@ def normalizza(percorso: str) -> Path:
 
 def punti_del_kmz(dati: bytes) -> tuple[Optional[int], Optional[str]]:
     """Quanti waypoint ha il KMZ, e chi lo ha scritto (wpml:author): «Photo3D» se è già nostro."""
+    punti, autore, _ = info_kmz(dati)
+    return punti, autore
+
+
+def info_kmz(dati: bytes) -> tuple[Optional[int], Optional[str], Optional[float]]:
+    """Waypoint, autore e ora di creazione (secondi, dal createTime in millisecondi) del KMZ."""
     try:
         with zipfile.ZipFile(io.BytesIO(dati)) as z:
             nomi = z.namelist()
@@ -99,14 +125,19 @@ def punti_del_kmz(dati: bytes) -> tuple[Optional[int], Optional[str]]:
             if linee:
                 radice = ET.fromstring(z.read(linee))
                 punti = sum(1 for e in radice.iter() if e.tag.endswith("}Placemark") or e.tag == "Placemark")
-            autore = None
+            autore, creata = None, None
             if modello:
                 radice = ET.fromstring(z.read(modello))
                 el = next((e for e in radice.iter() if e.tag.endswith("}author")), None)
                 autore = (el.text or "").strip() if el is not None else None
-            return punti, autore
+                el = next((e for e in radice.iter() if e.tag.endswith("}createTime")), None)
+                try:
+                    creata = int((el.text or "").strip()) / 1000.0 if el is not None else None
+                except ValueError:
+                    creata = None
+            return punti, autore, creata
     except (zipfile.BadZipFile, ET.ParseError, KeyError, OSError):
-        return None, None
+        return None, None, None
 
 
 def missioni(cartella: Path) -> list[Missione]:
@@ -119,9 +150,10 @@ def missioni(cartella: Path) -> list[Missione]:
         if not kmz.is_file():
             continue
         st = kmz.stat()
-        punti, autore = punti_del_kmz(kmz.read_bytes())
-        trovate.append(Missione(sotto.name, st.st_mtime, punti, autore, st.st_size))
-    trovate.sort(key=lambda m: m.modificato, reverse=True)
+        punti, autore, creata = info_kmz(kmz.read_bytes())
+        trovate.append(Missione(sotto.name, st.st_mtime, punti, autore, st.st_size, creata))
+    # nell'ordine in cui sono state create: così la prima fittizia prende la prima tratta
+    trovate.sort(key=lambda m: (m.creata if m.creata is not None else m.modificato))
     return trovate
 
 

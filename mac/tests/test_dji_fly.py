@@ -25,9 +25,9 @@ def test_la_cartella_dei_waypoint_si_trova_da_qualunque_livello(dispositivo_dji,
 
 def test_le_missioni_fittizie_si_leggono_dalla_piu_recente(dispositivo_dji):
     m = dji_fly.missioni(dispositivo_dji["waypoint"])
-    assert [x.cartella for x in m] == [dispositivo_dji["uuid2"], dispositivo_dji["uuid1"]]
+    assert [x.cartella for x in m] == [dispositivo_dji["uuid1"], dispositivo_dji["uuid2"]]   # nell'ordine di creazione
     assert all(x.punti == 2 and x.autore == "Photo3D" and x.dimensione > 0 for x in m)
-    assert m[0].json()["cartella"] == dispositivo_dji["uuid2"]
+    assert m[0].json()["cartella"] == dispositivo_dji["uuid1"]
     assert dji_fly.punti_del_kmz(b"non sono uno zip") == (None, None)
 
 
@@ -100,3 +100,22 @@ def test_le_anteprime_finiscono_in_map_preview_e_nello_zip(dispositivo_dji):
         nomi = z.namelist()
         assert f"{u1}/{u1}.kmz" in nomi and f"map_preview/{u1}/{u1}.jpg" in nomi and f"map_preview/{u2}/{u2}.jpg" in nomi
         assert "map_preview" in z.read("LEGGIMI.txt").decode()
+
+
+def test_il_nome_in_dji_fly_e_l_ora_di_creazione_del_template(dispositivo_dji):
+    m = dji_fly.missioni(dispositivo_dji["waypoint"])
+    assert all(x.creata and x.nome_dji for x in m)
+    import re
+    assert re.fullmatch(r"\d\d/\d\d/\d{4} \d\d:\d\d:\d\d", m[0].nome_dji) and m[0].json()["nomeDji"] == m[0].nome_dji
+    assert dji_fly.info_kmz(b"non sono uno zip") == (None, None, None)
+
+
+def test_la_copia_di_idroid_si_elenca_ma_solo_per_leggere(tmp_path, monkeypatch, dispositivo_dji):
+    finto = tmp_path / "Library/Containers/com.leonboettger.idroid/Data/tmp/waypoint"
+    finto.mkdir(parents=True)
+    u1 = dispositivo_dji["uuid1"]
+    (finto / u1).mkdir(); (finto / u1 / f"{u1}.kmz").write_bytes(dispositivo_dji["fittizia"])
+    monkeypatch.setattr(dji_fly, "COPIE_IDROID", [str(finto)])
+    monkeypatch.setattr(dji_fly, "_modelli_percorso", lambda: [])
+    assert dji_fly.candidati() == [finto] and dji_fly.e_copia_locale(finto)
+    assert [m.cartella for m in dji_fly.missioni(finto)] == [u1]

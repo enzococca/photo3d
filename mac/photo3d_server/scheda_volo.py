@@ -26,7 +26,15 @@ INTESTAZIONE_TRATTE = [
     "Intervallo (s)", "Passo fra gli scatti (m)", "Waypoint", "Scatti", "Lunghezza (km)", "Minuti di volo", "Batterie",
     "GSD (cm/px)", "Impronta a terra (m)", "Punto di mira", "Decollo (lat)", "Decollo (lon)",
     "Primo punto (lat)", "Primo punto (lon)", "Ultimo punto (lat)", "Ultimo punto (lon)", "File",
+    "Missione DJI Fly", "Cartella DJI Fly",
 ]
+
+
+def missione_dji(piano: dict, t: pv.TrattaDelPiano) -> tuple[Optional[str], Optional[str]]:
+    """Il nome (l'ora di creazione, come lo mostra DJI Fly) e la cartella della missione fittizia
+    assegnata alla tratta nel pannello «Copia in DJI Fly», se il piano la ricorda."""
+    voce = (piano.get("djiFly") or {}).get(t.chiave) or {}
+    return voce.get("nomeDji") or None, voce.get("cartella") or None
 
 
 def _megapixel(cam: pv.Camera, alta: bool) -> int:
@@ -67,6 +75,7 @@ def riga_tratta(piano: dict, n: int, t: pv.TrattaDelPiano) -> list:
         f"{p.poi[0]:.6f}, {p.poi[1]:.6f}" if p.poi else None,
         round(t.decollo[0], 6) if t.decollo else None, round(t.decollo[1], 6) if t.decollo else None,
         round(primo[0], 6), round(primo[1], 6), round(ultimo[0], 6), round(ultimo[1], 6), f"{t.nome_file}.kmz",
+        *missione_dji(piano, t),
     ]
 
 
@@ -103,7 +112,7 @@ def excel(piano: dict, adesso: Optional[datetime.datetime] = None, immagini: boo
                         (19, tot["minuti"]), (20, tot["batterie"])):
         ws.cell(row=ultima + 1, column=col, value=valore).font = Font(bold=True)
     ws.freeze_panes = "C4"
-    _larghezze(ws, [5, 22, 10, 9, 9, 9, 11, 11, 10, 10, 11, 10, 13, 10, 11, 9, 8, 10, 10, 9, 9, 14, 22, 12, 12, 12, 12, 12, 12, 36])
+    _larghezze(ws, [5, 22, 10, 9, 9, 9, 11, 11, 10, 10, 11, 10, 13, 10, 11, 9, 8, 10, 10, 9, 9, 14, 22, 12, 12, 12, 12, 12, 12, 36, 20, 38])
     for riga in ws.iter_rows(min_row=4, max_row=ultima):
         for c in riga:
             c.alignment = Alignment(vertical="top")

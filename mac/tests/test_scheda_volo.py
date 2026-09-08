@@ -74,3 +74,19 @@ def test_la_scheda_html_ha_le_tabelle_e_una_sezione_per_tratta_con_la_mappa(pian
     # niente HTML dentro dal nome del piano
     strano = dict(piano_di_prova, nome="<b>x</b>")
     assert "<b>x</b>" not in scheda_volo.html(strano, immagini=False)
+
+
+def test_la_scheda_riporta_la_missione_dji_fly_di_ogni_tratta(piano_di_prova):
+    tratte = pv.tratte_del_piano(piano_di_prova)
+    piano = dict(piano_di_prova, djiFly={tratte[0].chiave: {"cartella": "550E8400-E29B-41D4-A716-446655440000", "nomeDji": "08/09/2026 08:01:35"}})
+    wb = load_workbook(io.BytesIO(scheda_volo.excel(piano, immagini=False)))
+    ws = wb["Tratte"]
+    titoli = [c.value for c in ws[3]]
+    col = {t: i for i, t in enumerate(titoli)}
+    righe = list(ws.iter_rows(min_row=4, max_row=3 + len(tratte), values_only=True))
+    assert righe[0][col["Missione DJI Fly"]] == "08/09/2026 08:01:35" and righe[0][col["Cartella DJI Fly"]].startswith("550E8400")
+    assert righe[1][col["Missione DJI Fly"]] is None
+    pagina = scheda_volo.html(piano, immagini=False)
+    assert "08/09/2026 08:01:35" in pagina
+    from photo3d_server import mappa_tratta
+    assert "DJI Fly 08/09/2026 08:01:35" in mappa_tratta.didascalia(piano, tratte[0])[0]

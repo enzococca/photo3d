@@ -465,7 +465,13 @@ si possono anche caricare sul cloud DJI, e si ritrovano sull'altro dispositivo.
    DJI Fly): la mappa della tratta con numero e nome in grande. Trascina anche quelle, dentro
    `waypoint/map_preview/`, sostituendo le omonime: il nome della missione resta quello dato da DJI
    Fly (sta nel suo database e non si può scrivere da fuori), ma nella libreria la riconosci
-   dall'immagine. **Copia nel dispositivo** le scrive da sola. A mano, il percorso è `Android/data/dji.go.v5/files/waypoint/<cartella>/`:
+   dall'immagine. **Copia nel dispositivo** le scrive da sola. Le missioni in DJI Fly **non si
+   rinominano**: il nome è l'ora in cui le hai create. Il pannello la legge dal file di ogni missione
+   fittizia e la mostra accanto alla tratta («in DJI Fly: 08/09/2026 08:01:35»); l'abbinamento resta
+   nel piano e finisce nella scheda Excel e HTML (colonne «Missione DJI Fly» e «Cartella DJI Fly») e
+   sulle mappe delle tratte, così in campo sai quale missione lanciare. Sul Mac la copia temporanea
+   di iDroid viene elencata da sola, segnata «solo per leggere i nomi»: serve a questo, non a
+   copiare. A mano, il percorso è `Android/data/dji.go.v5/files/waypoint/<cartella>/`:
    sostituisci il `.kmz` con quello della tratta, **rinominato col nome della cartella**.
 4. **Vola.** Riapri DJI Fly: la libreria delle missioni mostra le rotte importate. Controlla quota e
    velocità e parti; a fine tratta il drone rientra, cambi batteria e lanci la seguente. Se una

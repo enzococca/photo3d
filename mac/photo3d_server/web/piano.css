@@ -73,3 +73,4 @@ h3 { font-size: 13px; margin: 8px 0 0; }
 .fly-esiti { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; max-height: 180px; overflow: auto; }
 .fly-esiti li { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fly-esiti li.male { color: #d32f2f; }
+.fly-nome-dji { font-size: 11px; color: #555; white-space: nowrap; }

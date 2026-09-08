@@ -626,7 +626,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             else:
                 try:
                     cartella = dji_fly.normalizza(percorso)
-                    voci = [{"percorso": str(cartella), "missioni": [m.json() for m in dji_fly.missioni(cartella)]}]
+                    voci = [{"percorso": str(cartella), "missioni": [m.json() for m in dji_fly.missioni(cartella)],
+                             "solaLettura": dji_fly.e_copia_locale(cartella)}]
                 except dji_fly.ErroreDjiFly as e:
                     raise HTTPException(status_code=400, detail=str(e))
                 except OSError as e:
@@ -634,7 +635,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         else:
             for cartella in dji_fly.candidati():
                 try:
-                    voci.append({"percorso": str(cartella), "missioni": [m.json() for m in dji_fly.missioni(cartella)]})
+                    voci.append({"percorso": str(cartella), "missioni": [m.json() for m in dji_fly.missioni(cartella)],
+                                 "solaLettura": dji_fly.e_copia_locale(cartella)})
                 except OSError:
                     continue
             voci += dji_fly.dispositivi_mtp()
