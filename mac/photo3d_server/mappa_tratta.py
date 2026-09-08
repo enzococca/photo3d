@@ -135,6 +135,41 @@ def immagine_tratta(piano: dict, indice: int, larghezza: int = LARGHEZZA, altezz
                     formato: str = "JPEG") -> bytes:
     """L'immagine della tratta in posizione `indice` (ordine di volo, da 0): la sua rotta sola,
     le altre appena accennate in bianco per capire dov'è rispetto al resto."""
+    return _codifica(disegna_tratta(piano, indice, larghezza, altezza), formato)
+
+
+def _codifica(img: Image.Image, formato: str = "JPEG") -> bytes:
+    uscita = io.BytesIO()
+    if formato.upper() == "JPEG":
+        img.save(uscita, "JPEG", quality=86, optimize=True)
+    else:
+        img.save(uscita, "PNG", optimize=True)
+    return uscita.getvalue()
+
+
+def anteprima_dji(piano: dict, indice: int, numero: Optional[int] = None) -> bytes:
+    """L'anteprima per la libreria delle missioni di DJI Fly (`map_preview/<uuid>/<uuid>.jpg`,
+    1920×1080 come le sue): la mappa della tratta con un cartiglio grande al centro, numero e
+    nome, leggibile anche nella miniatura. Così la missione fittizia, che tiene il nome che le
+    ha dato DJI Fly, si riconosce dall'immagine."""
+    img = disegna_tratta(piano, indice, 1920, 1080)
+    t = pv.tratte_del_piano(piano)[indice]
+    n = indice + 1 if numero is None else numero
+    riga1 = f"{n} · {t.percorso.nome}"
+    riga2 = f"{len(t.percorso.punti)} waypoint · {pv._num(t.percorso.quota)} m · {t.percorso.minuti():.0f} min"
+    disegno = ImageDraw.Draw(img, "RGBA")
+    f1, f2 = _font(84), _font(40)
+    w1 = disegno.textlength(riga1, font=f1); w2 = disegno.textlength(riga2, font=f2)
+    w = max(w1, w2) + 80; h = 84 + 40 + 70
+    x0, y0 = (1920 - w) / 2, 70.0   # in alto, dove la rotta di solito non passa
+    disegno.rounded_rectangle([x0, y0, x0 + w, y0 + h], radius=28, fill=(0, 0, 0, 170), outline=(255, 255, 255, 200), width=3)
+    disegno.text((1920 / 2, y0 + 24), riga1, fill="white", font=f1, anchor="ma")
+    disegno.text((1920 / 2, y0 + 24 + 84 + 18), riga2, fill=(255, 255, 255, 230), font=f2, anchor="ma")
+    return _codifica(img)
+
+
+def disegna_tratta(piano: dict, indice: int, larghezza: int = LARGHEZZA, altezza: int = ALTEZZA) -> Image.Image:
+    """La mappa della tratta come immagine Pillow, da codificare o da decorare ancora."""
     tratte = pv.tratte_del_piano(piano)
     if not 0 <= indice < len(tratte):
         raise IndexError(f"il piano ha {len(tratte)} tratte")
@@ -208,12 +243,7 @@ def immagine_tratta(piano: dict, indice: int, larghezza: int = LARGHEZZA, altezz
     disegno.text((larghezza - 12, altezza - fascia - 32), f"H decollo · 1 primo punto · {len(p.punti)} ultimo punto",
                  fill="white", font=_font(13), anchor="rs", stroke_width=2, stroke_fill="black")
 
-    uscita = io.BytesIO()
-    if formato.upper() == "JPEG":
-        img.save(uscita, "JPEG", quality=86, optimize=True)
-    else:
-        img.save(uscita, "PNG", optimize=True)
-    return uscita.getvalue()
+    return img
 
 
 def immagini_tratte(piano: dict, **kw) -> list[tuple[str, bytes]]:

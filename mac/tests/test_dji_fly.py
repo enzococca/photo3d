@@ -86,3 +86,17 @@ def test_la_copia_temporanea_di_idroid_non_e_il_telecomando(tmp_path, piano_di_p
     assert dji_fly.e_copia_locale(finto) and not dji_fly.e_copia_locale(tmp_path / "DJI RC 2/Android/data/dji.go.v5/files/waypoint")
     with pytest.raises(dji_fly.ErroreDjiFly, match="iDroid"):
         dji_fly.copia(finto, [("a.kmz", b"x")], ["AAA"])
+
+
+def test_le_anteprime_finiscono_in_map_preview_e_nello_zip(dispositivo_dji):
+    import io as io_, zipfile as zf
+    waypoint, u1, u2 = dispositivo_dji["waypoint"], dispositivo_dji["uuid1"], dispositivo_dji["uuid2"]
+    due = [("a.kmz", b"x" * 10), ("b.kmz", b"y" * 20)]
+    esiti = dji_fly.copia(waypoint, due, [u1, u2], [b"JPG1", None])
+    assert (waypoint / "map_preview" / u1 / f"{u1}.jpg").read_bytes() == b"JPG1"
+    assert esiti[0]["anteprima"].endswith(f"{u1}.jpg") and "anteprima" not in esiti[1]
+    assert not (waypoint / "map_preview" / u2).exists()
+    with zf.ZipFile(io_.BytesIO(dji_fly.zip_contenitori(due, [u1, u2], [b"JPG1", b"JPG2"]))) as z:
+        nomi = z.namelist()
+        assert f"{u1}/{u1}.kmz" in nomi and f"map_preview/{u1}/{u1}.jpg" in nomi and f"map_preview/{u2}/{u2}.jpg" in nomi
+        assert "map_preview" in z.read("LEGGIMI.txt").decode()

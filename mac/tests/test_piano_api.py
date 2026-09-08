@@ -254,3 +254,21 @@ def test_la_copia_di_una_tratta_sola_per_la_barra(storage, settings, tmp_path, d
     assert len(esiti) == 1 and esiti[0]["contenitore"] == u2 and esiti[0]["verificato"] is True
     assert (waypoint / u2 / f"{u2}.kmz").stat().st_size == esiti[0]["byte"] == esiti[0]["letti"]
     assert c.post("/api/piano/dji-fly/copia", json={"piano": piano, "percorso": str(waypoint), "contenitori": contenitori, "solo": 99}).status_code == 400
+
+
+def test_lo_zip_e_la_copia_portano_le_anteprime_per_dji_fly(storage, settings, dispositivo_dji):
+    waypoint, u1, u2 = dispositivo_dji["waypoint"], dispositivo_dji["uuid1"], dispositivo_dji["uuid2"]
+    c = client(storage, settings)
+    piano = piano_tuqan()
+    n = len(piano_volo.tratte_del_piano(piano))
+    contenitori = [u1, u2] + [f"AAAAAAAA-0000-0000-0000-{k:012d}" for k in range(n - 2)]   # distinti, come vuole lo zip
+    r = c.post("/api/piano/dji-fly/zip", json={"piano": piano, "contenitori": contenitori[:n]})
+    assert r.status_code == 200, r.text
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        assert f"map_preview/{u1}/{u1}.jpg" in z.namelist() and z.read(f"map_preview/{u1}/{u1}.jpg")[:3] == b"\xff\xd8\xff"
+    r = c.post("/api/piano/dji-fly/zip", json={"piano": piano, "contenitori": contenitori[:n], "anteprime": False})
+    with zipfile.ZipFile(io.BytesIO(r.content)) as z:
+        assert not any(nome.startswith("map_preview/") for nome in z.namelist())
+    r = c.post("/api/piano/dji-fly/copia", json={"piano": piano, "percorso": str(waypoint), "contenitori": contenitori, "solo": 0})
+    assert r.status_code == 200 and r.json()["copiati"][0]["anteprima"].endswith(f"{u1}.jpg")
+    assert (waypoint / "map_preview" / u1 / f"{u1}.jpg").stat().st_size > 1000

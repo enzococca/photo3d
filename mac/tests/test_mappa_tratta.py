@@ -79,3 +79,8 @@ def test_un_area_piccolissima_si_ingrandisce_e_le_tegole_mancanti_vengono_da_que
     assert 19 in richieste and 18 in richieste          # chieste al 19, mancanti, prese dal 18
     colori = img.getcolors(maxcolors=1 << 20)
     assert max(colori)[1][1] > 150                        # il verde delle tegole del 18, non il grigio
+
+
+def test_l_anteprima_per_dji_fly_e_un_jpeg_1920x1080_col_numero(piano_di_prova):
+    img = Image.open(io.BytesIO(mappa_tratta.anteprima_dji(piano_di_prova, 0, 7)))
+    assert img.format == "JPEG" and img.size == (1920, 1080)

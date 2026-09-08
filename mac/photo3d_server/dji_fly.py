@@ -150,9 +150,15 @@ def e_copia_locale(cartella: Path) -> bool:
     return any(pezzo in testo for pezzo in COPIE_LOCALI) and "/tmp/" in testo
 
 
-def copia(cartella: Path, tratte: list[tuple[str, bytes]], contenitori: list[str]) -> list[dict]:
-    """Scrive `contenitore/contenitore.kmz` per ogni tratta, nell'ordine. I contenitori devono
-    già esserci: sono le missioni fittizie salvate da DJI Fly."""
+ANTEPRIME = "map_preview"
+
+
+def copia(cartella: Path, tratte: list[tuple[str, bytes]], contenitori: list[str],
+          anteprime: Optional[list[Optional[bytes]]] = None) -> list[dict]:
+    """Scrive `contenitore/contenitore.kmz` per ogni tratta, nell'ordine, e se ci sono le
+    anteprime anche `map_preview/contenitore/contenitore.jpg`, l'immagine che la libreria di DJI
+    Fly mostra per la missione. I contenitori devono già esserci: sono le missioni fittizie
+    salvate da DJI Fly."""
     _controlla(tratte, contenitori)
     if e_copia_locale(cartella):
         raise ErroreDjiFly(f"{cartella} è la copia temporanea di un'app del Mac (iDroid), non il telecomando: "
@@ -172,23 +178,38 @@ def copia(cartella: Path, tratte: list[tuple[str, bytes]], contenitori: list[str
             scritti = file.stat().st_size
         except OSError:
             scritti = -1
-        esiti.append({"tratta": nome, "contenitore": contenitore, "file": str(file), "byte": len(dati),
-                      "letti": scritti, "verificato": scritti == len(dati)})
+        esito = {"tratta": nome, "contenitore": contenitore, "file": str(file), "byte": len(dati),
+                 "letti": scritti, "verificato": scritti == len(dati)}
+        anteprima = anteprime[len(esiti)] if anteprime and len(esiti) < len(anteprime) else None
+        if anteprima:
+            cartella_anteprima = cartella / ANTEPRIME / contenitore
+            cartella_anteprima.mkdir(parents=True, exist_ok=True)
+            (cartella_anteprima / f"{contenitore}.jpg").write_bytes(anteprima)
+            esito["anteprima"] = str(cartella_anteprima / f"{contenitore}.jpg")
+        esiti.append(esito)
     return esiti
 
 
-def zip_contenitori(tratte: list[tuple[str, bytes]], contenitori: list[str]) -> bytes:
-    """Le cartelle pronte, `<contenitore>/<contenitore>.kmz`, da trascinare nella cartella waypoint
-    con OpenMTP o Android File Transfer quando il dispositivo non si vede come percorso."""
+def zip_contenitori(tratte: list[tuple[str, bytes]], contenitori: list[str],
+                    anteprime: Optional[list[Optional[bytes]]] = None) -> bytes:
+    """Le cartelle pronte, `<contenitore>/<contenitore>.kmz` e `map_preview/<contenitore>/
+    <contenitore>.jpg`, da trascinare nella cartella waypoint con iDroid, OpenMTP o Android File
+    Transfer quando il dispositivo non si vede come percorso."""
     _controlla(tratte, contenitori)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
-        for (nome, dati), contenitore in zip(tratte, contenitori):
+        for k, ((nome, dati), contenitore) in enumerate(zip(tratte, contenitori)):
             z.writestr(f"{contenitore}/{contenitore}.kmz", dati)
-        z.writestr("LEGGIMI.txt", "Trascina le cartelle qui dentro in Android/data/dji.go.v5/files/waypoint del "
+            if anteprime and k < len(anteprime) and anteprime[k]:
+                z.writestr(f"{ANTEPRIME}/{contenitore}/{contenitore}.jpg", anteprime[k])
+        z.writestr("LEGGIMI.txt", "Trascina le cartelle delle missioni in Android/data/dji.go.v5/files/waypoint del "
                    "telecomando o del telefono, sostituendo quelle con lo stesso nome (le missioni fittizie "
-                   "salvate in DJI Fly).\nDrag the folders here into Android/data/dji.go.v5/files/waypoint on the "
-                   "controller or phone, replacing the ones with the same name (the placeholder missions saved in DJI Fly).\n")
+                   "salvate in DJI Fly); le cartelle dentro map_preview vanno in waypoint/map_preview, sempre "
+                   "sostituendo: sono le anteprime che la libreria di DJI Fly mostra, col numero e il nome della "
+                   "tratta.\nDrag the mission folders into Android/data/dji.go.v5/files/waypoint on the controller "
+                   "or phone, replacing the ones with the same name (the placeholder missions saved in DJI Fly); "
+                   "the folders inside map_preview go into waypoint/map_preview, again replacing: they are the "
+                   "previews DJI Fly's library shows, with the leg number and name.\n")
     return buffer.getvalue()
 
 
