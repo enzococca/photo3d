@@ -63,3 +63,7 @@ h3 { font-size: 13px; margin: 8px 0 0; }
 #decolli .tratta-nome .proprio { color: var(--accento); }
 #decolli button { padding: 3px 8px; font-size: 12px; }
 .decollo-icona.tratta { border-style: dashed; font-size: 11px; line-height: 18px; }
+
+.fly-nomi { display: block; }
+.fly-nomi textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, monospace; font-size: 12px; resize: vertical; }
+#flyTratte input.doppione { border-color: #d32f2f; background: #fff3f3; }

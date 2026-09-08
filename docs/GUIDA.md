@@ -452,10 +452,12 @@ si possono anche caricare sul cloud DJI, e si ritrovano sull'altro dispositivo.
    dispositivo montato, ovunque una scheda SD o un percorso che incolli), elenca le missioni
    fittizie con data e numero di punti, assegna una tratta a ciascuna e **Copia nel dispositivo**
    scrive ogni KMZ al posto del file della missione, col nome giusto. Se il dispositivo non si vede
-   come cartella (su Mac l'RC 2 e i telefoni Android non si montano: servono *Android File
-   Transfer* o *OpenMTP*), scrivi i nomi delle missioni fittizie e **Scarica le cartelle pronte**:
-   uno zip con `<cartella>/<cartella>.kmz`, da trascinare dentro `waypoint/` sostituendo le
-   cartelle omonime. A mano, il percorso è `Android/data/dji.go.v5/files/waypoint/<cartella>/`:
+   come cartella (su Mac l'RC 2 e i telefoni Android non si montano: servono *iDroid*, *OpenMTP*
+   o *Android File Transfer*), incolla i nomi delle cartelle create da DJI Fly nella casella
+   **Nomi delle cartelle**, uno per riga: ogni tratta prende la prima libera, la tendina di ogni
+   tratta propone solo i nomi non ancora assegnati alle altre, e un nome usato due volte viene
+   segnato in rosso. Poi **Scarica le cartelle pronte**: uno zip con `<cartella>/<cartella>.kmz`,
+   da trascinare dentro `waypoint/` sostituendo le cartelle omonime. A mano, il percorso è `Android/data/dji.go.v5/files/waypoint/<cartella>/`:
    sostituisci il `.kmz` con quello della tratta, **rinominato col nome della cartella**.
 4. **Vola.** Riapri DJI Fly: la libreria delle missioni mostra le rotte importate. Controlla quota e
    velocità e parti; a fine tratta il drone rientra, cambi batteria e lanci la seguente. Se una

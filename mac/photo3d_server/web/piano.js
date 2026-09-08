@@ -78,6 +78,9 @@
     flyTrovate: ['%1 cartelle trovate', '%1 folders found'], flyMissioniN: ['%1 missioni', '%1 missions'],
     flyPunti: ['%1 punti', '%1 points'], flyNienteTratte: ['Nessuna tratta: accendi un blocco con una rotta.', 'No legs: switch on a block with a route.'],
     flyContenitore: ['nome della missione fittizia (cartella)', 'placeholder mission name (folder)'],
+    flyNomi: ['Nomi delle cartelle create da DJI Fly, uno per riga (sul Mac li leggi in iDroid o OpenMTP): ogni tratta prende la prima libera', 'Names of the folders DJI Fly created, one per line (on a Mac read them in iDroid or OpenMTP): each leg takes the first free one'],
+    flyNomiPh: ['550E8400-E29B-41D4-A716-446655440000\n…', '550E8400-E29B-41D4-A716-446655440000\n…'],
+    flyDoppioni: ['La stessa missione fittizia è assegnata a più tratte: %1', 'The same placeholder mission is assigned to several legs: %1'],
     flyCopiato: ['Copiate %1 tratte in %2. Riapri DJI Fly: le trovi nella libreria delle missioni.', 'Copied %1 legs into %2. Reopen DJI Fly: they are in the mission library.'],
     flyServeCartella: ['Scegli la cartella dei waypoint del dispositivo, o incolla un percorso.', 'Pick the waypoint folder of the device, or paste a path.'],
     flyServeNomi: ['Scrivi il nome della missione fittizia per ogni tratta.', 'Type the placeholder mission name for every leg.'],
@@ -915,23 +918,51 @@
     const d = new Date(typeof m.modificato === 'number' ? m.modificato * 1000 : m.modificato);
     return isNaN(d) ? '' : d.toLocaleString(IT ? 'it-IT' : 'en-GB', { dateStyle: 'short', timeStyle: 'short' });
   }
+  // le missioni fittizie: quelle lette dal dispositivo più i nomi scritti a mano, uno per riga
+  function flyNomiDigitati() {
+    const visti = new Set();
+    return $('flyNomi').value.split(/[\n,;]+/).map(n => n.trim()).filter(n => n && !visti.has(n) && visti.add(n));
+  }
   function flyMissioni() {
     const c = flyCartelle.find(x => x.percorso === $('flyCartella').value);
-    return c ? c.missioni : [];
+    const lette = c ? c.missioni : [];
+    const note = new Set(lette.map(m => m.cartella));
+    return lette.concat(flyNomiDigitati().filter(n => !note.has(n)).map(n => ({ cartella: n, digitata: true })));
+  }
+  function flyNota(m) {
+    return [flyQuando(m), m.punti != null ? t('flyPunti', m.punti) : '', m.autore === 'Photo3D' ? 'Photo3D' : ''].filter(Boolean).join(' · ');
+  }
+  function flyInput() { return [...document.querySelectorAll('#flyTratte input')]; }
+  // la tendina di una tratta propone solo le missioni non ancora assegnate alle altre
+  function flyLista(input) {
+    const altre = new Set(flyInput().filter(i => i !== input).map(i => i.value.trim()).filter(Boolean));
+    $('flyMissioni').innerHTML = flyMissioni().filter(m => !altre.has(m.cartella))
+      .map(m => `<option value="${m.cartella}">${flyNota(m)}</option>`).join('');
+  }
+  function flyDoppioni() {
+    const conta = {};
+    flyInput().forEach(i => { const v = i.value.trim(); if (v) conta[v] = (conta[v] || 0) + 1; });
+    flyInput().forEach(i => i.classList.toggle('doppione', conta[i.value.trim()] > 1));
+    return Object.keys(conta).filter(v => conta[v] > 1);
   }
   function flyRendi() {
     const missioni = flyMissioni();
-    $('flyMissioni').innerHTML = missioni.map(m => {
-      const note = [flyQuando(m), m.punti != null ? t('flyPunti', m.punti) : '', m.autore === 'Photo3D' ? 'Photo3D' : ''].filter(Boolean).join(' · ');
-      return `<option value="${m.cartella}">${note}</option>`;
-    }).join('');
-    const scelti = [...document.querySelectorAll('#flyTratte input')].map(i => i.value);
+    const scelti = flyInput().map(i => i.value.trim());
+    const usate = new Set(scelti.filter(Boolean));
+    const libere = missioni.map(m => m.cartella).filter(c => !usate.has(c));
     $('flyTratte').innerHTML = flyTratte.length ? flyTratte.map((tr, i) => {
-      const valore = scelti[i] !== undefined ? scelti[i] : (missioni[i] ? missioni[i].cartella : '');
+      const valore = scelti[i] || libere.shift() || '';   // ogni tratta prende la prima missione libera
       return `<div class="riga"><span class="fly-tratta" title="${tr.nome}">${i + 1}. ${tr.nome} · ${t('flyPunti', tr.punti == null ? '?' : tr.punti)}</span>` +
              `<input type="text" list="flyMissioni" value="${valore}" placeholder="${t('flyContenitore')}" spellcheck="false"></div>`;
     }).join('') : `<p class="messaggio">${t('flyNienteTratte')}</p>`;
+    flyLista(null);
+    flyDoppioni();
   }
+  $('flyTratte').addEventListener('focusin', e => { if (e.target.matches('input')) flyLista(e.target); });
+  $('flyTratte').addEventListener('input', e => { if (e.target.matches('input')) { flyLista(e.target); flyDoppioni(); } });
+  $('flyNomi').oninput = async () => {
+    try { if (!flyTratte.length) await flyTratteDelPiano(); flyRendi(); } catch (e) { messaggio(t('errore', e.message), true); }
+  };
   function flyElencoCartelle(scegli) {
     $('flyCartella').innerHTML = flyCartelle.length
       ? flyCartelle.map(c => `<option value="${c.percorso}" ${c.percorso === scegli ? 'selected' : ''}>${c.percorso} · ${t('flyMissioniN', c.missioni.length)}</option>`).join('')
@@ -963,10 +994,12 @@
       messaggio(t('flyMissioniN', r.cartelle[0].missioni.length));
     } catch (e) { messaggio(t('errore', e.message), true); }
   };
-  $('flyCartella').onchange = () => { document.querySelectorAll('#flyTratte input').forEach(i => { i.value = ''; }); flyRendi(); };
+  $('flyCartella').onchange = () => { flyInput().forEach(i => { i.value = ''; }); flyRendi(); };
   function flyContenitori() {
-    const nomi = [...document.querySelectorAll('#flyTratte input')].map(i => i.value.trim());
+    const nomi = flyInput().map(i => i.value.trim());
     if (!nomi.length || nomi.some(n => !n)) { messaggio(t('flyServeNomi'), true); return null; }
+    const doppie = flyDoppioni();
+    if (doppie.length) { messaggio(t('flyDoppioni', doppie.join(', ')), true); return null; }
     return nomi;
   }
   $('flyCopia').onclick = async () => {
@@ -985,6 +1018,7 @@
   $('flyZip').onclick = async () => {
     try {
       if (!flyTratte.length) { await flyTratteDelPiano(); flyRendi(); }
+      if (flyInput().some(i => !i.value.trim()) && flyNomiDigitati().length) flyRendi();
       const contenitori = flyContenitori();
       if (!contenitori) return;
       const r = await api('/api/piano/dji-fly/zip', { method: 'POST', headers: { 'Content-Type': 'application/json' },
