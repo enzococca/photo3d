@@ -1,6 +1,7 @@
 """Il KMZ dentro DJI Fly: trovare la cartella dei waypoint, leggere le missioni fittizie, copiare
 ogni tratta al posto di una di loro col nome giusto, o preparare le cartelle da trascinare."""
 import io
+from pathlib import Path
 import sys
 import zipfile
 
@@ -144,3 +145,11 @@ def test_il_kmz_scritto_nella_fittizia_ne_eredita_l_ora_di_creazione(dispositivo
     with zf.ZipFile(io_.BytesIO(dji_fly.zip_contenitori([nostro], [u1], None, [esplicita]))) as z:
         assert dji_fly.info_kmz(z.read(f"{u1}/{u1}.kmz"))[2] == esplicita
     assert dji_fly.con_create_time(b"non sono uno zip", 1.0) == b"non sono uno zip"
+
+
+def test_sul_mac_solo_volumes_e_un_dispositivo(tmp_path, monkeypatch):
+    monkeypatch.setattr(dji_fly, "SOLO_VOLUMI", True)
+    assert dji_fly.e_copia_locale(tmp_path / "Downloads/waypoint")
+    assert not dji_fly.e_copia_locale(Path("/Volumes/SD/Android/data/dji.go.v5/files/waypoint"))
+    monkeypatch.setattr(dji_fly, "SOLO_VOLUMI", False)
+    assert not dji_fly.e_copia_locale(tmp_path / "Downloads/waypoint")

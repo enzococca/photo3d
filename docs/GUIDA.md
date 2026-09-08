@@ -460,7 +460,8 @@ si possono anche caricare sul cloud DJI, e si ritrovano sull'altro dispositivo.
    da trascinare dentro `waypoint/` sostituendo le cartelle omonime. Attenzione: la cartella
    `waypoint` che iDroid apre nel Finder sta in `Library/Containers/com.leonboettger.idroid/Data/tmp/`
    ed è una copia temporanea sul Mac: incollare quel percorso in «Copia nel dispositivo» non scrive
-   sul telecomando, e il pianificatore lo rifiuta. Nello zip c'è anche la cartella `map_preview`,
+   sul telecomando, e il pianificatore lo rifiuta; sul Mac rifiuta ogni percorso fuori da `/Volumes`,
+   perché una cartella `waypoint` scaricata sul disco è anch'essa una copia e scriverci mischia i file. Nello zip c'è anche la cartella `map_preview`,
    con un'**anteprima per tratta** (`map_preview/<cartella>/<cartella>.jpg`, 1920×1080 come quelle di
    DJI Fly): la mappa della tratta con numero e nome in grande. Trascina anche quelle, dentro
    `waypoint/map_preview/`, sostituendo le omonime: il nome della missione resta quello dato da DJI

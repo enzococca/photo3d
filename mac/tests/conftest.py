@@ -92,3 +92,11 @@ def tegole_finte(monkeypatch):
     monkeypatch.setattr(mappa_tratta, "scarica_tegola", tegola)
     mappa_tratta._cache.clear()
     return richieste
+
+
+@pytest.fixture(autouse=True)
+def cartelle_finte_ammesse(monkeypatch):
+    """Nei test le cartelle del dispositivo sono in tmp_path: la regola del Mac «solo sotto
+    /Volumes» resta al suo test dedicato."""
+    from photo3d_server import dji_fly
+    monkeypatch.setattr(dji_fly, "SOLO_VOLUMI", False)

@@ -195,13 +195,18 @@ def _controlla(tratte: list[tuple[str, bytes]], contenitori: list[str]) -> None:
 
 
 COPIE_LOCALI = ("/Library/Containers/com.leonboettger.idroid/", "/Library/Containers/", "/Library/Caches/")
+SOLO_VOLUMI = sys.platform == "darwin"   # sul Mac un dispositivo o una scheda stanno solo sotto /Volumes
 
 
 def e_copia_locale(cartella: Path) -> bool:
     """Le app MTP del Mac (iDroid e simili) tengono una copia temporanea delle cartelle del
-    dispositivo dentro il loro contenitore: scriverci non tocca il telecomando."""
+    dispositivo dentro il loro contenitore, e l'utente può scaricarsi la cartella waypoint sul
+    disco: scriverci non tocca il telecomando. Sul Mac un dispositivo o una scheda stanno solo
+    sotto /Volumes: tutto il resto è una copia locale."""
     testo = str(cartella)
-    return any(pezzo in testo for pezzo in COPIE_LOCALI) and "/tmp/" in testo
+    if any(pezzo in testo for pezzo in COPIE_LOCALI) and "/tmp/" in testo:
+        return True
+    return SOLO_VOLUMI and not testo.startswith("/Volumes/")
 
 
 ANTEPRIME = "map_preview"
@@ -215,9 +220,9 @@ def copia(cartella: Path, tratte: list[tuple[str, bytes]], contenitori: list[str
     salvate da DJI Fly."""
     _controlla(tratte, contenitori)
     if e_copia_locale(cartella):
-        raise ErroreDjiFly(f"{cartella} è la copia temporanea di un'app del Mac (iDroid), non il telecomando: "
-                           "scrivere qui non cambia nulla sul dispositivo. Usa «Scarica le cartelle pronte» e "
-                           "trascina le cartelle nel dispositivo con l'app.")
+        raise ErroreDjiFly(f"{cartella} è una copia sul Mac (iDroid o una cartella scaricata), non il telecomando: "
+                           "scrivere qui non cambia nulla sul dispositivo e i file scaricati si mischiano. Usa "
+                           "«Scarica le cartelle pronte» e trascina le cartelle nel dispositivo con iDroid o OpenMTP.")
     esiti = []
     for (nome, dati), contenitore in zip(tratte, contenitori):
         dest = cartella / contenitore
