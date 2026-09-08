@@ -255,7 +255,8 @@ sull'indirizzo `127.0.0.1`, non su quello di rete in chiaro), «Vai a» accetta 
 **Salva sul server** mette il piano nella cartella `piani` dentro la cartella delle foto, con KML,
 GeoJSON e lo zip dei KMZ (uno per tratta). Sul telefono, nella schermata Drone, **Piano dal server**
 lo scarica e lo apre come un file importato: i blocchi compaiono come pulsanti e si vola uno alla
-volta. **Esporta** scarica gli stessi file per Google Earth, QGIS o la cartella dei waypoint di
+volta. Il piano caricato, da file o dal server, **resta sul telefono**: riaprendo l'app lo ritrovi
+com'era, finché non premi **Dimentica il piano** accanto ai blocchi. **Esporta** scarica gli stessi file per Google Earth, QGIS o la cartella dei waypoint di
 DJI Fly, e la scheda delle tratte: **Excel delle tratte** è un foglio con una riga per tratta
 (quota, camera, velocità, sovrapposizioni, direzione, scatto, waypoint, scatti, minuti, batterie,
 GSD, decollo), i totali per blocco e per piano, tutti i waypoint, e un foglio per tratta con la

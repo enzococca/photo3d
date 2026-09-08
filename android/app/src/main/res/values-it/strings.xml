@@ -137,6 +137,9 @@
     <string name="piano_non_letto">Nel file non c\'è nessuna traccia né area</string>
     <string name="piano_errore">File non letto: %1$s</string>
     <string name="griglia_disegnata">Griglia disegnata qui</string>
+    <string name="piano_ricordato">Piano «%1$s» ritrovato dall\'ultima volta. Resta finché non lo dimentichi.</string>
+    <string name="piano_dimenticato">Piano dimenticato: il telefono non lo tiene più.</string>
+    <string name="dimentica_piano">Dimentica il piano</string>
     <string name="verso_centro">Muso verso il centro (anello)</string>
     <string name="modo_intervallo">Scatto a intervallo</string>
     <string name="modo_per_punto">Uno scatto per punto</string>

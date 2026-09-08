@@ -1,6 +1,7 @@
 package com.enzo.photo3d
 
 import android.Manifest
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -84,6 +85,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val testoVoloCompleto = stringResource(R.string.volo_completo)
     val testoCondividiPiano = stringResource(R.string.condividi_piano)
     val testoNessunPianoServer = stringResource(R.string.nessun_piano_server)
+    val testoPianoRicordato = stringResource(R.string.piano_ricordato)
+    val testoPianoDimenticato = stringResource(R.string.piano_dimenticato)
     val nomeSessione = remember { vm.archivio.carica(idSessione)?.nome ?: "piano" }
     // i piani disegnati sul computer col pianificatore del server
     var pianiServer by remember { mutableStateOf<List<PianoServer>?>(null) }
@@ -218,6 +221,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         runCatching {
             val dati = contesto.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
             LettorePiani.leggi(nome, dati, camera, numero(avanti, 80.0) / 100, altaRisoluzione, numero(altezza, 50.0))
+                .also { PianiSalvati.ricorda(contesto, nome, dati) }
         }.onSuccess { letto -> accogliDopo = letto to nome }
          .onFailure { messaggio = testoPianoErrore.format(it.message ?: it.javaClass.simpleName) }
     }
@@ -239,6 +243,18 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
     // il risultato di un file o del server arriva in un callback: passa da uno stato e si accoglie qui
     accogliDopo?.let { (letto, nome) -> accogliDopo = null; accogli(letto, nome) }
+
+    // il piano ricordato sul telefono torna da solo all'apertura della schermata
+    var ripristinato by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (ripristinato || importati.isNotEmpty()) return@LaunchedEffect
+        ripristinato = true
+        PianiSalvati.ricordato(contesto)?.let { (nome, dati) ->
+            runCatching { LettorePiani.leggi(nome, dati, camera, numero(avanti, 80.0) / 100, altaRisoluzione, numero(altezza, 50.0)) }
+                .onSuccess { letto -> if (!letto.vuoto) { accogli(letto, nome); messaggio = testoPianoRicordato.format(nome.removeSuffix(".kml")) } }
+                .onFailure { PianiSalvati.dimentica(contesto) }
+        }
+    }
 
     val percorso = percorsoAttuale()
     val tratte = percorso?.tratte(minutiPerBatteria) ?: emptyList()
@@ -271,6 +287,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                                 runCatching {
                                     LettorePiani.leggi(p.nome + ".kml", dati, camera, numero(avanti, 80.0) / 100,
                                                        altaRisoluzione, numero(altezza, 50.0))
+                                        .also { PianiSalvati.ricorda(contesto, p.nome + ".kml", dati) }
                                 }.onSuccess { letto -> accogliDopo = letto to p.nome }
                                  .onFailure { messaggio = testoPianoErrore.format(it.message ?: "") }
                             }
@@ -350,6 +367,11 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     importati.forEachIndexed { i, p ->
                         FilterChip(selected = scelto == i, onClick = { scelto = i }, label = { Text(p.nome) })
                     }
+                    TextButton(onClick = {
+                        PianiSalvati.dimentica(contesto)
+                        importati = emptyList(); scelto = -1; vertici = emptyList(); ripresa = null
+                        messaggio = testoPianoDimenticato
+                    }) { Text(stringResource(R.string.dimentica_piano)) }
                 }
                 if (scelto >= 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

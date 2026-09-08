@@ -24,7 +24,11 @@ struct QRCodeView: View {
     static func testo(indirizzo: String, token: String) -> String {
         guard !token.isEmpty else { return indirizzo }
         let separatore = indirizzo.contains("?") ? "&" : "?"
-        let ripulito = token.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? token
+        // lettere, cifre e "-_.~" passano così come sono: il token è un UUID e i trattini
+        // codificati come %2D l'app Android li prendeva alla lettera (token «sbagliato»)
+        var ammessi = CharacterSet.alphanumerics
+        ammessi.insert(charactersIn: "-_.~")
+        let ripulito = token.addingPercentEncoding(withAllowedCharacters: ammessi) ?? token
         return indirizzo + separatore + "t=" + ripulito
     }
 

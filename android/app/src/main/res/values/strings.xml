@@ -137,6 +137,9 @@
     <string name="piano_non_letto">No track or area found in the file</string>
     <string name="piano_errore">Could not read the file: %1$s</string>
     <string name="griglia_disegnata">Grid drawn here</string>
+    <string name="piano_ricordato">Plan “%1$s” restored from the last time. It stays until you forget it.</string>
+    <string name="piano_dimenticato">Plan forgotten: the phone no longer keeps it.</string>
+    <string name="dimentica_piano">Forget the plan</string>
     <string name="verso_centro">Nose toward the centre (orbit)</string>
     <string name="modo_intervallo">Timed shooting</string>
     <string name="modo_per_punto">One shot per point</string>

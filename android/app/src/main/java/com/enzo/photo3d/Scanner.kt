@@ -53,6 +53,7 @@ object QRLettura {
         testo.substringAfter("?", "").split("&")
             .firstOrNull { it.startsWith("t=") }
             ?.removePrefix("t=")
+            ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }   // i QR vecchi portano %2D
             ?.takeIf { it.isNotBlank() }
 }
 
