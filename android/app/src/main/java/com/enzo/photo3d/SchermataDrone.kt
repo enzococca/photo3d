@@ -340,6 +340,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     }, testoCondividiPiano))
                 }) { Text(stringResource(R.string.esporta_kmz)) }
             }
+            // l'esito di «Piano dal server» e dell'importazione si legge qui, sotto i pulsanti: in fondo
+            // alla schermata non lo vedeva nessuno e sembrava che il pulsante non facesse nulla
+            messaggio?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             if (importati.isNotEmpty()) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = scelto < 0, onClick = { scelto = -1; trattaScelta = 1 },
