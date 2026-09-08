@@ -820,7 +820,11 @@
         dropdown offers only the names not yet assigned to the others, and a name used twice is marked in
         red. Then
         <b>Download the ready folders</b>: a zip with <code>&lt;folder&gt;/&lt;folder&gt;.kmz</code>, to
-        drag into <code>waypoint/</code> replacing the folders with the same names. By hand, the path
+        drag into <code>waypoint/</code> replacing the folders with the same names. Beware: the
+        <code>waypoint</code> folder iDroid opens in the Finder lives in
+        <code>Library/Containers/com.leonboettger.idroid/Data/tmp/</code> and is a temporary copy on the Mac:
+        pasting that path into “Copy to the device” writes nothing to the controller, and the planner refuses
+        it. By hand, the path
         is <code>Android/data/dji.go.v5/files/waypoint/&lt;folder&gt;/</code>: replace the
         <code>.kmz</code> with the leg's one, <b>renamed to the folder's name</b>.</li>
         <li><b>Fly.</b> Reopen DJI Fly: the mission library shows the imported routes. Check altitude

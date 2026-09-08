@@ -76,3 +76,13 @@ def test_la_copia_rilegge_e_verifica(dispositivo_dji):
     waypoint, u1 = dispositivo_dji["waypoint"], dispositivo_dji["uuid1"]
     esiti = dji_fly.copia(waypoint, [("a.kmz", b"x" * 100)], [u1])
     assert esiti[0]["byte"] == 100 and esiti[0]["letti"] == 100 and esiti[0]["verificato"] is True
+
+
+def test_la_copia_temporanea_di_idroid_non_e_il_telecomando(tmp_path, piano_di_prova):
+    import pytest
+    finto = tmp_path / "Library/Containers/com.leonboettger.idroid/Data/tmp/waypoint"
+    (finto / "AAA").mkdir(parents=True)
+    (finto / "AAA" / "AAA.kmz").write_bytes(b"x")
+    assert dji_fly.e_copia_locale(finto) and not dji_fly.e_copia_locale(tmp_path / "DJI RC 2/Android/data/dji.go.v5/files/waypoint")
+    with pytest.raises(dji_fly.ErroreDjiFly, match="iDroid"):
+        dji_fly.copia(finto, [("a.kmz", b"x")], ["AAA"])

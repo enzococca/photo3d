@@ -457,7 +457,10 @@ si possono anche caricare sul cloud DJI, e si ritrovano sull'altro dispositivo.
    **Nomi delle cartelle**, uno per riga: ogni tratta prende la prima libera, la tendina di ogni
    tratta propone solo i nomi non ancora assegnati alle altre, e un nome usato due volte viene
    segnato in rosso. Poi **Scarica le cartelle pronte**: uno zip con `<cartella>/<cartella>.kmz`,
-   da trascinare dentro `waypoint/` sostituendo le cartelle omonime. A mano, il percorso è `Android/data/dji.go.v5/files/waypoint/<cartella>/`:
+   da trascinare dentro `waypoint/` sostituendo le cartelle omonime. Attenzione: la cartella
+   `waypoint` che iDroid apre nel Finder sta in `Library/Containers/com.leonboettger.idroid/Data/tmp/`
+   ed è una copia temporanea sul Mac: incollare quel percorso in «Copia nel dispositivo» non scrive
+   sul telecomando, e il pianificatore lo rifiuta. A mano, il percorso è `Android/data/dji.go.v5/files/waypoint/<cartella>/`:
    sostituisci il `.kmz` con quello della tratta, **rinominato col nome della cartella**.
 4. **Vola.** Riapri DJI Fly: la libreria delle missioni mostra le rotte importate. Controlla quota e
    velocità e parti; a fine tratta il drone rientra, cambi batteria e lanci la seguente. Se una

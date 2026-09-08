@@ -140,10 +140,24 @@ def _controlla(tratte: list[tuple[str, bytes]], contenitori: list[str]) -> None:
             raise ErroreDjiFly(f"nome di contenitore non valido: {c!r}")
 
 
+COPIE_LOCALI = ("/Library/Containers/com.leonboettger.idroid/", "/Library/Containers/", "/Library/Caches/")
+
+
+def e_copia_locale(cartella: Path) -> bool:
+    """Le app MTP del Mac (iDroid e simili) tengono una copia temporanea delle cartelle del
+    dispositivo dentro il loro contenitore: scriverci non tocca il telecomando."""
+    testo = str(cartella)
+    return any(pezzo in testo for pezzo in COPIE_LOCALI) and "/tmp/" in testo
+
+
 def copia(cartella: Path, tratte: list[tuple[str, bytes]], contenitori: list[str]) -> list[dict]:
     """Scrive `contenitore/contenitore.kmz` per ogni tratta, nell'ordine. I contenitori devono
     già esserci: sono le missioni fittizie salvate da DJI Fly."""
     _controlla(tratte, contenitori)
+    if e_copia_locale(cartella):
+        raise ErroreDjiFly(f"{cartella} è la copia temporanea di un'app del Mac (iDroid), non il telecomando: "
+                           "scrivere qui non cambia nulla sul dispositivo. Usa «Scarica le cartelle pronte» e "
+                           "trascina le cartelle nel dispositivo con l'app.")
     esiti = []
     for (nome, dati), contenitore in zip(tratte, contenitori):
         dest = cartella / contenitore
