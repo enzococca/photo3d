@@ -153,7 +153,13 @@ def copia(cartella: Path, tratte: list[tuple[str, bytes]], contenitori: list[str
         # si scrive sopra al file di DJI Fly: sui dispositivi MTP montati (gvfs) il rinomina non
         # sempre riesce, quindi niente file temporaneo
         file.write_bytes(dati)
-        esiti.append({"tratta": nome, "contenitore": contenitore, "file": str(file), "byte": len(dati)})
+        # si rilegge dal dispositivo: sui percorsi MTP montati la scrittura può riuscire a metà
+        try:
+            scritti = file.stat().st_size
+        except OSError:
+            scritti = -1
+        esiti.append({"tratta": nome, "contenitore": contenitore, "file": str(file), "byte": len(dati),
+                      "letti": scritti, "verificato": scritti == len(dati)})
     return esiti
 
 

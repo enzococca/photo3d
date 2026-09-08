@@ -81,6 +81,12 @@
     flyNomi: ['Nomi delle cartelle create da DJI Fly, uno per riga (sul Mac li leggi in iDroid o OpenMTP): ogni tratta prende la prima libera', 'Names of the folders DJI Fly created, one per line (on a Mac read them in iDroid or OpenMTP): each leg takes the first free one'],
     flyNomiPh: ['550E8400-E29B-41D4-A716-446655440000\n…', '550E8400-E29B-41D4-A716-446655440000\n…'],
     flyDoppioni: ['La stessa missione fittizia è assegnata a più tratte: %1', 'The same placeholder mission is assigned to several legs: %1'],
+    flyCopio: ['Copio %1 di %2: %3…', 'Copying %1 of %2: %3…'],
+    flyEsito: ['%1 → %2 (%3 byte, riletti %4)', '%1 → %2 (%3 bytes, read back %4)'],
+    flyFine: ['Copiate e verificate %1 tratte su %2. Riapri DJI Fly: le trovi nella libreria delle missioni.', 'Copied and verified %1 legs out of %2. Reopen DJI Fly: they are in the mission library.'],
+    flyFineMale: ['Copiate %1 tratte su %2, ma %3 non tornano alla rilettura: ricopiale.', 'Copied %1 legs out of %2, but %3 do not match on read-back: copy them again.'],
+    flyFermato: ['Fermato alla tratta %1: %2', 'Stopped at leg %1: %2'],
+    flyMacNiente: ['Nessuna cartella del dispositivo: sul Mac il telecomando non si monta. Incolla i nomi delle cartelle e usa «Scarica le cartelle pronte», poi trascina con iDroid o OpenMTP.', 'No device folder: on a Mac the controller does not mount. Paste the folder names and use “Download the ready folders”, then drag with iDroid or OpenMTP.'],
     flyCopiato: ['Copiate %1 tratte in %2. Riapri DJI Fly: le trovi nella libreria delle missioni.', 'Copied %1 legs into %2. Reopen DJI Fly: they are in the mission library.'],
     flyServeCartella: ['Scegli la cartella dei waypoint del dispositivo, o incolla un percorso.', 'Pick the waypoint folder of the device, or paste a path.'],
     flyServeNomi: ['Scrivi il nome della missione fittizia per ogni tratta.', 'Type the placeholder mission name for every leg.'],
@@ -1002,18 +1008,61 @@
     if (doppie.length) { messaggio(t('flyDoppioni', doppie.join(', ')), true); return null; }
     return nomi;
   }
+  // lo stato della copia sta nel pannello, sotto i pulsanti: il messaggio in fondo alla pagina non si vede
+  function flyStato(testo, errore = false, barra = null) {
+    $('flyAvanzamento').hidden = false;
+    $('flyStato').textContent = testo || '';
+    $('flyStato').classList.toggle('errore', !!errore);
+    if (barra) { $('flyBarra').max = barra[1]; $('flyBarra').value = barra[0]; }
+  }
+  function flyEsito(k, esito, male) {
+    const li = document.createElement('li');
+    li.textContent = `${male ? '✗' : '✓'} ${k + 1}. ${esito}`;
+    li.classList.toggle('male', !!male);
+    $('flyEsiti').appendChild(li);
+  }
   $('flyCopia').onclick = async () => {
+    const bottoni = [$('flyCopia'), $('flyZip'), $('flyCerca'), $('flyApri')];
     try {
       if (!flyTratte.length) { await flyTratteDelPiano(); flyRendi(); }
       const percorso = $('flyCartella').value || $('flyPercorso').value.trim();
-      if (!percorso) { messaggio(t('flyServeCartella'), true); return; }
+      if (!percorso) {
+        const mac = navigator.platform.startsWith('Mac') || /Macintosh/.test(navigator.userAgent);
+        flyStato(mac ? t('flyMacNiente') : t('flyServeCartella'), true);
+        messaggio(t('flyServeCartella'), true); return;
+      }
       const contenitori = flyContenitori();
-      if (!contenitori) return;
-      const r = await (await api('/api/piano/dji-fly/copia', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ piano, percorso, contenitori }) })).json();
-      messaggio(t('flyCopiato', r.copiati.length, percorso));
-      $('flyCerca').click();
-    } catch (e) { messaggio(t('errore', e.message), true); }
+      if (!contenitori) { flyStato(t('flyServeNomi'), true); return; }
+      $('flyEsiti').innerHTML = '';
+      bottoni.forEach(b => { b.disabled = true; });
+      let bene = 0, male = 0;
+      for (let k = 0; k < contenitori.length; k++) {   // una tratta per volta: barra e verifica
+        flyStato(t('flyCopio', k + 1, contenitori.length, flyTratte[k] ? flyTratte[k].nome : ''), false, [k, contenitori.length]);
+        let r;
+        try {
+          r = await (await api('/api/piano/dji-fly/copia', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ piano, percorso, contenitori, solo: k }) })).json();
+        } catch (e) {
+          flyEsito(k, `${contenitori[k]}: ${e.message}`, true);
+          flyStato(t('flyFermato', k + 1, e.message), true, [k, contenitori.length]);
+          return;
+        }
+        const e = r.copiati[0] || {};
+        const ok = e.verificato !== false;
+        if (ok) bene++; else male++;
+        flyEsito(k, t('flyEsito', e.tratta || flyTratte[k]?.nome || '', e.contenitore, e.byte, e.letti == null ? '?' : e.letti), !ok);
+        flyStato('', false, [k + 1, contenitori.length]);
+      }
+      flyStato(male ? t('flyFineMale', bene, contenitori.length, male) : t('flyFine', bene, contenitori.length), !!male, [contenitori.length, contenitori.length]);
+      messaggio(t('flyCopiato', bene, percorso), !!male);
+      // si rilegge il dispositivo: le missioni ora portano i punti e la firma Photo3D
+      try {
+        const r = await (await api('/api/piano/dji-fly/cartelle?' + new URLSearchParams({ percorso }))).json();
+        flyCartelle = flyCartelle.filter(c => !r.cartelle.some(n => n.percorso === c.percorso)).concat(r.cartelle);
+        flyElencoCartelle(r.cartelle[0].percorso); flyRendi();
+      } catch (e) { /* la copia è fatta: la rilettura è solo di conforto */ }
+    } catch (e) { flyStato(t('errore', e.message), true); messaggio(t('errore', e.message), true); }
+    finally { bottoni.forEach(b => { b.disabled = false; }); }
   };
   $('flyZip').onclick = async () => {
     try {

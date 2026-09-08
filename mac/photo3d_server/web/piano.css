@@ -67,3 +67,9 @@ h3 { font-size: 13px; margin: 8px 0 0; }
 .fly-nomi { display: block; }
 .fly-nomi textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, monospace; font-size: 12px; resize: vertical; }
 #flyTratte input.doppione { border-color: #d32f2f; background: #fff3f3; }
+#flyAvanzamento { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+#flyAvanzamento progress { flex: 0 0 140px; height: 10px; }
+#flyStato.errore { color: #d32f2f; }
+.fly-esiti { list-style: none; margin: 4px 0 0; padding: 0; font-size: 12px; max-height: 180px; overflow: auto; }
+.fly-esiti li { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fly-esiti li.male { color: #d32f2f; }

@@ -70,3 +70,9 @@ def test_i_dispositivi_mtp_esistono_solo_su_windows():
     assert dji_fly.e_mtp("mtp://DJI RC 2/Internal shared storage") and not dji_fly.e_mtp("/Volumes/SD")
     if not sys.platform.startswith("win"):
         assert dji_fly.dispositivi_mtp() == []
+
+
+def test_la_copia_rilegge_e_verifica(dispositivo_dji):
+    waypoint, u1 = dispositivo_dji["waypoint"], dispositivo_dji["uuid1"]
+    esiti = dji_fly.copia(waypoint, [("a.kmz", b"x" * 100)], [u1])
+    assert esiti[0]["byte"] == 100 and esiti[0]["letti"] == 100 and esiti[0]["verificato"] is True

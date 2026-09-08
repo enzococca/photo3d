@@ -240,3 +240,17 @@ def test_la_scheda_html_e_le_mappe_delle_tratte(storage, settings):
     assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.content[:3] == b"\xff\xd8\xff"
     assert r.headers["content-disposition"].endswith('.jpg"')
     assert c.post("/api/piano/esporta/immagini?tratta=99", json=piano).status_code == 404
+
+
+def test_la_copia_di_una_tratta_sola_per_la_barra(storage, settings, tmp_path, dispositivo_dji):
+    waypoint, u1, u2 = dispositivo_dji["waypoint"], dispositivo_dji["uuid1"], dispositivo_dji["uuid2"]
+    c = client(storage, settings)
+    piano = piano_tuqan()
+    n = len(piano_volo.tratte_del_piano(piano))
+    contenitori = [u1, u2] + [u2] * (n - 2)
+    r = c.post("/api/piano/dji-fly/copia", json={"piano": piano, "percorso": str(waypoint), "contenitori": contenitori, "solo": 1})
+    assert r.status_code == 200, r.text
+    esiti = r.json()["copiati"]
+    assert len(esiti) == 1 and esiti[0]["contenitore"] == u2 and esiti[0]["verificato"] is True
+    assert (waypoint / u2 / f"{u2}.kmz").stat().st_size == esiti[0]["byte"] == esiti[0]["letti"]
+    assert c.post("/api/piano/dji-fly/copia", json={"piano": piano, "percorso": str(waypoint), "contenitori": contenitori, "solo": 99}).status_code == 400

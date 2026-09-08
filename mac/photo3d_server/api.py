@@ -648,11 +648,20 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     @app.post("/api/piano/dji-fly/copia")
     def dji_fly_copia(corpo: dict) -> dict:
-        """Scrive il KMZ di ogni tratta al posto della missione fittizia scelta, col suo nome."""
+        """Scrive il KMZ di ogni tratta al posto della missione fittizia scelta, col suo nome; con
+        `solo` (posizione della tratta, da 0) ne scrive una sola, così la pagina mostra l'avanzamento
+        e verifica tratta per tratta."""
         piano = corpo.get("piano") or {}
         percorso = str(corpo.get("percorso") or "")
         contenitori = [str(c).strip() for c in (corpo.get("contenitori") or [])]
         tratte = _tratte_kmz(piano)
+        solo = corpo.get("solo")
+        if solo is not None:
+            try:
+                k = int(solo)
+                tratte, contenitori = [tratte[k]], [contenitori[k]]
+            except (ValueError, IndexError):
+                raise HTTPException(status_code=400, detail=f"Tratta {solo} inesistente: il piano ne ha {len(tratte)}")
         try:
             if dji_fly.e_mtp(percorso):
                 esiti = dji_fly.copia_mtp(percorso, tratte, contenitori)
