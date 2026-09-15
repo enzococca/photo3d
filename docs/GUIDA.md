@@ -175,7 +175,7 @@ parti. Modelli supportati:
 
 Il telefono parla col **telecomando**, non col drone: serve il cavo, non il Wi-Fi.
 
-1. Metti il telefono nella pinza del telecomando (RC-N2 per il Mini 4 Pro; sui telecomandi con
+1. Metti il telefono nella pinza del telecomando (RC-N2 o RC-N3 per il Mini 4 Pro; sui telecomandi con
    schermo integrato, tipo RC 2, non si possono installare app di terze parti).
 2. Collega il **cavo dati USB-C ↔ USB-C** di DJI. Dev'essere un cavo **dati**: quelli da sola
    ricarica non funzionano e non danno alcun errore.
