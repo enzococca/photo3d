@@ -174,4 +174,19 @@
     <string name="piani_sul_server">Flight plans on the server</string>
     <string name="piano_server_riga">%1$s · %2$d blocks · %3$d shots</string>
     <string name="nessun_piano_server">No plan on the server: draw it on the computer (Plan a flight) and save it.</string>
+    <string name="vv_apri">Flight view</string>
+    <string name="vv_batteria">Battery</string>
+    <string name="vv_quota">Altitude</string>
+    <string name="vv_velocita">Speed</string>
+    <string name="vv_distanza">Distance</string>
+    <string name="vv_gps">Satellites</string>
+    <string name="vv_tempo">Flying for</string>
+    <string name="vv_video">Video</string>
+    <string name="vv_mappa">Map</string>
+    <string name="vv_chiudi">Close</string>
+    <string name="vv_torna_a_casa">Return to home</string>
+    <string name="vv_in_rientro">Returning home</string>
+    <string name="vv_rientro_avviato">Return to the take-off point started</string>
+    <string name="vv_rientro_non_disponibile">Return to home not available for this drone: use the button on the controller</string>
+    <string name="vv_nota_tasto">Altitude and distance are from the take-off point. The return button and pause switch on the controller always work.</string>
 </resources>

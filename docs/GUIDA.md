@@ -380,6 +380,11 @@ punti 9–17 · 14 min», con le frecce per scegliere quale caricare.
 2. **Decolla**: il drone va al primo punto, vola la tratta scattando e a fine tratta **rientra da
    solo**. L'app passa alla tratta successiva: cambia la batteria, **Prepara**, **Decolla**.
 3. **Ferma** interrompe in qualunque momento; i comandi del telecomando restano sempre prioritari.
+   Al decollo si apre da sola la **Vista di volo**: il video della camera a tutto schermo, sopra i dati
+   (batteria, quota e distanza dal punto di decollo, velocità, satelliti, tempo di volo), sotto i comandi
+   sempre visibili: **Ferma**, **Torna a casa** (come il tasto del telecomando) e **Mappa**, che mostra il
+   drone sulla rotta con i punti già volati. **Chiudi** torna alla schermata, il pulsante **Vista di volo**
+   la riapre, e lo schermo resta acceso finché è aperta.
 4. **Riprendi da dove ha lasciato**: se il drone rientra prima della fine (batteria bassa, vento, un
    tuo Ferma), l'app ricorda l'ultimo punto toccato e dov'era. Al tocco costruisce il KMZ di quel che
    resta, arretrando di 20 m per non lasciare buchi, lo carica e riparte. L'avanzamento resta

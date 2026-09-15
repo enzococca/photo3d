@@ -174,4 +174,19 @@
     <string name="piani_sul_server">Piani di volo sul server</string>
     <string name="piano_server_riga">%1$s · %2$d blocchi · %3$d scatti</string>
     <string name="nessun_piano_server">Sul server non c\'è nessun piano: disegnalo dal computer (Pianifica il volo) e salvalo.</string>
+    <string name="vv_apri">Vista di volo</string>
+    <string name="vv_batteria">Batteria</string>
+    <string name="vv_quota">Quota</string>
+    <string name="vv_velocita">Velocità</string>
+    <string name="vv_distanza">Distanza</string>
+    <string name="vv_gps">Satelliti</string>
+    <string name="vv_tempo">In volo da</string>
+    <string name="vv_video">Video</string>
+    <string name="vv_mappa">Mappa</string>
+    <string name="vv_chiudi">Chiudi</string>
+    <string name="vv_torna_a_casa">Torna a casa</string>
+    <string name="vv_in_rientro">Rientro in corso</string>
+    <string name="vv_rientro_avviato">Rientro al punto di decollo avviato</string>
+    <string name="vv_rientro_non_disponibile">Rientro non disponibile per questo drone: usa il tasto sul telecomando</string>
+    <string name="vv_nota_tasto">Quota e distanza sono dal punto di decollo. Il tasto di rientro e la leva di pausa sul telecomando funzionano sempre.</string>
 </resources>

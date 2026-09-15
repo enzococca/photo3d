@@ -355,6 +355,9 @@ class DroneManager(private val app: Application) {
     private val _missione = MutableStateFlow(StatoMissione())
     val missione: StateFlow<StatoMissione> = _missione
 
+    private val _telemetria = MutableStateFlow(Telemetria())
+    val telemetria: StateFlow<Telemetria> = _telemetria
+
     /** Quando è collegato un Parrot, missione e posizione passano da GroundSDK invece che da DJI. */
     var pilotaParrot = false
         private set
@@ -406,6 +409,7 @@ class DroneManager(private val app: Application) {
             override fun onProductDisconnect(prodotto: Int) {
                 runCatching { KeyManager.getInstance().cancelListen(this@DroneManager) }
                 ascoltoProdotto = false
+                _telemetria.value = Telemetria()
                 if (!pilotaParrot) { _stato.value = StatoDrone.InAttesa; interrompi() }
             }
             override fun onProductChanged(prodotto: Int) { if (!pilotaParrot) aggiornaProdotto() }
@@ -440,8 +444,48 @@ class DroneManager(private val app: Application) {
             val km = KeyManager.getInstance()
             km.listen(KeyTools.createKey(ProductKey.KeyProductType), this) { _, _ -> aggiornaProdotto() }
             km.listen(KeyTools.createKey(FlightControllerKey.KeyConnection), this) { _, _ -> aggiornaProdotto() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyBatteryPowerPercent), this) { _, _ -> aggiornaProdotto() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyBatteryPowerPercent), this) { _, _ -> aggiornaProdotto(); aggiornaTelemetria() }
+            // la telemetria della vista di volo
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyAltitude), this) { _, _ -> aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftVelocity), this) { _, _ -> aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation), this) { _, _ -> aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyHomeLocation), this) { _, _ -> aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyGPSSatelliteCount), this) { _, _ -> aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyFlightTimeInSeconds), this) { _, _ -> aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyIsFlying), this) { _, _ -> aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyGoHomeState), this) { _, _ -> aggiornaTelemetria() }
         }.onFailure { ascoltoProdotto = false }
+    }
+
+    private fun <T> valore(chiave: dji.sdk.keyvalue.key.DJIKeyInfo<T>): T? =
+        runCatching { KeyManager.getInstance().getValue(KeyTools.createKey(chiave)) }.getOrNull()
+
+    private fun aggiornaTelemetria() {
+        if (pilotaParrot) return
+        val velocita = valore(FlightControllerKey.KeyAircraftVelocity)
+        val qui = valore(FlightControllerKey.KeyAircraftLocation)?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
+        val casa = valore(FlightControllerKey.KeyHomeLocation)?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
+        _telemetria.value = Telemetria(
+            batteria = valore(FlightControllerKey.KeyBatteryPowerPercent),
+            quota = valore(FlightControllerKey.KeyAltitude),
+            velocita = velocitaOrizzontale(velocita?.x, velocita?.y),
+            distanza = if (qui != null && casa != null) distanzaMetri(qui, casa) else null,
+            satelliti = valore(FlightControllerKey.KeyGPSSatelliteCount),
+            tempoVolo = valore(FlightControllerKey.KeyFlightTimeInSeconds),
+            inVolo = valore(FlightControllerKey.KeyIsFlying) == true,
+            rientro = rientroInCorso(valore(FlightControllerKey.KeyGoHomeState)?.name),
+        )
+    }
+
+    /** Ritorno al punto di decollo, dalla vista di volo: lo stesso del tasto sul telecomando. */
+    fun tornaACasa(al: (Boolean, String) -> Unit) {
+        if (pilotaParrot) { al(false, app.getString(R.string.vv_rientro_non_disponibile)); return }
+        fermaScatto()
+        KeyManager.getInstance().performAction(KeyTools.createKey(FlightControllerKey.KeyStartGoHome), EmptyMsg(),
+            object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
+                override fun onSuccess(esito: EmptyMsg?) { al(true, app.getString(R.string.vv_rientro_avviato)) }
+                override fun onFailure(errore: IDJIError) { al(false, errore.description()) }
+            })
     }
 
     private fun aggiornaProdotto() {
