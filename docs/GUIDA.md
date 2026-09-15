@@ -188,7 +188,10 @@ Il telefono parla col **telecomando**, non col drone: serve il cavo, non il Wi-F
 
 In cima alla schermata leggi lo stato: *Registrazione con DJI…* (la prima volta il telefono deve avere
 internet, Wi‑Fi o dati), poi **modello e batteria** del
-drone collegato.
+drone collegato. Se invece leggi **Telecomando collegato, ma il drone non risponde**, il drone è
+spento o il telecomando non è associato: un telecomando nuovo, come l'RC-N3, va associato la prima volta
+in DJI Fly («…» → Controllo → Riassocia all'aeromobile, poi 4 secondi sul tasto di accensione del drone,
+finché fa due bip).
 
 ### Disegnare l'area
 

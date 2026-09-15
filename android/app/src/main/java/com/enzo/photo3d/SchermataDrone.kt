@@ -322,6 +322,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 is StatoDrone.Errore -> Text(s.messaggio, color = MaterialTheme.colorScheme.error)
                 is StatoDrone.InAttesa ->
                     Text(stringResource(R.string.collega_telecomando))
+                is StatoDrone.SoloTelecomando ->
+                    Text(stringResource(R.string.drone_non_agganciato), color = MaterialTheme.colorScheme.error)
                 is StatoDrone.Collegato -> Text(
                     if (s.batteria != null) stringResource(R.string.collegato_batteria, s.modello, s.batteria)
                     else stringResource(R.string.collegato, s.modello))

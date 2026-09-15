@@ -81,6 +81,7 @@
     <string name="scarico_stato">Downloading %1$d of %2$d</string>
     <string name="collegato_batteria">Connected: %1$s · battery %2$d%%</string>
     <string name="collegato">Connected: %1$s</string>
+    <string name="drone_non_agganciato">Controller connected, but the drone is not responding. Switch the drone on; if the controller is new, link it in DJI Fly: “…” → Control → Re-pair to Aircraft, then hold the drone\'s power button for 4 seconds.</string>
     <string name="area_lato">Area: %1$d m across</string>
     <string name="direzione_strisciate">Strip direction: %1$d°</string>
     <string name="disegna_area">Draw the area</string>

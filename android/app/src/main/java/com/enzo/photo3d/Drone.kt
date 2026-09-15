@@ -52,6 +52,7 @@ sealed interface StatoDrone {
     data class Errore(val messaggio: String) : StatoDrone
     data object InAttesa : StatoDrone                 // SDK pronto, telecomando non collegato
     data class Collegato(val modello: String, val batteria: Int?) : StatoDrone
+    data object SoloTelecomando : StatoDrone          // telecomando collegato, drone spento o non associato
 }
 
 /** In che punto è la missione caricata sul drone. */
@@ -370,6 +371,7 @@ class DroneManager(private val app: Application) {
 
     private var registrato = false
     private var inizializzato = false
+    private var ascoltoProdotto = false
     private var nomeMissione: String? = null
     /** La tratta caricata sul drone, così com'è nel KMZ: serve a ricavare quel che resta da volare. */
     private var percorsoCaricato: Percorso? = null
@@ -400,8 +402,12 @@ class DroneManager(private val app: Application) {
                 _stato.value = StatoDrone.Errore(app.getString(R.string.registrazione_fallita,
                     errore?.description() ?: app.getString(R.string.errore_sconosciuto)))
             }
-            override fun onProductConnect(prodotto: Int) { if (!pilotaParrot) aggiornaProdotto() }
-            override fun onProductDisconnect(prodotto: Int) { if (!pilotaParrot) { _stato.value = StatoDrone.InAttesa; interrompi() } }
+            override fun onProductConnect(prodotto: Int) { if (!pilotaParrot) { ascoltaProdotto(); aggiornaProdotto() } }
+            override fun onProductDisconnect(prodotto: Int) {
+                runCatching { KeyManager.getInstance().cancelListen(this@DroneManager) }
+                ascoltoProdotto = false
+                if (!pilotaParrot) { _stato.value = StatoDrone.InAttesa; interrompi() }
+            }
             override fun onProductChanged(prodotto: Int) { if (!pilotaParrot) aggiornaProdotto() }
             // L'SDK non si registra da solo: a inizializzazione finita va chiamato registerApp(), come
             // nell'esempio ufficiale DJI («Don't forget to call the registerApp()»). Senza, lo stato restava
@@ -424,14 +430,36 @@ class DroneManager(private val app: Application) {
         }
     }
 
+    /** Tipo di drone, collegamento e batteria cambiano dopo l'aggancio del telecomando: il drone si
+     *  accende, si associa, la batteria scende. Letti una volta sola restavano quelli del primo istante,
+     *  e con l'RC-N3 appena collegato lo stato diceva «Collegato: UNRECOGNIZED» (15/9/2026). */
+    private fun ascoltaProdotto() {
+        if (ascoltoProdotto) return
+        ascoltoProdotto = true
+        runCatching {
+            val km = KeyManager.getInstance()
+            km.listen(KeyTools.createKey(ProductKey.KeyProductType), this) { _, _ -> aggiornaProdotto() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyConnection), this) { _, _ -> aggiornaProdotto() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyBatteryPowerPercent), this) { _, _ -> aggiornaProdotto() }
+        }.onFailure { ascoltoProdotto = false }
+    }
+
     private fun aggiornaProdotto() {
-        val nome = runCatching {
+        if (pilotaParrot) return
+        val tipo = runCatching {
             KeyManager.getInstance().getValue(KeyTools.createKey(ProductKey.KeyProductType))?.name
-        }.getOrNull() ?: app.getString(R.string.drone_dji)
+        }.getOrNull()
+        val aereoCollegato = runCatching {
+            KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyConnection))
+        }.getOrNull()
+        if (!droneRiconosciuto(tipo) || aereoCollegato == false) {
+            _stato.value = StatoDrone.SoloTelecomando
+            return
+        }
         val batteria = runCatching {
             KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyBatteryPowerPercent))
         }.getOrNull()
-        _stato.value = StatoDrone.Collegato(nome, batteria)
+        _stato.value = StatoDrone.Collegato(tipo ?: app.getString(R.string.drone_dji), batteria)
     }
 
     /** Centro del piano di volo: la posizione del drone se c'è, altrimenti quella del

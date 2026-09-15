@@ -81,6 +81,7 @@
     <string name="scarico_stato">Scarico %1$d di %2$d</string>
     <string name="collegato_batteria">Collegato: %1$s · batteria %2$d%%</string>
     <string name="collegato">Collegato: %1$s</string>
+    <string name="drone_non_agganciato">Telecomando collegato, ma il drone non risponde. Accendi il drone; se il telecomando è nuovo, associalo in DJI Fly: «…» → Controllo → Riassocia all\'aeromobile, poi tieni premuto 4 secondi il tasto di accensione del drone.</string>
     <string name="area_lato">Area: %1$d m di lato</string>
     <string name="direzione_strisciate">Direzione delle strisciate: %1$d°</string>
     <string name="disegna_area">Disegna l\'area</string>
