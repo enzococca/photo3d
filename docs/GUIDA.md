@@ -186,7 +186,8 @@ Il telefono parla col **telecomando**, non col drone: serve il cavo, non il Wi-F
    **Usa sempre**. Poi apri una sessione → **Drone**. Se la richiesta non compare, stacca e
    ricollega il cavo con Photo3D aperta; se ancora niente, il cavo è da sola ricarica.
 
-In cima alla schermata leggi lo stato: *Registrazione con DJI…*, poi **modello e batteria** del
+In cima alla schermata leggi lo stato: *Registrazione con DJI…* (la prima volta il telefono deve avere
+internet, Wi‑Fi o dati), poi **modello e batteria** del
 drone collegato.
 
 ### Disegnare l'area

@@ -36,6 +36,7 @@ import dji.v5.manager.datacenter.media.MediaFileDownloadListener
 import dji.v5.manager.datacenter.media.PullMediaFileListParam
 import dji.v5.manager.interfaces.ICameraStreamManager
 import dji.v5.manager.interfaces.SDKManagerCallback
+import dji.v5.network.DJINetworkManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -368,6 +369,7 @@ class DroneManager(private val app: Application) {
     val haScaricoFoto: Boolean get() = !pilotaParrot
 
     private var registrato = false
+    private var inizializzato = false
     private var nomeMissione: String? = null
     /** La tratta caricata sul drone, così com'è nel KMZ: serve a ricavare quel che resta da volare. */
     private var percorsoCaricato: Percorso? = null
@@ -384,6 +386,9 @@ class DroneManager(private val app: Application) {
         if (!BuildConfig.DRONE) { if (!pilotaParrot) _stato.value = StatoDrone.NonConfigurato; return }
         if (registrato) return
         if (!pilotaParrot) _stato.value = StatoDrone.Registrazione
+        // init va chiamato una volta sola: riaprendo la schermata a registrazione non riuscita si riprova
+        // soltanto a registrare
+        if (inizializzato) { runCatching { SDKManager.getInstance().registerApp() }; return }
         SDKManager.getInstance().init(app, object : SDKManagerCallback {
             override fun onRegisterSuccess() {
                 registrato = true
@@ -398,9 +403,25 @@ class DroneManager(private val app: Application) {
             override fun onProductConnect(prodotto: Int) { if (!pilotaParrot) aggiornaProdotto() }
             override fun onProductDisconnect(prodotto: Int) { if (!pilotaParrot) { _stato.value = StatoDrone.InAttesa; interrompi() } }
             override fun onProductChanged(prodotto: Int) { if (!pilotaParrot) aggiornaProdotto() }
-            override fun onInitProcess(evento: DJISDKInitEvent?, totale: Int) {}
+            // L'SDK non si registra da solo: a inizializzazione finita va chiamato registerApp(), come
+            // nell'esempio ufficiale DJI («Don't forget to call the registerApp()»). Senza, lo stato restava
+            // per sempre su «Registrazione con DJI…» (prima prova con l'RC-N2, 15/9/2026).
+            override fun onInitProcess(evento: DJISDKInitEvent?, totale: Int) {
+                if (evento == DJISDKInitEvent.INITIALIZE_COMPLETE) {
+                    inizializzato = true
+                    SDKManager.getInstance().registerApp()
+                }
+            }
             override fun onDatabaseDownloadProgress(fatto: Long, totale: Long) {}
         })
+        // la prima registrazione passa dai server DJI: senza rete fallisce, e si riprova appena torna
+        runCatching {
+            DJINetworkManager.getInstance().addNetworkStatusListener { disponibile ->
+                if (inizializzato && disponibile && !SDKManager.getInstance().isRegistered) {
+                    SDKManager.getInstance().registerApp()
+                }
+            }
+        }
     }
 
     private fun aggiornaProdotto() {

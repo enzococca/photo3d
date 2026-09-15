@@ -50,7 +50,7 @@
     <string name="prepara_volo">Prepare the flight</string>
     <string name="prima_piano">Prepare the flight plan first</string>
     <string name="quota">Altitude (m)</string>
-    <string name="registrazione_dji">Registering with DJI…</string>
+    <string name="registrazione_dji">Registering with DJI… (the first time the phone needs internet)</string>
     <string name="riprendi_foto">Fetch the photos from the drone</string>
     <string name="salva">Save</string>
     <string name="satellite">Satellite</string>
