@@ -114,6 +114,10 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "21" }
       - uses: android-actions/setup-android@v3
+        # di serie installa "tools platform-tools", ma il pacchetto "tools" non esiste piu' negli
+        # strumenti Android recenti (cmdline-tools 16): sdkmanager esce con errore e il job si
+        # ferma prima di compilare (v1.9.12, 15/9/2026). Basta platform-tools, il resto lo scarica Gradle.
+        with: { packages: "platform-tools" }
       - name: APK firmato
         # La chiave DJI arriva dai Secrets: senza, l'APK esce con la parte drone spenta
         # (BuildConfig.DRONE=false) e tutto il resto funziona lo stesso.
