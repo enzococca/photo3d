@@ -181,7 +181,10 @@ Il telefono parla col **telecomando**, non col drone: serve il cavo, non il Wi-F
    ricarica non funzionano e non danno alcun errore.
 3. Accendi prima il **telecomando**, poi il **drone**, e aspetta l'aggancio.
 4. **Chiudi DJI Fly**: due app non possono usare il telecomando insieme.
-5. Apri Photo3D → sessione → **Drone**; alla richiesta di accesso al dispositivo USB rispondi **OK**.
+5. Quando colleghi il cavo (o accendi il telecomando) Android chiede «Aprire Photo3D per gestire…?»,
+   oppure mostra l'elenco delle app che sanno usare il telecomando: scegli **Photo3D** e spunta
+   **Usa sempre**. Poi apri una sessione → **Drone**. Se la richiesta non compare, stacca e
+   ricollega il cavo con Photo3D aperta; se ancora niente, il cavo è da sola ricarica.
 
 In cima alla schermata leggi lo stato: *Registrazione con DJI…*, poi **modello e batteria** del
 drone collegato.
