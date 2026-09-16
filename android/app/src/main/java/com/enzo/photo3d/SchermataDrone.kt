@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
@@ -317,14 +318,50 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
     // la tastiera si chiude toccando fuori dai campi, non solo col tasto Indietro
     val fuoco = LocalFocusManager.current
+
+    // Il telefono sta orizzontale nella pinza del telecomando: qui lo schermo si gira da solo, anche
+    // se la rotazione automatica del telefono è spenta, e torna libero quando si esce.
+    DisposableEffect(Unit) {
+        val attivita = contesto as? android.app.Activity
+        val prima = attivita?.requestedOrientation
+        attivita?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        onDispose { attivita?.requestedOrientation = prima ?: android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+    }
+    val orizzontale = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
+    // La mappa: in verticale sopra i comandi, in orizzontale nel pannello di sinistra, alta quanto lo schermo.
+    val griglia = if (scelto < 0) piano() else null
+    val inVolo = missione.fase == FaseMissione.IN_VOLO || missione.fase == FaseMissione.INTERROTTA ||
+                 missione.fase == FaseMissione.FINITA
+    val mappaBlocco: @Composable (Modifier) -> Unit = { mod ->
+        Box(mod.clip(RoundedCornerShape(8.dp))) {
+            MappaVolo(rotta = percorso?.punti ?: emptyList(),
+                      perimetro = griglia?.perimetro() ?: emptyList(),
+                      scatti = when {
+                          percorso == null -> emptyList()
+                          modo == ModoScatto.PER_PUNTO -> percorso.punti
+                          else -> griglia?.punti() ?: emptyList()
+                      },
+                      tratta = tratta?.let { it.da..it.a },
+                      volati = if (inVolo) missione.raggiunto + 1 else 0,
+                      poi = percorso?.poi,
+                      seguiCentroMappa = seguiMappa && !disegno && scelto < 0,
+                      inquadra = inquadra, posizioneDrone = posDrone,
+                      satellite = satellite, disegno = disegno, vertici = vertici,
+                      modifier = Modifier.fillMaxSize(),
+                      // toccare la mappa mette via anche la tastiera: nel video restava
+                      // aperta anche mentre si trascinava la mappa, coprendo mezzo schermo
+                      toccata = { centroDeciso = true; fuoco.clearFocus() },
+                      verticeAggiunto = { v -> vertici = vertici + v }) { nuovo -> centro = nuovo }
+            FilterChip(selected = satellite, onClick = { satellite = !satellite },
+                       label = { Text(if (satellite) stringResource(R.string.satellite) else stringResource(R.string.mappa)) },
+                       modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
+        }
+    }
     Scaffold(topBar = {
         TopAppBar(title = { Text(stringResource(R.string.drone)) }, actions = { TextButton(onClick = chiudi) { Text(stringResource(R.string.chiudi)) } })
     }) { pad ->
-        Column(Modifier.padding(pad)
-                   .imePadding()                       // la tastiera non copre più i comandi
-                   .pointerInput(Unit) { detectTapGestures { fuoco.clearFocus() } }
-                   .padding(16.dp).verticalScroll(rememberScrollState()),
-               verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val comandi: @Composable ColumnScope.() -> Unit = {
 
             when (val s = stato) {
                 is StatoDrone.NonConfigurato ->
@@ -409,32 +446,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     }
                 }
             }
-            val griglia = if (scelto < 0) piano() else null
-            val inVolo = missione.fase == FaseMissione.IN_VOLO || missione.fase == FaseMissione.INTERROTTA ||
-                         missione.fase == FaseMissione.FINITA
-            Box(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(8.dp))) {
-                MappaVolo(rotta = percorso?.punti ?: emptyList(),
-                          perimetro = griglia?.perimetro() ?: emptyList(),
-                          scatti = when {
-                              percorso == null -> emptyList()
-                              modo == ModoScatto.PER_PUNTO -> percorso.punti
-                              else -> griglia?.punti() ?: emptyList()
-                          },
-                          tratta = tratta?.let { it.da..it.a },
-                          volati = if (inVolo) missione.raggiunto + 1 else 0,
-                          poi = percorso?.poi,
-                          seguiCentroMappa = seguiMappa && !disegno && scelto < 0,
-                          inquadra = inquadra, posizioneDrone = posDrone,
-                          satellite = satellite, disegno = disegno, vertici = vertici,
-                          modifier = Modifier.fillMaxSize(),
-                          // toccare la mappa mette via anche la tastiera: nel video restava
-                          // aperta anche mentre si trascinava la mappa, coprendo mezzo schermo
-                          toccata = { centroDeciso = true; fuoco.clearFocus() },
-                          verticeAggiunto = { v -> vertici = vertici + v }) { nuovo -> centro = nuovo }
-                FilterChip(selected = satellite, onClick = { satellite = !satellite },
-                           label = { Text(if (satellite) stringResource(R.string.satellite) else stringResource(R.string.mappa)) },
-                           modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
-            }
+            if (!orizzontale) mappaBlocco(Modifier.fillMaxWidth().height(300.dp))
             if (satellite) {
                 Text(stringResource(R.string.attribuzione),
                      style = MaterialTheme.typography.labelSmall)
@@ -497,25 +509,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                          style = MaterialTheme.typography.bodySmall)
                     Switch(checked = occhioAperto, onCheckedChange = { occhioAperto = it })
                 }
-                if (occhioAperto && !vistaVolo) {
-                    // la Surface vive quanto il riquadro: alla chiusura il flusso si stacca
-                    androidx.compose.ui.viewinterop.AndroidView(
-                        factory = { ctx ->
-                            android.view.SurfaceView(ctx).apply {
-                                holder.addCallback(object : android.view.SurfaceHolder.Callback {
-                                    override fun surfaceCreated(h: android.view.SurfaceHolder) {}
-                                    override fun surfaceChanged(h: android.view.SurfaceHolder,
-                                                                 f: Int, w: Int, alt: Int) {
-                                        vm.drone.mostraVideo(h.surface, w, alt)
-                                    }
-                                    override fun surfaceDestroyed(h: android.view.SurfaceHolder) {
-                                        vm.drone.nascondiVideo(h.surface)
-                                    }
-                                })
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-                    )
+                // in orizzontale il video sta nel pannello di sinistra, sotto la mappa
+                if (occhioAperto && !vistaVolo && !orizzontale) {
+                    VideoDrone(vm.drone, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
                 }
             }
 
@@ -686,6 +682,26 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
             messaggio?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
+
+        val sfondo = Modifier.padding(pad)
+            .imePadding()                       // la tastiera non copre più i comandi
+            .pointerInput(Unit) { detectTapGestures { fuoco.clearFocus() } }
+        if (orizzontale) {
+            // col telefono nella pinza: mappa e video a sinistra, comandi a destra, tutto in vista
+            Row(sfondo.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(0.55f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    mappaBlocco(Modifier.fillMaxWidth().weight(1f))
+                    if (occhioAperto && !vistaVolo && stato is StatoDrone.Collegato && vm.drone.haVideo) {
+                        VideoDrone(vm.drone, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                    }
+                }
+                Column(Modifier.weight(0.45f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                       verticalArrangement = Arrangement.spacedBy(12.dp)) { comandi() }
+            }
+        } else {
+            Column(sfondo.padding(16.dp).verticalScroll(rememberScrollState()),
+                   verticalArrangement = Arrangement.spacedBy(12.dp)) { comandi() }
+        }
     }
 }
 
@@ -730,88 +746,129 @@ private fun ProfiloCamera.etichetta(): String {
     return if (soloDjiFly) stringResource(R.string.cam_solo_fly, base) else base
 }
 
-/** La vista di volo: il video della camera a tutto schermo con i numeri del volo sopra e i comandi
- *  che servono in aria sempre sotto il pollice. Nella schermata normale video, mappa e «Ferma» stanno
- *  in punti diversi di una pagina che scorre: in volo non si vedevano insieme. */
+/** Il video della camera del drone su una Surface: il flusso si stacca da solo quando il riquadro sparisce. */
+@Composable
+private fun VideoDrone(drone: DroneManager, modifier: Modifier = Modifier) {
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { ctx ->
+            android.view.SurfaceView(ctx).apply {
+                keepScreenOn = true
+                holder.addCallback(object : android.view.SurfaceHolder.Callback {
+                    override fun surfaceCreated(h: android.view.SurfaceHolder) {}
+                    override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, alt: Int) {
+                        drone.mostraVideo(h.surface, w, alt)
+                    }
+                    override fun surfaceDestroyed(h: android.view.SurfaceHolder) {
+                        drone.nascondiVideo(h.surface)
+                    }
+                })
+            }
+        },
+        modifier = modifier
+    )
+}
+
+/** La vista di volo: il video della camera con i numeri del volo e i comandi che servono in aria
+ *  sempre sotto il pollice. In orizzontale, come sta il telefono nella pinza, il video prende tutta
+ *  l'altezza e dati e comandi vanno nella colonna di destra. */
 @Composable
 private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMissione, t: Telemetria,
                       rotta: List<PuntoVolo>, tratta: IntRange?, poi: PuntoVolo?, posDrone: PuntoVolo?,
                       chiudi: () -> Unit, esito: (String) -> Unit) {
     var mappa by remember { mutableStateOf(false) }
+    val orizzontale = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val nd = "—"
+    val dati = listOf(
+        Triple(stringResource(R.string.vv_batteria), t.batteria?.let { "$it%" } ?: nd, (t.batteria ?: 100) <= 25),
+        Triple(stringResource(R.string.vv_quota), t.quota?.let { "${it.roundToInt()} m" } ?: nd, false),
+        Triple(stringResource(R.string.vv_velocita),
+               t.velocita?.let { String.format(Locale.getDefault(), "%.1f m/s", it) } ?: nd, false),
+        Triple(stringResource(R.string.vv_distanza), t.distanza?.let { "${it.roundToInt()} m" } ?: nd, false),
+        Triple(stringResource(R.string.vv_gps), t.satelliti?.toString() ?: nd,
+               t.satelliti != null && t.satelliti < 8),
+        Triple(stringResource(R.string.vv_tempo), tempoVolo(t.tempoVolo), false),
+    )
+    val visuale: @Composable (Modifier) -> Unit = { mod ->
+        Box(mod.clip(RoundedCornerShape(8.dp))) {
+            if (mappa) {
+                MappaVolo(rotta = rotta, perimetro = emptyList(), scatti = rotta, tratta = tratta,
+                          volati = missione.raggiunto + 1, poi = poi, seguiCentroMappa = false,
+                          inquadra = posDrone ?: rotta.firstOrNull(), posizioneDrone = posDrone,
+                          satellite = true, disegno = false, vertici = emptyList(),
+                          modifier = Modifier.fillMaxSize(), toccata = {}, verticeAggiunto = {}) { _ -> }
+            } else {
+                VideoDrone(drone, Modifier.fillMaxSize())
+            }
+            if (t.rientro) {
+                Text(stringResource(R.string.vv_in_rientro), color = Color.Yellow,
+                     style = MaterialTheme.typography.titleMedium,
+                     modifier = Modifier.align(Alignment.TopCenter).padding(8.dp))
+            }
+        }
+    }
+    val avanzamento: @Composable () -> Unit = {
+        if (missione.fase != FaseMissione.NESSUNA) {
+            Text(stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti),
+                 style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    val ferma: @Composable (Modifier) -> Unit = { mod ->
+        Button(enabled = collegato, onClick = { drone.fermaMissione { _, testo -> esito(testo) } },
+               colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+               modifier = mod) { Text(stringResource(R.string.ferma)) }
+    }
+    val casa: @Composable (Modifier) -> Unit = { mod ->
+        Button(enabled = collegato, onClick = { drone.tornaACasa { _, testo -> esito(testo) } },
+               modifier = mod) { Text(stringResource(R.string.vv_torna_a_casa)) }
+    }
+    val scambia: @Composable (Modifier) -> Unit = { mod ->
+        OutlinedButton(onClick = { mappa = !mappa }, modifier = mod) {
+            Text(stringResource(if (mappa) R.string.vv_video else R.string.vv_mappa))
+        }
+    }
+    val chiudiTasto: @Composable (Modifier) -> Unit = { mod ->
+        OutlinedButton(onClick = chiudi, modifier = mod) { Text(stringResource(R.string.vv_chiudi)) }
+    }
+    val nota: @Composable () -> Unit = {
+        Text(stringResource(R.string.vv_nota_tasto), style = MaterialTheme.typography.labelSmall,
+             color = Color.LightGray)
+    }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = chiudi,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
     ) {
         Surface(color = Color.Black, contentColor = Color.White, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val nd = "—"
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    DatoVolo(stringResource(R.string.vv_batteria), t.batteria?.let { "$it%" } ?: nd,
-                             allarme = (t.batteria ?: 100) <= 25)
-                    DatoVolo(stringResource(R.string.vv_quota), t.quota?.let { "${it.roundToInt()} m" } ?: nd)
-                    DatoVolo(stringResource(R.string.vv_velocita),
-                             t.velocita?.let { String.format(Locale.getDefault(), "%.1f m/s", it) } ?: nd)
-                    DatoVolo(stringResource(R.string.vv_distanza), t.distanza?.let { "${it.roundToInt()} m" } ?: nd)
-                    DatoVolo(stringResource(R.string.vv_gps), t.satelliti?.toString() ?: nd,
-                             allarme = t.satelliti != null && t.satelliti < 8)
-                    DatoVolo(stringResource(R.string.vv_tempo), tempoVolo(t.tempoVolo))
-                }
-                Box(Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp))) {
-                    if (mappa) {
-                        MappaVolo(rotta = rotta, perimetro = emptyList(), scatti = rotta, tratta = tratta,
-                                  volati = missione.raggiunto + 1, poi = poi, seguiCentroMappa = false,
-                                  inquadra = posDrone ?: rotta.firstOrNull(), posizioneDrone = posDrone,
-                                  satellite = true, disegno = false, vertici = emptyList(),
-                                  modifier = Modifier.fillMaxSize(), toccata = {}, verticeAggiunto = {}) { _ -> }
-                    } else {
-                        // il flusso si stacca quando la Surface sparisce (chiusura della vista o passaggio alla mappa)
-                        androidx.compose.ui.viewinterop.AndroidView(
-                            factory = { ctx ->
-                                android.view.SurfaceView(ctx).apply {
-                                    keepScreenOn = true
-                                    holder.addCallback(object : android.view.SurfaceHolder.Callback {
-                                        override fun surfaceCreated(h: android.view.SurfaceHolder) {}
-                                        override fun surfaceChanged(h: android.view.SurfaceHolder, f: Int, w: Int, alt: Int) {
-                                            drone.mostraVideo(h.surface, w, alt)
-                                        }
-                                        override fun surfaceDestroyed(h: android.view.SurfaceHolder) {
-                                            drone.nascondiVideo(h.surface)
-                                        }
-                                    })
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    if (t.rientro) {
-                        Text(stringResource(R.string.vv_in_rientro), color = Color.Yellow,
-                             style = MaterialTheme.typography.titleMedium,
-                             modifier = Modifier.align(Alignment.TopCenter).padding(8.dp))
+            if (orizzontale) {
+                Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    visuale(Modifier.weight(1f).fillMaxHeight())
+                    Column(Modifier.width(210.dp).fillMaxHeight().verticalScroll(rememberScrollState()),
+                           verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        dati.forEach { (etichetta, valore, allarme) -> DatoVolo(etichetta, valore, allarme) }
+                        avanzamento()
+                        ferma(Modifier.fillMaxWidth())
+                        casa(Modifier.fillMaxWidth())
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            scambia(Modifier.weight(1f)); chiudiTasto(Modifier.weight(1f))
+                        }
+                        nota()
                     }
                 }
-                if (missione.fase != FaseMissione.NESSUNA) {
-                    Text(stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti),
-                         style = MaterialTheme.typography.bodyMedium)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = collegato, onClick = { drone.fermaMissione { _, testo -> esito(testo) } },
-                           colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                           modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ferma)) }
-                    Button(enabled = collegato, onClick = { drone.tornaACasa { _, testo -> esito(testo) } },
-                           modifier = Modifier.weight(1f)) { Text(stringResource(R.string.vv_torna_a_casa)) }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { mappa = !mappa }, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(if (mappa) R.string.vv_video else R.string.vv_mappa))
+            } else {
+                Column(Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        dati.forEach { (etichetta, valore, allarme) -> DatoVolo(etichetta, valore, allarme) }
                     }
-                    OutlinedButton(onClick = chiudi, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.vv_chiudi))
+                    visuale(Modifier.fillMaxWidth().weight(1f))
+                    avanzamento()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ferma(Modifier.weight(1f)); casa(Modifier.weight(1f))
                     }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        scambia(Modifier.weight(1f)); chiudiTasto(Modifier.weight(1f))
+                    }
+                    nota()
                 }
-                Text(stringResource(R.string.vv_nota_tasto), style = MaterialTheme.typography.labelSmall,
-                     color = Color.LightGray)
             }
         }
     }

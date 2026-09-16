@@ -193,6 +193,10 @@ spento o il telecomando non è associato: un telecomando nuovo, come l'RC-N3, va
 in DJI Fly («…» → Controllo → Riassocia all'aeromobile, poi 4 secondi sul tasto di accensione del drone,
 finché fa due bip).
 
+Nella schermata Drone lo schermo si mette **in orizzontale da solo**, come sta il telefono nella pinza
+del telecomando, anche se la rotazione automatica è spenta: mappa e video a sinistra, comandi a destra.
+Uscendo dalla schermata il telefono torna a girare come prima.
+
 ### Disegnare l'area
 
 ![Mappa satellitare con la griglia di volo](img/drone-mappa.jpg)
