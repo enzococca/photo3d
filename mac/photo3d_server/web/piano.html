@@ -50,6 +50,38 @@
     </div>
   </section>
 
+  <section class="scheda" id="progetto">
+    <div class="riga fra">
+      <h2 data-t="progTitolo">Progetta il volo</h2>
+      <button id="progArea" title="">✏️ <span data-t="progArea">Disegna l’area</span></button>
+    </div>
+    <p class="messaggio" data-t="progSpiega">Dì che cosa vuoi ottenere: quota, sovrapposizioni e passate le sceglie il programma, e ti dice perché.</p>
+    <div class="riga tre">
+      <label title=""><span data-t="progObiettivo">Che cosa vuoi ottenere</span><select id="progObiettivo"></select></label>
+      <label title=""><span id="progUnita">Risoluzione</span><input id="progValore" type="number" min="0.1" max="50" step="0.1" value="2"></label>
+      <label class="spunta" title=""><input id="progSegui" type="checkbox"><span data-t="progSegui">segui il terreno</span></label>
+    </div>
+    <p class="messaggio" id="progNota"></p>
+    <div class="riga">
+      <button id="progFai" class="primario" title="">✨ <span data-t="progFai">Progetta il volo</span></button>
+      <button id="progTerreno" title="">⛰ <span data-t="progTerreno">Quote del terreno</span></button>
+      <label class="spunta" style="margin:0" id="progAiEtichetta" title=""><input id="progAi" type="checkbox"><span data-t="progAi">con l’AI</span></label>
+    </div>
+    <div id="progAiRiquadro" hidden>
+      <label class="fly-nomi"><span data-t="progRichiesta">Che cosa ti serve, a parole tue</span>
+        <textarea id="progRichiesta" rows="2" data-ph="progRichiestaPh" placeholder="es. un DEM a 4 cm e un’ortofoto ad alta risoluzione del tell, il terreno è mosso"></textarea></label>
+      <div class="riga" id="progChiaveRiga" hidden>
+        <input id="progChiave" type="password" autocomplete="off" spellcheck="false" data-ph="progChiavePh" placeholder="chiave Anthropic (sk-ant-…)">
+        <button id="progRegistra" data-t="progRegistra">Registra</button>
+      </div>
+      <div class="riga">
+        <span class="messaggio" id="progChiaveStato"></span>
+        <button id="progDimentica" hidden data-t="progDimentica">Dimentica la chiave</button>
+      </div>
+    </div>
+    <ul id="progMotivi" class="fly-esiti"></ul>
+  </section>
+
   <section class="scheda" id="djifly">
     <div class="riga fra">
       <h2 data-t="flyTitolo">Copia in DJI Fly</h2>

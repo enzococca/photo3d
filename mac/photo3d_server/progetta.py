@@ -1,0 +1,217 @@
+"""Dal risultato che vuoi al piano di volo.
+
+Scegli l'obiettivo (un'ortofoto a 2 cm, un modello del terreno a 5 cm, un modello 3D completo…) e
+qui si ricavano quota, sovrapposizioni, blocchi e, se il terreno è mosso, una quota per ogni punto
+che tiene costante la distanza dal suolo. È tutto calcolo ripetibile: l'intelligenza artificiale,
+quando la si usa, propone le scelte e poi passa comunque da qui per i numeri.
+"""
+from __future__ import annotations
+
+import math
+from typing import Optional
+
+from . import piano_volo as pv
+from . import terreno
+
+# La quota massima consentita in Europa senza autorizzazioni, e quella sotto cui non si progetta.
+QUOTA_MASSIMA = 120.0
+QUOTA_MINIMA = 10.0
+
+OBIETTIVI = [
+    {"id": "orto", "nome": "Ortofoto", "descrizione": "Una foto piana e georiferita: la risoluzione è il GSD.",
+     "nomeEn": "Orthophoto", "descrizioneEn": "A flat, georeferenced photo: the resolution is the GSD.",
+     "unita": "cm/px", "valore": 2.0, "minimo": 0.2, "massimo": 10.0, "obliqui": False},
+    {"id": "dem", "nome": "Modello del terreno (DEM)", "descrizione": "La maglia del terreno: serve un GSD più fine della cella.",
+     "nomeEn": "Terrain model (DEM)", "descrizioneEn": "The terrain mesh: the GSD must be finer than the cell.",
+     "unita": "cm", "valore": 5.0, "minimo": 1.0, "massimo": 50.0, "obliqui": False},
+    {"id": "modello3d", "nome": "Modello 3D completo", "descrizione": "Nadirale più due obliqui incrociati: volumi e pareti.",
+     "nomeEn": "Full 3D model", "descrizioneEn": "Nadir plus two crossed obliques: volumes and walls.",
+     "unita": "cm", "valore": 2.0, "minimo": 0.3, "massimo": 10.0, "obliqui": True},
+    {"id": "ispezione", "nome": "Ispezione ravvicinata", "descrizione": "Dettaglio fine su una struttura: quote basse, molte foto.",
+     "nomeEn": "Close inspection", "descrizioneEn": "Fine detail on a structure: low altitude, many shots.",
+     "unita": "cm/px", "valore": 0.5, "minimo": 0.1, "massimo": 3.0, "obliqui": True},
+    {"id": "ricognizione", "nome": "Ricognizione veloce", "descrizione": "Vedere tutto in poco tempo, con poca batteria.",
+     "nomeEn": "Quick survey", "descrizioneEn": "See everything in little time, on little battery.",
+     "unita": "cm/px", "valore": 5.0, "minimo": 1.0, "massimo": 20.0, "obliqui": False},
+    {"id": "gsd", "nome": "GSD a mano", "descrizione": "Decidi tu i centimetri per pixel.",
+     "nomeEn": "GSD by hand", "descrizioneEn": "You choose the centimetres per pixel.",
+     "unita": "cm/px", "valore": 2.0, "minimo": 0.1, "massimo": 20.0, "obliqui": False},
+]
+
+
+def obiettivo(id_: str) -> dict:
+    for o in OBIETTIVI:
+        if o["id"] == id_:
+            return o
+    raise ValueError(f"obiettivo sconosciuto: {id_}")
+
+
+def gsd_richiesto(id_: str, valore: float) -> float:
+    """I centimetri per pixel che servono per ottenere quel risultato."""
+    if valore <= 0:
+        raise ValueError("il valore dell'obiettivo dev'essere positivo")
+    if id_ == "dem":
+        return valore / 2.5        # una cella di DEM pulita vuole due-tre pixel per lato
+    if id_ == "modello3d":
+        return valore              # la risoluzione del modello segue il GSD
+    return valore                  # ortofoto, ispezione, ricognizione, GSD a mano
+
+
+def quota_per_gsd(cam: pv.Camera, gsd_cm: float, alta: bool) -> float:
+    """La quota che dà quel GSD con questa camera: l'inverso di Camera.gsd_cm()."""
+    return gsd_cm * cam.focale_mm * cam.pixel_per(alta) / (cam.larghezza_mm * 100.0)
+
+
+def _centro(area: list[pv.Punto]) -> pv.Punto:
+    return (sum(p[0] for p in area) / len(area), sum(p[1] for p in area) / len(area))
+
+
+def _orientamento_lato_lungo(area: list[pv.Punto]) -> int:
+    """La direzione delle strisciate: lungo il lato più lungo, meno virate e copertura più regolare."""
+    migliore, lungo = 0, -1.0
+    for a, b in zip(area, area[1:] + area[:1]):
+        d = pv.distanza(a, b)
+        if d > lungo:
+            lungo = d
+            dlat = (b[0] - a[0]) * 111_320.0
+            dlon = (b[1] - a[1]) * 111_320.0 * math.cos(math.radians(a[0]))
+            migliore = int(round(math.degrees(math.atan2(dlon, dlat)))) % 180
+    return migliore
+
+
+def quote_che_seguono_il_terreno(punti: list[pv.Punto], agl: float, quota_decollo: float,
+                                 quote_suolo: list[Optional[float]]) -> list[float]:
+    """La quota di ogni punto perché il drone resti a `agl` metri dal suolo.
+
+    Le quote del KMZ sono relative al punto di decollo: alla distanza dal suolo voluta si somma
+    quanto il terreno sale (o scende) rispetto al decollo. Si resta comunque dentro i limiti.
+    """
+    fuori = []
+    for suolo in quote_suolo:
+        if suolo is None:
+            fuori.append(agl)
+            continue
+        h = agl + (suolo - quota_decollo)
+        fuori.append(round(min(QUOTA_MASSIMA, max(QUOTA_MINIMA, h)), 1))
+    return fuori
+
+
+def progetta(area: list[pv.Punto], id_obiettivo: str, valore: float, camera: str = "mini4pro",
+             alta: bool = True, minuti_batteria: float = 18.0, segui_terreno: bool = False,
+             modo: str = "per_punto", decollo: Optional[pv.Punto] = None,
+             nome: str = "Piano progettato", quote_suolo: Optional[dict] = None) -> dict:
+    """Il piano completo per quell'obiettivo, con il perché di ogni scelta."""
+    if len(area) < 3:
+        raise ValueError("l'area ha bisogno di almeno tre vertici")
+    o = obiettivo(id_obiettivo)
+    cam = pv.camera(camera)
+    gsd = gsd_richiesto(id_obiettivo, valore)
+    quota = quota_per_gsd(cam, gsd, alta)
+    motivi: list[str] = []
+    if quota > QUOTA_MASSIMA:
+        motivi.append(f"Con {gsd:.2f} cm/px servirebbero {quota:.0f} m: oltre i {QUOTA_MASSIMA:.0f} m consentiti, "
+                      f"quota portata al massimo (GSD reale {cam.gsd_cm(QUOTA_MASSIMA, alta):.2f} cm/px).")
+        quota = QUOTA_MASSIMA
+    if quota < QUOTA_MINIMA:
+        motivi.append(f"Quota alzata a {QUOTA_MINIMA:.0f} m per sicurezza (GSD reale {cam.gsd_cm(QUOTA_MINIMA, alta):.2f} cm/px).")
+        quota = QUOTA_MINIMA
+    quota = round(quota, 1)
+    gsd_reale = cam.gsd_cm(quota, alta)
+    orientamento = _orientamento_lato_lungo(area)
+    motivi.insert(0, f"{o['nome']} a {valore:g} {o['unita']}: serve un GSD di {gsd:.2f} cm/px, "
+                     f"cioè {quota:g} m con {cam.nome} ({gsd_reale:.2f} cm/px reali).")
+
+    avanti, lato = (80, 70) if not o["obliqui"] else (85, 75)
+    blocchi = [{
+        "tipo": "griglia", "nome": "A nadirale", "area": [list(p) for p in area], "quota": quota,
+        "inclinazione": -90, "avanti": avanti, "lato": lato, "orientamento": orientamento,
+        "velocita": 5.0, "modo": modo, "alta": alta, "attivo": True,
+    }]
+    motivi.append(f"Strisciate a {orientamento}°, lungo il lato più lungo dell'area, "
+                  f"sovrapposizione {avanti}% avanti e {lato}% laterale.")
+    if o["obliqui"]:
+        for nome_b, direzione in (("B obliquo", orientamento), ("C obliquo", (orientamento + 90) % 180)):
+            blocchi.append({
+                "tipo": "griglia", "nome": f"{nome_b} {direzione}°", "area": [list(p) for p in area],
+                "quota": quota, "inclinazione": -45, "avanti": 85, "lato": 75, "orientamento": direzione,
+                "velocita": 4.5, "modo": modo, "alta": False, "attivo": True,
+            })
+        motivi.append("Due passate oblique incrociate a 45°, che vedono le pareti verticali: senza di quelle "
+                      "il modello 3D resta piatto sui fianchi.")
+
+    piano = {"nome": nome, "camera": camera, "alta": alta, "minutiBatteria": minuti_batteria,
+             "blocchi": blocchi, "obiettivo": {"id": id_obiettivo, "valore": valore, "gsd": round(gsd_reale, 2)}}
+    if decollo:
+        piano["decollo"] = list(decollo)
+
+    if segui_terreno:
+        try:
+            esito = applica_terreno(piano)
+            motivi.append(f"Il volo segue il terreno: ogni punto ha la sua quota rispetto al decollo "
+                          f"({esito['quotaDecollo']:g} m sul mare), così la distanza dal suolo — e quindi il GSD — "
+                          f"resta la stessa anche dove il terreno sale. Quote da {esito['minima']:g} a "
+                          f"{esito['massima']:g} m.")
+        except (terreno.ErroreTerreno, OSError) as e:
+            motivi.append(f"Quote del terreno non disponibili ({e}): il volo resta a quota costante. "
+                          f"Si può riprovare quando c'è rete.")
+    conti = pv.calcola(piano)
+    tot = conti["totale"]
+    motivi.append(f"Vengono {tot['scatti']} scatti in {tot['minuti']:.0f} minuti, "
+                  f"{tot['batterie']:.1f} batterie e {tot['km']:.1f} km di volo.")
+    if tot["batterie"] > 6:
+        motivi.append("Sono tante batterie: conviene restringere l'area, accettare un GSD più grosso "
+                      "o dividere il lavoro in più giornate.")
+    return {"piano": piano, "motivi": motivi, "conti": conti, "gsd": round(gsd_reale, 2), "quota": quota}
+
+
+def applica_terreno(piano: dict, z: int = terreno.ZOOM) -> dict:
+    """Dà a ogni waypoint la sua quota, per restare alla stessa distanza dal suolo.
+
+    Le quote del terreno arrivano dalle tegole aperte; il punto di decollo fa da riferimento, perché
+    è a quello che il drone riferisce le sue quote. Si lavora per blocco: sono le tratte a tagliare
+    poi le quote insieme ai punti.
+    """
+    blocchi = piano.get("blocchi", [])
+    riferimento = pv.decollo_del_piano(piano)
+    if riferimento is None:
+        for b in blocchi:
+            if pv.attivo(b):
+                p, _ = pv.percorso_da_blocco(b, piano)
+                if p.punti:
+                    riferimento = p.punti[0]
+                    break
+    if riferimento is None:
+        raise ValueError("il piano non ha punti su cui misurare il terreno")
+    suolo_decollo = terreno.quota(riferimento[0], riferimento[1], z)
+    if suolo_decollo is None:
+        raise terreno.ErroreTerreno("quota del decollo non disponibile")
+    tutte: list[float] = []
+    punti = 0
+    for b in blocchi:
+        if not pv.attivo(b):
+            continue
+        p, _ = pv.percorso_da_blocco(b, piano)
+        if not p.punti:
+            continue
+        suolo = terreno.quote_dei_punti(p.punti, z)
+        quote = quote_che_seguono_il_terreno(p.punti, float(b.get("quota", p.quota)), suolo_decollo, suolo)
+        b["quote"] = quote
+        tutte += quote
+        punti += len(p.punti)
+    if not tutte:
+        raise ValueError("nessun blocco acceso da far seguire al terreno")
+    piano["seguiTerreno"] = True
+    piano["quotaDecollo"] = round(suolo_decollo, 1)
+    return {"punti": punti, "quotaDecollo": round(suolo_decollo, 1),
+            "minima": round(min(tutte), 1), "massima": round(max(tutte), 1)}
+
+
+def togli_terreno(piano: dict) -> dict:
+    """Torna al volo a quota costante: via le quote per punto da ogni blocco."""
+    quanti = 0
+    for b in piano.get("blocchi", []):
+        if b.pop("quote", None):
+            quanti += 1
+    piano.pop("seguiTerreno", None)
+    piano.pop("quotaDecollo", None)
+    return {"blocchi": quanti}

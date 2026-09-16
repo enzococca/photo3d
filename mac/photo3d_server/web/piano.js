@@ -158,6 +158,46 @@
     s_duplica: ['Copia il blocco con gli stessi parametri: comodo per la stessa area a un’altra quota o inclinazione', 'Copies the block with the same parameters: handy for the same area at another altitude or pitch'],
     s_togli: ['Elimina il blocco dal piano', 'Removes the block from the plan'],
     s_stats: ['Scatti, minuti e batterie di questo blocco; le tratte sono i pezzi che stanno in una batteria', 'Shots, minutes and batteries of this block; legs are the pieces that fit one battery'],
+    // progettista: dagli obiettivi al volo, col terreno e con l'AI
+    progTitolo: ['Progetta il volo', 'Design the flight'], progArea: ['Disegna l’area', 'Draw the area'],
+    progSpiega: ['Dì che cosa vuoi ottenere: quota, sovrapposizioni e passate le sceglie il programma, e ti dice perché.',
+                 'Say what you want to obtain: altitude, overlaps and passes are chosen for you, with the reasons.'],
+    progObiettivo: ['Che cosa vuoi ottenere', 'What you want to obtain'], progValore: ['Risoluzione', 'Resolution'],
+    progSegui: ['segui il terreno', 'follow the terrain'], progFai: ['Progetta il volo', 'Design the flight'],
+    progTerreno: ['Quote del terreno', 'Terrain elevations'], progAi: ['con l’AI', 'with AI'],
+    progRichiesta: ['Che cosa ti serve, a parole tue', 'What you need, in your own words'],
+    progRichiestaPh: ['es. un DEM a 4 cm e un’ortofoto ad alta risoluzione del tell, il terreno è mosso',
+                      'e.g. a 4 cm DEM and a high-resolution orthophoto of the mound, the ground is uneven'],
+    progChiavePh: ['chiave Anthropic (sk-ant-…)', 'Anthropic key (sk-ant-…)'],
+    progRegistra: ['Registra', 'Save'], progDimentica: ['Dimentica la chiave', 'Forget the key'],
+    progServeArea: ['Disegna prima l’area: «Disegna l’area», poi clicca sulla mappa gli angoli.',
+                    'Draw the area first: “Draw the area”, then click the corners on the map.'],
+    progLavoro: ['Progetto il volo…', 'Designing the flight…'], progLavoroAi: ['Chiedo a Claude…', 'Asking Claude…'],
+    progConferma: ['Sostituisco i blocchi del piano con quelli progettati?', 'Replace the plan’s blocks with the designed ones?'],
+    progFatto: ['Volo progettato: %1 blocchi · %2 scatti · %3 batterie · GSD %4 cm/px', 'Flight designed: %1 blocks · %2 shots · %3 batteries · GSD %4 cm/px'],
+    progTerrenoRiga: ['Terreno: da %1 a %2 m sul mare · dislivello %3 m · pendenza %4° · %5 ettari',
+                      'Terrain: from %1 to %2 m a.s.l. · %3 m of relief · %4° slope · %5 hectares'],
+    progSeguiOk: ['Il volo segue il terreno: quote da %1 a %2 m, decollo a %3 m sul mare',
+                  'The flight follows the terrain: heights from %1 to %2 m, take-off at %3 m a.s.l.'],
+    progSeguiVia: ['Volo a quota costante', 'Flight at constant height'],
+    progChiaveOk: ['Chiave registrata (…%1), tenuta in %2', 'Key saved (…%1), kept in %2'],
+    progChiaveAmbiente: ['Chiave presa dall’ambiente (ANTHROPIC_API_KEY, …%1)', 'Key taken from the environment (ANTHROPIC_API_KEY, …%1)'],
+    progChiaveNo: ['La chiave Anthropic si registra una volta sola e resta su questo computer.',
+                   'The Anthropic key is saved once and stays on this computer.'],
+    progChiaveTolta: ['Chiave dimenticata', 'Key forgotten'],
+    s_progArea: ['Aggiunge una griglia e ti fa disegnare l’area sulla mappa: è quella su cui si progetta il volo',
+                 'Adds a grid and lets you draw the area on the map: the flight is designed on it'],
+    s_progObiettivo: ['Il risultato che ti serve: da qui escono quota, sovrapposizioni e passate oblique',
+                      'The result you need: altitude, overlaps and oblique passes follow from it'],
+    s_progValore: ['Quanto fine deve venire: centimetri per pixel dell’ortofoto, o centimetri di cella del modello',
+                   'How fine it must be: centimetres per pixel of the orthophoto, or model cell size in centimetres'],
+    s_progSegui: ['Ogni waypoint prende la sua quota, misurata sulle quote libere di AWS: il drone resta alla stessa distanza dal suolo e il dettaglio non cambia in salita',
+                  'Each waypoint gets its own height from AWS open elevation tiles: the drone keeps the same distance from the ground, so detail does not change uphill'],
+    s_progFai: ['Calcola il volo per l’obiettivo scelto e sostituisce i blocchi del piano', 'Computes the flight for the chosen objective and replaces the plan’s blocks'],
+    s_progTerreno: ['Scarica le quote dell’area disegnata (tegole libere di AWS, niente chiavi) e dice dislivello e pendenza',
+                    'Fetches the elevations of the drawn area (AWS open tiles, no keys) and reports relief and slope'],
+    s_progAi: ['Claude legge area, terreno e camera e propone il volo per quel che chiedi a parole; i numeri li rifà comunque il programma',
+               'Claude reads area, terrain and camera and proposes the flight for what you ask in words; the numbers are recomputed here anyway'],
     // simulazione
     simula: ['Simulazione del volo', 'Flight simulation'], decollo: ['Decollo sulla mappa', 'Take-off on the map'],
     simAvvia: ['Simula', 'Simulate'], simPausa: ['Pausa', 'Pause'], simFerma: ['Ferma', 'Stop'], simSegui: ['segui il drone', 'follow the drone'],
@@ -179,6 +219,7 @@
     minuti: 's_minuti', alta: 's_alta', importa: 's_importa', vai: 's_vai', piuGriglia: 's_piuGriglia', piuAnello: 's_piuAnello',
     piuPercorso: 's_piuPercorso', nuovo: 's_nuovo', decollo: 's_decollo', simAvvia: 's_simAvvia', simVelocita: 's_simVelocita', doveSono: 's_doveSono',
     decolliOttimizza: 's_decolliOttimizza', decolliTogliTutti: 's_decolliTogliTutti', simRegistraEtichetta: 's_simRegistra', videoMp4: 's_videoMp4',
+    progArea: 's_progArea', progFai: 's_progFai', progTerreno: 's_progTerreno', progAiEtichetta: 's_progAi',
     flyCerca: 's_flyCerca', flyCopia: 's_flyCopia', flyZip: 's_flyZip', flyPercorso: 's_flyPercorso' };
   Object.entries(suggerimenti).forEach(([id, k]) => { const el = document.getElementById(id); if (el) el.title = t(k); });
   document.querySelectorAll('[data-esporta]').forEach(b => { b.title = t('s_' + b.dataset.esporta); });
@@ -1125,6 +1166,141 @@
     try { await flyTratteDelPiano(); flyRendi(); } catch (e) { /* il messaggio lo dà già il ricalcolo */ }
   });
 
+  // ---------------------------------------------------------------- progettista: obiettivo, terreno, AI
+  // L'utente dice che cosa vuole ottenere; il server calcola quota, sovrapposizioni e passate, e
+  // spiega ogni scelta. Con l'AI accesa Claude sceglie per primo, ma i numeri li rifà il server.
+  let obiettivi = [];
+  const nomeObiettivo = o => (IT ? o.nome : (o.nomeEn || o.nome));
+  const spiegaObiettivo = o => (IT ? o.descrizione : (o.descrizioneEn || o.descrizione));
+  const obiettivoScelto = () => obiettivi.find(o => o.id === $('progObiettivo').value) || obiettivi[0];
+
+  function progAggiornaObiettivo() {
+    const o = obiettivoScelto();
+    if (!o) return;
+    $('progUnita').textContent = `${t('progValore')} (${o.unita})`;
+    const v = $('progValore');
+    v.min = o.minimo; v.max = o.massimo; v.step = o.minimo < 1 ? 0.1 : 0.5;
+    if (!(parseFloat(v.value) >= o.minimo && parseFloat(v.value) <= o.massimo)) v.value = o.valore;
+    $('progNota').textContent = spiegaObiettivo(o);
+  }
+
+  function progArea() {
+    // l'area su cui progettare: quella del blocco scelto se è una griglia disegnata, se no la prima che c'è
+    const b = piano.blocchi[scelto];
+    if (b && b.tipo === 'griglia' && (b.area || []).length >= 3) return b.area;
+    const g = piano.blocchi.find(x => x.tipo === 'griglia' && (x.area || []).length >= 3);
+    return g ? g.area : null;
+  }
+
+  function progMostraMotivi(motivi, ai = false, avvertenze = []) {
+    $('progMotivi').innerHTML = (motivi || []).map(m => {
+      const classe = avvertenze.includes(m) ? 'avviso' : (ai && m === motivi[0] ? 'ai' : '');
+      return `<li class="${classe}">${m.replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</li>`;
+    }).join('');
+  }
+
+  function progLavora(sì) { $('progetto').classList.toggle('lavora', sì); }
+
+  async function progChiediPiano() {
+    const area = progArea();
+    if (!area) { messaggio(t('progServeArea'), true); return; }
+    const conAi = $('progAi').checked;
+    if (piano.blocchi.length && !confirm(t('progConferma'))) return;
+    messaggio(t(conAi ? 'progLavoroAi' : 'progLavoro'));
+    progLavora(true);
+    try {
+      const corpo = {
+        area, camera: piano.camera, minutiBatteria: piano.minutiBatteria, nome: piano.nome || $('nome').value || '',
+        decollo: piano.decollo || null, modo: 'per_punto',
+      };
+      let r;
+      if (conAi) {
+        r = await json('/api/piano/ai/consiglia', Object.assign(corpo, { richiesta: $('progRichiesta').value }));
+      } else {
+        r = await json('/api/piano/progetta', Object.assign(corpo, {
+          obiettivo: $('progObiettivo').value, valore: parseFloat($('progValore').value),
+          alta: $('alta').checked, seguiTerreno: $('progSegui').checked,
+        }));
+      }
+      const fatto = r.piano;
+      piano = Object.assign({}, piano, {
+        alta: fatto.alta, blocchi: fatto.blocchi, obiettivo: fatto.obiettivo,
+        seguiTerreno: fatto.seguiTerreno, quotaDecollo: fatto.quotaDecollo,
+      });
+      if (!piano.seguiTerreno) { delete piano.seguiTerreno; delete piano.quotaDecollo; }
+      $('alta').checked = !!fatto.alta;
+      $('progSegui').checked = !!fatto.seguiTerreno;
+      if (conAi && fatto.obiettivo) {           // l'AI ha scelto: il menu mostra la sua scelta
+        $('progObiettivo').value = fatto.obiettivo.id;
+        $('progValore').value = fatto.obiettivo.valore;
+        progAggiornaObiettivo();
+      }
+      progMostraMotivi(r.motivi, conAi, (r.ai && r.ai.avvertenze) || []);
+      scelto = 0; modoMappa = null; istruzione();
+      rendi(); ricalcola(); inquadra();
+      const tot = r.conti.totale;
+      messaggio(t('progFatto', piano.blocchi.length, tot.scatti, num(tot.batterie), num(r.gsd, 2)));
+    } catch (e) { messaggio(t('errore', e.message), true); }
+    finally { progLavora(false); }
+  }
+
+  async function progQuoteTerreno() {
+    const area = progArea();
+    if (!area) { messaggio(t('progServeArea'), true); return; }
+    progLavora(true);
+    try {
+      const d = await json('/api/piano/terreno', { area });
+      $('progNota').textContent = t('progTerrenoRiga', num(d.minima, 0), num(d.massima, 0), num(d.dislivello, 0),
+                                    num(d.pendenzaGradi, 1), num(d.ettari, 1));
+      messaggio(d.fonte || '');
+    } catch (e) { messaggio(t('errore', e.message), true); }
+    finally { progLavora(false); }
+  }
+
+  async function progSeguiTerreno(acceso) {
+    if (!piano.blocchi.length) return;           // senza blocchi vale solo come scelta per il prossimo piano
+    progLavora(true);
+    try {
+      const r = await json('/api/piano/terreno/applica', { piano, attivo: acceso });
+      piano = r.piano;
+      if (!acceso) { delete piano.seguiTerreno; delete piano.quotaDecollo; }
+      messaggio(acceso ? t('progSeguiOk', num(r.terreno.minima, 0), num(r.terreno.massima, 0), num(r.terreno.quotaDecollo, 0))
+                       : t('progSeguiVia'));
+      rendi(); ricalcola();
+    } catch (e) {
+      $('progSegui').checked = !acceso;
+      messaggio(t('errore', e.message), true);
+    } finally { progLavora(false); }
+  }
+
+  async function progStatoAi() {
+    try {
+      const s = await (await api('/api/piano/ai')).json();
+      $('progChiaveRiga').hidden = s.pronta;
+      $('progDimentica').hidden = !s.pronta || s.origine === 'ambiente';
+      $('progChiaveStato').textContent = !s.pronta ? t('progChiaveNo')
+        : (s.origine === 'ambiente' ? t('progChiaveAmbiente', s.coda) : t('progChiaveOk', s.coda, s.file));
+    } catch (e) { $('progChiaveStato').textContent = t('errore', e.message); }
+  }
+
+  $('progObiettivo').onchange = progAggiornaObiettivo;
+  $('progArea').onclick = () => { nuovoBlocco('griglia'); };
+  $('progFai').onclick = progChiediPiano;
+  $('progTerreno').onclick = progQuoteTerreno;
+  $('progSegui').onchange = e => progSeguiTerreno(e.target.checked);
+  $('progAi').onchange = e => { $('progAiRiquadro').hidden = !e.target.checked; if (e.target.checked) progStatoAi(); };
+  $('progRegistra').onclick = async () => {
+    try {
+      await json('/api/piano/ai/chiave', { chiave: $('progChiave').value });
+      $('progChiave').value = '';
+      await progStatoAi();
+    } catch (e) { $('progChiaveStato').textContent = t('errore', e.message); }
+  };
+  $('progDimentica').onclick = async () => {
+    try { await api('/api/piano/ai/chiave', { method: 'DELETE' }); messaggio(t('progChiaveTolta')); await progStatoAi(); }
+    catch (e) { $('progChiaveStato').textContent = t('errore', e.message); }
+  };
+
   // ---------------------------------------------------------------- piani sul server
   async function elencaSalvati() {
     try {
@@ -1185,6 +1361,12 @@
         + `<optgroup label="${t('gruppoFly')}">${gruppo('fly')}</optgroup>`
         + `<optgroup label="${t('gruppoAltro')}">${gruppo('altro')}</optgroup>`;
       aggiornaCamera();
+    } catch (e) { messaggio(t('errore', e.message), true); }
+    try {
+      obiettivi = await (await api('/api/piano/obiettivi')).json();
+      $('progObiettivo').innerHTML = obiettivi.map(o => `<option value="${o.id}">${nomeObiettivo(o)}</option>`).join('');
+      progAggiornaObiettivo();
+      $('progSegui').checked = !!piano.seguiTerreno;
     } catch (e) { messaggio(t('errore', e.message), true); }
     await elencaSalvati();
     scelto = piano.blocchi.length ? 0 : -1;

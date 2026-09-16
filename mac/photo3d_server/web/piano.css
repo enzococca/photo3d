@@ -74,3 +74,13 @@ h3 { font-size: 13px; margin: 8px 0 0; }
 .fly-esiti li { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fly-esiti li.male { color: #d32f2f; }
 .fly-nome-dji { font-size: 11px; color: #555; white-space: nowrap; }
+
+/* il progettista: obiettivi, terreno, AI */
+#progetto textarea { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
+#progChiave { flex: 1; font-family: ui-monospace, Menlo, monospace; }
+#progMotivi li { white-space: normal; padding: 2px 0 2px 14px; text-indent: -14px; }
+#progMotivi li::before { content: "· "; color: var(--accento); }
+#progMotivi li.ai::before { content: "✨ "; }
+#progMotivi li.avviso::before { content: "⚠ "; }
+#progMotivi li.avviso { color: var(--avviso); }
+#progetto.lavora { opacity: .6; pointer-events: none; }

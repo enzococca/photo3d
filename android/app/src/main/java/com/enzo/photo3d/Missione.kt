@@ -163,7 +163,21 @@ data class Percorso(
     val intervalloMinimo: Double = 2.0,
     /** Gli scatti annunciati dal file da cui il percorso è stato importato, se c'erano. */
     val scattiDichiarati: Int? = null,
+    /**
+     * Il volo che segue il terreno: una quota per ogni punto invece della sola [quota]. Il KMZ le
+     * scrive punto per punto (wpml:executeHeight), così il dettaglio non cambia dove il suolo sale.
+     */
+    val quote: List<Double>? = null,
 ) {
+    /** La quota di un waypoint: la sua, se il volo segue il terreno; altrimenti quella unica. */
+    fun quotaDelPunto(i: Int): Double = quote?.getOrNull(i) ?: quota
+
+    /** La quota più alta davvero volata: seguendo il terreno non è quella nominale. */
+    val quotaMassima: Double get() = quote?.maxOrNull() ?: quota
+
+    /** Le quote di un pezzo di rotta: tagliate come i punti, o nessuna se il volo è piano. */
+    private fun quoteDa(da: Int, a: Int): List<Double>? = quote?.subList(da, a)
+
     val lunghezzaMetri: Double get() = lunghezzaMetri(punti)
 
     /** Le svolte vere del percorso: dove la rotta cambia direzione di più di un metro. */
@@ -204,7 +218,7 @@ data class Percorso(
     fun batterie(minutiBatteria: Double): Double = minuti() / max(minutiBatteria, 1.0)
 
     fun avvisi(minutiBatteria: Double): List<Avviso> = buildList {
-        if (quota > 120.0) add(Avviso.QUOTA_OLTRE_120)
+        if (quotaMassima > 120.0) add(Avviso.QUOTA_OLTRE_120)
         if (velocitaEffettiva < velocita - 0.05) add(Avviso.VELOCITA_RIDOTTA)
         if (tratte(minutiBatteria).size > 1) add(Avviso.PIU_TRATTE)
         if (punti.size < 2) add(Avviso.PUNTI_POCHI)
@@ -248,7 +262,7 @@ data class Percorso(
         return intervalli.mapIndexed { k, (da, a) ->
             Tratta(k + 1, intervalli.size, da, a,
                    copy(nome = if (intervalli.size == 1) nome else "$nome ${k + 1}/${intervalli.size}",
-                        punti = punti.subList(da, a + 1), scattiDichiarati = null))
+                        punti = punti.subList(da, a + 1), quote = quoteDa(da, a + 1), scattiDichiarati = null))
         }
     }
 
@@ -260,8 +274,13 @@ data class Percorso(
     fun daRipresa(raggiunto: Int, doveEra: PuntoVolo? = null, margineMetri: Double = 20.0): Percorso {
         if (punti.size < 2) return this
         val i = raggiunto.coerceIn(0, punti.lastIndex)
-        if (modoScatto == ModoScatto.PER_PUNTO) return copy(punti = punti.subList(i, punti.size))
-        if (i >= punti.lastIndex) return copy(punti = punti.subList(punti.lastIndex - 1, punti.size))
+        if (modoScatto == ModoScatto.PER_PUNTO) {
+            return copy(punti = punti.subList(i, punti.size), quote = quoteDa(i, punti.size))
+        }
+        if (i >= punti.lastIndex) {
+            return copy(punti = punti.subList(punti.lastIndex - 1, punti.size),
+                        quote = quoteDa(punti.lastIndex - 1, punti.size))
+        }
         val a = punti[i]
         val b = punti[i + 1]
         if (doveEra != null) {
@@ -269,11 +288,16 @@ data class Percorso(
             if (distanza < 30.0 && t > 0.0 && t < 1.0) {
                 val indietro = (t - margineMetri / max(distanzaMetri(a, b), 1.0)).coerceAtLeast(0.0)
                 if (indietro > 0.0) {
-                    return copy(punti = listOf(interpola(a, b, indietro)) + punti.subList(i + 1, punti.size))
+                    // il punto nuovo sta fra i e i+1: la sua quota si interpola come la posizione
+                    val quoteRipresa = quote?.let {
+                        listOf(it[i] + (it[i + 1] - it[i]) * indietro) + it.subList(i + 1, it.size)
+                    }
+                    return copy(punti = listOf(interpola(a, b, indietro)) + punti.subList(i + 1, punti.size),
+                                quote = quoteRipresa)
                 }
             }
         }
-        return copy(punti = punti.subList(i, punti.size))
+        return copy(punti = punti.subList(i, punti.size), quote = quoteDa(i, punti.size))
     }
 }
 
@@ -451,14 +475,14 @@ object Wpml {
             append("        <wpml:index>$i</wpml:index>\n")
             if (template && codici.enterprise) {
                 // la quota nella forma della specifica WPML per il template degli Enterprise
-                append("        <wpml:ellipsoidHeight>${num(p.quota)}</wpml:ellipsoidHeight>\n")
-                append("        <wpml:height>${num(p.quota)}</wpml:height>\n")
+                append("        <wpml:ellipsoidHeight>${num(p.quotaDelPunto(i))}</wpml:ellipsoidHeight>\n")
+                append("        <wpml:height>${num(p.quotaDelPunto(i))}</wpml:height>\n")
                 append("        <wpml:useGlobalHeight>0</wpml:useGlobalHeight>\n")
                 append("        <wpml:useGlobalSpeed>0</wpml:useGlobalSpeed>\n")
                 append("        <wpml:useGlobalHeadingParam>0</wpml:useGlobalHeadingParam>\n")
                 append("        <wpml:useGlobalTurnParam>0</wpml:useGlobalTurnParam>\n")
             }
-            append("        <wpml:executeHeight>${num(p.quota)}</wpml:executeHeight>\n")
+            append("        <wpml:executeHeight>${num(p.quotaDelPunto(i))}</wpml:executeHeight>\n")
             append("        <wpml:waypointSpeed>${num(v)}</wpml:waypointSpeed>\n")
             append("        <wpml:waypointHeadingParam>\n")
             append("          <wpml:waypointHeadingMode>${heading(p)}</wpml:waypointHeadingMode>\n")
@@ -555,10 +579,11 @@ object Kml {
             val descrizione = String.format(Locale.US,
                 "quota %s m, camera %s gradi, %d scatti, %.0f min, velocita %s m/s%s",
                 Wpml.num(p.quota), Wpml.num(p.inclinazione), p.scatti(), p.minuti(), Wpml.num(p.velocitaEffettiva),
-                p.intervallo?.let { ", scatto ogni ${Wpml.num(it)} s" } ?: ", uno scatto per punto")
+                p.intervallo?.let { ", scatto ogni ${Wpml.num(it)} s" } ?: ", uno scatto per punto") +
+                (p.quote?.let { ", segue il terreno da ${Wpml.num(it.min())} a ${Wpml.num(it.max())} m" } ?: "")
             append("<Placemark><name>${Wpml.xml(p.nome)}</name><description>${Wpml.xml(descrizione)}</description>\n")
             append("<LineString><altitudeMode>relativeToGround</altitudeMode><tessellate>1</tessellate><coordinates>")
-            p.punti.forEach { append(String.format(Locale.US, "%.7f,%.7f,%s ", it.lon, it.lat, Wpml.num(p.quota))) }
+            p.punti.forEachIndexed { i, it -> append(String.format(Locale.US, "%.7f,%.7f,%s ", it.lon, it.lat, Wpml.num(p.quotaDelPunto(i)))) }
             append("</coordinates></LineString></Placemark>\n")
             p.poi?.let {
                 append("<Placemark><name>${Wpml.xml(p.nome)} - centro</name><Point><coordinates>")
@@ -642,9 +667,10 @@ object LettorePiani {
             if (elementi(pm, "actionActuatorFunc").any { it.textContent.trim() == "takePhoto" }) conScatto = true
         }
         if (punti.size < 2) return PianiImportati(emptyList(), emptyList())
+        val perPunto = quotePerPunto(quote, punti)
         val quota = if (quote.isEmpty()) 50.0 else quote.sorted()[quote.size / 2]
         val percorso = Percorso(
-            nome = nome, punti = punti, quota = quota, inclinazione = inclinazione ?: -90.0,
+            nome = nome, punti = punti, quota = quota, quote = perPunto, inclinazione = inclinazione ?: -90.0,
             velocita = velocita ?: 5.0,
             passoFoto = camera.improntaCortaMetri(quota) * (1 - sovrapposizioneAvanti),
             modoScatto = if (conScatto) ModoScatto.PER_PUNTO else ModoScatto.INTERVALLO,
@@ -673,7 +699,8 @@ object LettorePiani {
                                        inclinazione = numeroDopo(descrizione, "camera"),
                                        velocita = numeroDopo(descrizione, "velocit"),
                                        scatti = numeroDopo(descrizione, "scatti", prima = true)?.roundToInt(),
-                                       camera, sovrapposizioneAvanti, altaRisoluzione, mira = mira(descrizione))
+                                       camera, sovrapposizioneAvanti, altaRisoluzione, mira = mira(descrizione),
+                                       quote = quotePerPunto(letti.map { it.second }, letti.map { it.first }))
             }
             elementi(pm, "Polygon").forEach { poligono ->
                 val esterno = elementi(poligono, "outerBoundaryIs").firstOrNull() ?: poligono
@@ -751,15 +778,27 @@ object LettorePiani {
 
     /** Una traccia chiusa è un anello, anche disegnato a mano con pochi vertici: si vola guardando
      *  il centro, o la mira se il file la porta. */
+    /**
+     * Le quote lette punto per punto valgono solo se ci sono tutte e cambiano davvero: un volo
+     * piano non se le porta dietro, e una quota sola per tutti è già quella nominale.
+     */
+    fun quotePerPunto(quote: List<Double?>, punti: List<PuntoVolo>): List<Double>? {
+        if (quote.size != punti.size || quote.any { it == null || it <= 0.5 }) return null
+        val valori = quote.filterNotNull()
+        return if ((valori.max() - valori.min()) > 2.0) valori else null
+    }
+
     private fun costruisci(nome: String, punti: List<PuntoVolo>, quota: Double, inclinazione: Double?,
                            velocita: Double?, scatti: Int?, camera: ProfiloCamera,
-                           sovrapposizioneAvanti: Double, altaRisoluzione: Boolean, mira: PuntoVolo? = null): Percorso {
+                           sovrapposizioneAvanti: Double, altaRisoluzione: Boolean, mira: PuntoVolo? = null,
+                           quote: List<Double>? = null): Percorso {
         val chiuso = punti.size >= 4 && distanzaMetri(punti.first(), punti.last()) < 3.0
-        val puliti = semplifica(punti, 1.0)
+        // con una quota per punto la rotta non si semplifica: togliere un punto toglierebbe la sua quota
+        val puliti = if (quote != null) punti else semplifica(punti, 1.0)
         // il centro dell'anello si calcola senza il punto di chiusura, che altrimenti pesa doppio
         val anello = if (chiuso) punti.dropLast(1) else punti
         return Percorso(
-            nome = nome, punti = puliti, quota = quota, inclinazione = inclinazione ?: -90.0,
+            nome = nome, punti = puliti, quota = quota, quote = quote, inclinazione = inclinazione ?: -90.0,
             velocita = velocita ?: 5.0,
             passoFoto = camera.improntaCortaMetri(quota) * (1 - sovrapposizioneAvanti),
             modoScatto = ModoScatto.INTERVALLO,

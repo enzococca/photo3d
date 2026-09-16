@@ -277,6 +277,59 @@ apre ovunque e si stampa; **Mappe delle tratte** è lo zip delle sole immagini, 
 mostrare a chi vola. Le mappe usano le stesse foto satellitari del pianificatore, quindi servono
 la rete e qualche secondo.
 
+### Progetta il volo: dagli obiettivi al piano (e l'AI, se la vuoi)
+
+Nel pianificatore, sopra «Copia in DJI Fly», c'è il riquadro **Progetta il volo**: invece di
+scegliere a mano quota e sovrapposizioni, dici **che cosa vuoi ottenere** e il programma calcola il
+resto, spiegando ogni scelta.
+
+1. **Disegna l'area** (il bottone in alto nel riquadro): clicca sulla mappa gli angoli, poi Fine.
+2. Scegli l'obiettivo dal menu:
+   - **Ortofoto** — la risoluzione è il GSD, in centimetri per pixel;
+   - **Modello del terreno (DEM)** — i centimetri della cella; il GSD viene più fine, perché una
+     cella pulita vuole due o tre pixel per lato;
+   - **Modello 3D completo** — nadirale più **due passate oblique incrociate a 45°**, che vedono le
+     pareti verticali: senza quelle il modello resta piatto sui fianchi;
+   - **Ispezione ravvicinata** — dettaglio fine su una struttura: quote basse, molte foto;
+   - **Ricognizione veloce** — vedere tutto in poco tempo e poca batteria;
+   - **GSD a mano** — decidi tu i centimetri per pixel.
+3. Scrivi il valore (nell'unità che compare accanto) e premi **Progetta il volo**.
+
+Escono i blocchi già pronti, e sotto l'elenco dei **perché**: quanto GSD serve, a che quota viene
+con quella camera, come sono orientate le strisciate (lungo il lato più lungo dell'area, meno
+virate), quante foto, quanti minuti e quante batterie. Se il dettaglio che chiedi richiederebbe di
+volare sopra i **120 m** — il tetto europeo — la quota si ferma lì e te lo dice, col GSD che ne
+viene davvero.
+
+**Quote del terreno** scarica le quote dell'area disegnata e mostra minima, massima, dislivello,
+pendenza ed ettari. Le quote vengono dalle tegole aperte di AWS (Terrain Tiles, Copernicus/SRTM,
+circa 30 m): sono gratuite, **non chiedono nessuna chiave** e si scaricano come le foto satellitari,
+quindi funzionano uguale su Mac, Windows e Linux. Dove il dato ha un buco si riprova da solo con un
+altro livello di dettaglio, invece di prendere per buono il «dato mancante».
+
+**Segui il terreno** (la spunta accanto all'obiettivo) dà a **ogni waypoint la sua quota**: il drone
+resta alla stessa distanza dal suolo, quindi il dettaglio non cambia dove il terreno sale — su un
+tell fa la differenza fra un'ortofoto uniforme e una che si sgrana in cima. Le quote sono riferite
+al punto di decollo, come vuole il file di DJI, e restano dentro i limiti (mai sopra 120 m, mai
+sotto 10). La spunta si può accendere e spegnere anche su un piano già fatto. Le quote per punto
+finiscono nel KMZ, nel KML e nel GeoJSON, e l'app Android le ritrova quando importa il piano: anche
+spezzando il volo in tratte, o riprendendo dopo il cambio batteria, ogni punto vola alla sua quota.
+
+**Con l'AI.** Con la spunta **con l'AI** compare un riquadro dove scrivi a parole tue che cosa ti
+serve («un DEM a 4 cm e un'ortofoto ad alta risoluzione del tell, il terreno è mosso»): Claude legge
+area, quote del terreno e camera e propone obiettivo, risoluzione, sovrapposizioni e se conviene
+seguire il terreno, con due righe di spiegazione e le avvertenze. **I numeri li rifà comunque il
+programma**: la proposta passa dallo stesso calcolo di prima, e le sovrapposizioni e la velocità
+vengono riportate dentro limiti ragionevoli. Così il piano è volabile anche se l'AI sbaglia, e senza
+AI il progettista funziona lo stesso.
+
+La **chiave Anthropic si registra una volta sola**: la incolli nel riquadro e resta sul computer, in
+`~/.photo3d/anthropic_key` (su Windows `C:\Users\<nome>\.photo3d\anthropic_key`), leggibile solo
+da te e fuori dal repository. La pagina non la rimostra mai: vedi solo le ultime quattro lettere, e
+**Dimentica la chiave** la cancella. Se preferisci, vale anche la variabile d'ambiente
+`ANTHROPIC_API_KEY`. Le chiamate viaggiano in HTTPS verso Anthropic e costano come il tuo piano
+API; il piano di volo, l'area e le quote sono quel che viene mandato.
+
 ### Simulare il volo, sullo schermo e col drone a terra
 
 Nel pianificatore, sotto i blocchi, c'è la **Simulazione del volo**: **Decollo sulla mappa** mette

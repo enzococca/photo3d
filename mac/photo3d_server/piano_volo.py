@@ -280,6 +280,23 @@ class Percorso:
     poi: Optional[Punto] = None
     intervallo_minimo: float = 2.0
     scatti_dichiarati: Optional[int] = None
+    # Il volo che segue il terreno: una quota per ogni punto, invece della sola `quota`. Il KMZ le
+    # scrive punto per punto (wpml:executeHeight), quindi il GSD resta costante anche in salita.
+    quote: Optional[list[float]] = None
+
+    def quota_del_punto(self, i: int) -> float:
+        """La quota del waypoint: quella sua se il volo segue il terreno, altrimenti quella unica."""
+        q = self.quote
+        return q[i] if q is not None and 0 <= i < len(q) else self.quota
+
+    def _quote_da(self, da: int, a: int) -> Optional[list[float]]:
+        """Le quote del pezzo fra due indici: tagliate come i punti, o nessuna se il volo è piano."""
+        return self.quote[da:a] if self.quote else None
+
+    @property
+    def quota_massima(self) -> float:
+        """La quota più alta davvero volata: seguendo il terreno non è quella nominale."""
+        return max(self.quote) if self.quote else self.quota
 
     @property
     def lunghezza(self) -> float:
@@ -319,7 +336,7 @@ class Percorso:
         if len(self.punti) < 2:
             return self
         i = min(max(raggiunto, 0), len(self.punti) - 2)
-        return replace(self, punti=self.punti[i:], scatti_dichiarati=None)
+        return replace(self, punti=self.punti[i:], quote=self._quote_da(i, len(self.punti)), scatti_dichiarati=None)
 
     def minuti(self) -> float:
         return (self.lunghezza / max(self.velocita_effettiva, 0.1) + self.svolte * SECONDI_PER_SVOLTA) / 60.0
@@ -329,7 +346,7 @@ class Percorso:
 
     def avvisi(self, minuti_batteria: float) -> list[str]:
         a = []
-        if self.quota > 120:
+        if self.quota_massima > 120:
             a.append("quota_oltre_120")
         if self.velocita_effettiva < self.velocita - 0.05:
             a.append("velocita_ridotta")
@@ -369,7 +386,7 @@ class Percorso:
         totale = len(intervalli)
         return [Tratta(k + 1, totale, da, a,
                        replace(self, nome=self.nome if totale == 1 else f"{self.nome} {k + 1}/{totale}",
-                               punti=self.punti[da:a + 1], scatti_dichiarati=None))
+                               punti=self.punti[da:a + 1], quote=self._quote_da(da, a + 1), scatti_dichiarati=None))
                 for k, (da, a) in enumerate(intervalli)]
 
     def json(self, minuti_batteria: float, cam: Camera, alta: bool, tipo: str = "percorso",
@@ -387,6 +404,9 @@ class Percorso:
             "lunghezzaM": round(self.lunghezza), "minuti": round(self.minuti(), 1),
             "batterie": round(self.batterie(minuti_batteria), 1),
             "gsdCm": round(cam.gsd_cm(self.quota, alta), 2),
+            "seguiTerreno": self.quote is not None,
+            "quotaMin": round(min(self.quote), 1) if self.quote else self.quota,
+            "quotaMax": round(self.quota_massima, 1),
             "waypoint": len(self.punti),
             "tratte": [{"numero": t.numero, "totale": t.totale, "da": t.da, "a": t.a,
                         "punti": len(t.percorso.punti), "minuti": round(t.percorso.minuti(), 1)} for t in tratte],
@@ -522,13 +542,13 @@ def _placemarks(p: Percorso, cam: Camera, template: bool = False) -> str:
                    f"            {lon:.8f},{lat:.8f}\n          </coordinates>\n        </Point>\n"
                    f"        <wpml:index>{i}</wpml:index>\n")
         if template and cam.enterprise:
-            out.append(f"        <wpml:ellipsoidHeight>{_num(p.quota)}</wpml:ellipsoidHeight>\n"
+            out.append(f"        <wpml:ellipsoidHeight>{_num(p.quota_del_punto(i))}</wpml:ellipsoidHeight>\n"
                        f"        <wpml:height>{_num(p.quota)}</wpml:height>\n"
                        "        <wpml:useGlobalHeight>0</wpml:useGlobalHeight>\n"
                        "        <wpml:useGlobalSpeed>0</wpml:useGlobalSpeed>\n"
                        "        <wpml:useGlobalHeadingParam>0</wpml:useGlobalHeadingParam>\n"
                        "        <wpml:useGlobalTurnParam>0</wpml:useGlobalTurnParam>\n")
-        out.append(f"        <wpml:executeHeight>{_num(p.quota)}</wpml:executeHeight>\n"
+        out.append(f"        <wpml:executeHeight>{_num(p.quota_del_punto(i))}</wpml:executeHeight>\n"
                    f"        <wpml:waypointSpeed>{_num(v)}</wpml:waypointSpeed>\n"
                    "        <wpml:waypointHeadingParam>\n"
                    f"          <wpml:waypointHeadingMode>{heading}</wpml:waypointHeadingMode>\n"
@@ -614,6 +634,8 @@ def kmz(p: Percorso, cam: Camera, adesso_ms: Optional[int] = None) -> bytes:
 def _descrizione(p: Percorso) -> str:
     """La riga che l'app Android sa rileggere: quota, camera, scatti, minuti, velocità, intervallo."""
     coda = f", scatto ogni {_num(p.intervallo)} s" if p.intervallo else ", uno scatto per punto"
+    if p.quote:
+        coda += f", segue il terreno da {_num(min(p.quote))} a {_num(max(p.quote))} m"
     if p.poi:
         coda += f", mira {p.poi[0]:.7f},{p.poi[1]:.7f}"
     return (f"quota {_num(p.quota)} m, camera {_num(p.inclinazione)} gradi, {p.scatti()} scatti, "
@@ -628,7 +650,7 @@ def kml(percorsi: list[Percorso], titolo: str, decolli: Optional[list[tuple[str,
         out.append(f"<Placemark><name>{_xml(nome)}</name><description>decollo</description>"
                    f"<Point><coordinates>{lon:.7f},{lat:.7f},0</coordinates></Point></Placemark>\n")
     for p in percorsi:
-        coord = " ".join(f"{lon:.7f},{lat:.7f},{_num(p.quota)}" for lat, lon in p.punti)
+        coord = " ".join(f"{lon:.7f},{lat:.7f},{_num(p.quota_del_punto(i))}" for i, (lat, lon) in enumerate(p.punti))
         out.append(f"<Placemark><name>{_xml(p.nome)}</name><description>{_xml(_descrizione(p))}</description>\n"
                    "<LineString><altitudeMode>relativeToGround</altitudeMode><tessellate>1</tessellate>"
                    f"<coordinates>{coord} </coordinates></LineString></Placemark>\n")
@@ -648,9 +670,11 @@ def geojson(percorsi: list[Percorso], cam: Camera, alta: bool, aree: Optional[li
                                         "minuti": round(p.minuti(), 1), "velocita_ms": round(p.velocita_effettiva, 2),
                                         "intervallo_s": p.intervallo, "passo_m": round(p.passo_effettivo, 1),
                                         "modo": p.modo,
+                                        **({"segue_terreno": True, "quote_m": p.quote} if p.quote else {}),
                                         **({"mira": [round(p.poi[0], 7), round(p.poi[1], 7)]} if p.poi else {})},
                          "geometry": {"type": "LineString",
-                                      "coordinates": [[round(lon, 7), round(lat, 7), p.quota] for lat, lon in p.punti]}})
+                                      "coordinates": [[round(lon, 7), round(lat, 7), p.quota_del_punto(i)]
+                                                      for i, (lat, lon) in enumerate(p.punti)]}})
         if p.poi:
             features.append({"type": "Feature", "properties": {"blocco": p.nome, "ruolo": "centro"},
                              "geometry": {"type": "Point", "coordinates": [round(p.poi[1], 7), round(p.poi[0], 7)]}})
@@ -706,13 +730,24 @@ def _mira(testo: str) -> Optional[Punto]:
     return (float(m.group(1)), float(m.group(2))) if m else None
 
 
+def _quote_per_punto(quote: list[Optional[float]], punti: list[Punto]) -> Optional[list[float]]:
+    """Le quote lette punto per punto valgono solo se ci sono tutte e cambiano davvero: un volo
+    piano non ha bisogno di portarsele dietro, e una quota sola per tutti è quella nominale."""
+    if len(quote) != len(punti) or any(q is None or q <= 0.5 for q in quote):
+        return None
+    valori = [float(q) for q in quote]
+    return valori if max(valori) - min(valori) > 2.0 else None
+
+
 def _costruisci(nome: str, punti: list[Punto], quota: float, inclinazione: Optional[float],
                 velocita: Optional[float], scatti: Optional[int], cam: Camera, avanti: float, alta: bool,
-                mira: Optional[Punto] = None) -> Percorso:
+                mira: Optional[Punto] = None, quote: Optional[list[float]] = None) -> Percorso:
     # una traccia chiusa è un anello, anche disegnato a mano con pochi vertici: si guarda il centro
     chiuso = len(punti) >= 4 and distanza(punti[0], punti[-1]) < 3.0
     anello_ = punti[:-1] if chiuso else punti
-    return Percorso(nome=nome, punti=semplifica(punti, 1.0), quota=quota,
+    # con una quota per punto la rotta non si semplifica: togliere un punto toglierebbe la sua quota
+    tenuti = punti if quote else semplifica(punti, 1.0)
+    return Percorso(nome=nome, punti=tenuti, quota=quota, quote=quote,
                     inclinazione=inclinazione if inclinazione is not None else -90.0,
                     velocita=velocita if velocita is not None else 5.0,
                     passo_foto=cam.impronta_corta(quota) * (1 - avanti), modo="intervallo",
@@ -747,13 +782,15 @@ def leggi_kml(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: boo
             letti = _coordinate(coord) if coord else []
             if len(letti) < 2:
                 continue
+            punti_letti = [p for p, _ in letti]
+            per_punto = _quote_per_punto([q for _, q in letti], punti_letti)
             quote = sorted(q for _, q in letti if q is not None and q > 0.5)
             quota = _numero_dopo(descrizione, "quota") or (quote[len(quote) // 2] if quote else quota_se_manca)
             scatti = _numero_dopo(descrizione, "scatti", prima=True)
-            percorsi.append(_costruisci(nome_voce, [p for p, _ in letti], quota,
+            percorsi.append(_costruisci(nome_voce, punti_letti, quota,
                                         _numero_dopo(descrizione, "camera"), _numero_dopo(descrizione, "velocit"),
                                         int(round(scatti)) if scatti else None, cam, avanti, alta,
-                                        mira=_mira(descrizione)))
+                                        mira=_mira(descrizione), quote=per_punto))
         for poligono in _figli(pm, "Polygon"):
             esterno = (_figli(poligono, "outerBoundaryIs") or [poligono])[0]
             coord = _testo(esterno, "coordinates")
@@ -795,8 +832,9 @@ def leggi_wpml(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: bo
             con_scatto = True
     if len(punti) < 2:
         return Importato([], [])
+    per_punto = _quote_per_punto(quote, punti)
     quota = sorted(quote)[len(quote) // 2] if quote else 50.0
-    return Importato([Percorso(nome=nome, punti=punti, quota=quota,
+    return Importato([Percorso(nome=nome, punti=punti, quota=quota, quote=per_punto,
                                inclinazione=inclinazione if inclinazione is not None else -90.0,
                                velocita=float(velocita) if velocita else 5.0,
                                passo_foto=cam.impronta_corta(quota) * (1 - avanti),
@@ -902,17 +940,26 @@ def percorso_da_blocco(b: dict, piano: dict) -> tuple[Percorso, list[Punto]]:
     comuni = dict(quota=quota, inclinazione=float(b.get("inclinazione", -90)), velocita=float(b.get("velocita", 5)),
                   passo_foto=passo, modo=modo, intervallo_minimo=cam.intervallo_minimo(alta))
     nome = b.get("nome") or tipo
+
+    def con_quote(p: "Percorso") -> "Percorso":
+        """Le quote per punto valgono solo se sono tante quanti i punti: se il blocco è cambiato
+        dopo averle calcolate si torna alla quota unica, invece di volare quote sbagliate."""
+        q = b.get("quote")
+        if not q or len(q) != len(p.punti):
+            return p
+        return replace(p, quote=[float(x) for x in q])
+
     if tipo == "griglia":
         area = [tuple(p) for p in b.get("area", [])]
         scatti = griglia(area, quota, avanti, lato, cam, float(b.get("orientamento", 0)))
         punti = scatti if modo == "per_punto" else semplifica(scatti, 1.0)
-        return Percorso(nome, punti, scatti_dichiarati=len(scatti), **comuni), area
+        return con_quote(Percorso(nome, punti, scatti_dichiarati=len(scatti), **comuni)), area
     if tipo == "anello":
         centro = tuple(b.get("centro") or (0.0, 0.0))
         raggio = float(b.get("raggio", 100))
         vertici = anello(centro, raggio, int(b.get("vertici", 36)))
         punti = densifica(vertici, passo) if modo == "per_punto" else vertici
-        return Percorso(nome, punti, poi=centro, **comuni), []
+        return con_quote(Percorso(nome, punti, poi=centro, **comuni)), []
     # percorso dato punto per punto (importato o disegnato a mano): una strada se aperto, un
     # anello sul contorno del tell se chiuso; la camera guarda la mira, o il centro, o avanti
     punti = [tuple(p) for p in b.get("punti", [])]
@@ -923,7 +970,7 @@ def percorso_da_blocco(b: dict, piano: dict) -> tuple[Percorso, list[Punto]]:
         poi = centroide(punti[:-1] if len(punti) > 3 and distanza(punti[0], punti[-1]) < 0.5 else punti)
     if modo == "per_punto":
         punti = densifica(punti, passo)
-    return Percorso(nome, punti, poi=poi, **comuni), []
+    return con_quote(Percorso(nome, punti, poi=poi, **comuni)), []
 
 
 def attivo(b: dict) -> bool:

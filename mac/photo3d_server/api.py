@@ -19,7 +19,7 @@ from .engines import registry as engine_registry
 import shutil
 import subprocess
 import tempfile
-from . import dji_fly, formati_volo, mappa_tratta, piano_volo, scheda_volo
+from . import consiglio, dji_fly, formati_volo, mappa_tratta, piano_volo, progetta, scheda_volo, terreno
 from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
 PROGRESS_INSTALL_RE = re.compile(r"PROGRESS install ([0-9.]+)")
@@ -747,6 +747,100 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
                 raise HTTPException(status_code=500, detail=f"Conversione fallita: {esito.stderr.strip()[:300]}")
             return Response(content=fuori.read_bytes(), media_type="video/mp4",
                             headers={"Content-Disposition": 'attachment; filename="simulazione.mp4"'})
+
+    # ---- il progettista: dall'obiettivo al volo, con le quote del terreno e, se si vuole, con l'AI
+
+    @app.get("/api/piano/obiettivi")
+    def obiettivi_di_volo() -> list:
+        """Cosa si può voler ottenere: ortofoto, DEM, modello 3D, ispezione, ricognizione, GSD a mano."""
+        return progetta.OBIETTIVI
+
+    def _area(corpo: dict) -> list:
+        area = [(float(p[0]), float(p[1])) for p in (corpo.get("area") or [])]
+        if len(area) < 3:
+            raise HTTPException(status_code=400, detail="Disegna prima l'area: servono almeno tre vertici.")
+        return area
+
+    @app.post("/api/piano/terreno")
+    def terreno_dell_area(corpo: dict) -> dict:
+        """Le quote dell'area disegnata: minima, massima, dislivello, pendenza, ettari. Le tegole
+        sono quelle libere di AWS (SRTM/ASTER), niente chiavi e niente conti da aprire."""
+        try:
+            return terreno.statistiche(_area(corpo), float(corpo.get("passo", 20.0)))
+        except terreno.ErroreTerreno as e:
+            raise HTTPException(status_code=503, detail=str(e))
+        except (TypeError, ValueError, OSError) as e:
+            raise HTTPException(status_code=400, detail=f"Quote non lette: {e}")
+
+    @app.post("/api/piano/progetta")
+    def progetta_il_volo(corpo: dict) -> dict:
+        """Il piano che serve per quell'obiettivo: quota dal GSD, sovrapposizioni, obliqui se il
+        modello 3D li chiede, e una quota per waypoint se il volo deve seguire il terreno."""
+        decollo = corpo.get("decollo")
+        try:
+            return progetta.progetta(
+                _area(corpo), str(corpo.get("obiettivo", "orto")), float(corpo.get("valore", 2.0)),
+                camera=str(corpo.get("camera", "mini4pro")), alta=bool(corpo.get("alta", True)),
+                minuti_batteria=float(corpo.get("minutiBatteria", 18.0)),
+                segui_terreno=bool(corpo.get("seguiTerreno")), modo=str(corpo.get("modo", "per_punto")),
+                decollo=(float(decollo[0]), float(decollo[1])) if decollo else None,
+                nome=str(corpo.get("nome") or "Piano progettato"))
+        except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError) as e:
+            raise HTTPException(status_code=400, detail=f"Non si può progettare: {e}")
+
+    @app.post("/api/piano/terreno/applica")
+    def terreno_sul_piano(corpo: dict) -> dict:
+        """Accende o spegne il volo che segue il terreno su un piano già fatto: ogni waypoint prende
+        la sua quota rispetto al decollo, così il GSD resta quello anche dove il terreno sale."""
+        piano = corpo.get("piano") or {}
+        if corpo.get("attivo") is False:
+            progetta.togli_terreno(piano)
+            return {"piano": piano, "seguiTerreno": False, "conti": piano_volo.calcola(piano)}
+        try:
+            esito = progetta.applica_terreno(piano)
+            return {"piano": piano, "seguiTerreno": True, "terreno": esito,
+                    "conti": piano_volo.calcola(piano)}
+        except terreno.ErroreTerreno as e:
+            raise HTTPException(status_code=503, detail=str(e))
+        except (KeyError, TypeError, ValueError, ZeroDivisionError, OSError) as e:
+            raise HTTPException(status_code=400, detail=f"Quote non applicate: {e}")
+
+    @app.get("/api/piano/ai")
+    def ai_com_e_messa() -> dict:
+        """Se l'AI è pronta e da dove viene la chiave. La chiave non esce mai da qui: solo le ultime
+        quattro lettere, per riconoscerla."""
+        return consiglio.stato()
+
+    @app.post("/api/piano/ai/chiave")
+    def ai_registra_chiave(corpo: dict) -> dict:
+        """La chiave Anthropic si registra una volta sola: resta in ~/.photo3d, fuori dal repo."""
+        try:
+            return consiglio.salva_chiave(str(corpo.get("chiave") or ""))
+        except consiglio.ErroreAI as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except OSError as e:
+            raise HTTPException(status_code=500, detail=f"Chiave non salvata: {e}")
+
+    @app.delete("/api/piano/ai/chiave")
+    def ai_dimentica_chiave() -> dict:
+        return consiglio.dimentica_chiave()
+
+    @app.post("/api/piano/ai/consiglia")
+    def ai_consiglia_il_volo(corpo: dict) -> dict:
+        """Claude legge area, terreno e camera e propone il volo per quel che si vuole ottenere; i
+        numeri li rifà comunque il programma, così il piano è volabile anche se l'AI sbaglia."""
+        decollo = corpo.get("decollo")
+        try:
+            return consiglio.consiglia(
+                _area(corpo), str(corpo.get("richiesta") or ""), camera=str(corpo.get("camera", "mini4pro")),
+                minuti_batteria=float(corpo.get("minutiBatteria", 18.0)),
+                nome=str(corpo.get("nome") or "Piano consigliato"),
+                decollo=(float(decollo[0]), float(decollo[1])) if decollo else None,
+                modo=str(corpo.get("modo", "per_punto")))
+        except consiglio.ErroreAI as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except (KeyError, IndexError, TypeError, ValueError, ZeroDivisionError) as e:
+            raise HTTPException(status_code=400, detail=f"Consiglio non applicabile: {e}")
 
     @app.get("/api/piani")
     def elenca_piani() -> list:

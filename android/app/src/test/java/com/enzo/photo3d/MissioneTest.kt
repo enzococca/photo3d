@@ -371,4 +371,62 @@ class MissioneTest {
         assertTrue(elementi(linee, "takeOffSecurityHeight").isEmpty())
         assertEquals("parallel", testo(linee, "actionGroupMode"))
     }
+
+    @Test
+    fun `il volo che segue il terreno porta la quota di ogni punto fino al KMZ`() {
+        // Le quote per punto tengono costante la distanza dal suolo: il dettaglio non cambia in salita.
+        val punti = (0 until 6).map { PuntoVolo(35.8200 + it * 0.0005, 36.9500) }
+        val quote = listOf(60.0, 66.0, 72.0, 78.0, 84.0, 90.0)
+        val p = Percorso(nome = "salita", punti = punti, quota = 60.0, quote = quote,
+                         passoFoto = 20.0, modoScatto = ModoScatto.PER_PUNTO, velocita = 3.0)
+        assertEquals(72.0, p.quotaDelPunto(2), 1e-9)
+        assertEquals(90.0, p.quotaMassima, 1e-9)
+        assertEquals(60.0, p.copy(quote = null).quotaDelPunto(2), 1e-9)
+        val linee = xml(unzip(Wpml.kmz(p, mini4.codici))[Wpml.WAYLINES]!!)
+        val scritte = elementi(linee, "executeHeight").map { it.textContent.trim() }
+        assertEquals(listOf("60", "66", "72", "78", "84", "90"), scritte)
+    }
+
+    @Test
+    fun `spezzando in tratte e riprendendo il volo le quote seguono i punti`() {
+        // Il difetto si pagherebbe in volo: dalla seconda batteria in poi la quota sarebbe quella
+        // del primo punto della rotta intera, non di quelli che si stanno volando.
+        val punti = (0 until 40).map { PuntoVolo(35.8200 + it * 0.0005, 36.9500) }
+        val quote = (0 until 40).map { 60.0 + it }
+        val p = Percorso(nome = "lunga", punti = punti, quota = 60.0, quote = quote,
+                         passoFoto = 10.0, modoScatto = ModoScatto.PER_PUNTO, velocita = 3.0)
+        val tratte = p.tratte(1.0)
+        assertTrue(tratte.size > 1)
+        tratte.forEach { t ->
+            assertEquals(t.percorso.punti.size, t.percorso.quote!!.size)
+            assertEquals(60.0 + t.da, t.percorso.quotaDelPunto(0), 1e-9)
+        }
+        val ripresa = p.daRipresa(10)
+        assertEquals(70.0, ripresa.quotaDelPunto(0), 1e-9)
+        assertEquals(ripresa.punti.size, ripresa.quote!!.size)
+        // e a intervallo, ripartendo da metà tratto, la quota del punto nuovo sta in mezzo
+        val aTempo = p.copy(modoScatto = ModoScatto.INTERVALLO)
+        val meta = aTempo.daRipresa(10, doveEra = interpola(punti[10], punti[11], 0.9), margineMetri = 20.0)
+        assertEquals(meta.punti.size, meta.quote!!.size)
+        assertTrue(meta.quote!!.first() > 70.0 && meta.quote!!.first() < 71.0)
+        // sopra i 120 m l'avviso scatta sulla quota più alta, non su quella nominale
+        assertTrue(Percorso(nome = "alta", punti = punti.take(3), quota = 60.0, quote = listOf(60.0, 90.0, 130.0),
+                            passoFoto = 20.0).avvisi(18.0).contains(Avviso.QUOTA_OLTRE_120))
+    }
+
+    @Test
+    fun `un piano che segue il terreno torna indietro tale e quale da KML e da KMZ`() {
+        val punti = (0 until 6).map { PuntoVolo(35.8200 + it * 0.0005, 36.9500) }
+        val quote = listOf(60.0, 68.0, 76.0, 84.0, 92.0, 100.0)
+        val p = Percorso(nome = "salita", punti = punti, quota = 60.0, quote = quote,
+                         passoFoto = 20.0, modoScatto = ModoScatto.PER_PUNTO, velocita = 3.0)
+        val daKml = LettorePiani.daKml("x", Kml.scrivi(listOf(p), "prova"), mini4).percorsi.first()
+        assertEquals(quote, daKml.quote)
+        assertEquals(6, daKml.punti.size)                    // non si semplifica: ogni punto ha la sua quota
+        val daKmz = LettorePiani.daWpml("x", String(unzip(Wpml.kmz(p, mini4.codici))[Wpml.WAYLINES]!!), mini4).percorsi.first()
+        assertEquals(quote, daKmz.quote)
+        // un volo piano non si porta dietro nessuna lista: la quota è una sola
+        val piano = p.copy(quote = null)
+        assertNull(LettorePiani.daKml("x", Kml.scrivi(listOf(piano), "prova"), mini4).percorsi.first().quote)
+    }
 }

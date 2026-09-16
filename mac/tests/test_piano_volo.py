@@ -293,3 +293,18 @@ def test_un_percorso_a_mano_puo_chiudersi_ad_anello_o_mirare_a_un_punto():
     assert geo[1].poi == (35.83, 36.96) and pv.distanza(geo[0].poi, p.poi) < 0.01
     linee = ET.fromstring(zipfile.ZipFile(io.BytesIO(pv.kmz(q, MINI4))).read("wpmz/waylines.wpml"))
     assert valori(linee, "waypointHeadingMode")[0] == "towardPOI"
+
+
+def test_col_volo_che_segue_il_terreno_ogni_punto_ha_la_sua_quota():
+    """Le quote per punto finiscono nel KMZ: è così che il GSD resta costante in salita."""
+    import io
+    import re
+    import zipfile
+    p = pv.Percorso(nome="salita", punti=[(35.82, 36.95), (35.821, 36.95), (35.822, 36.95)],
+                    quota=60.0, quote=[60.0, 72.0, 84.0], modo="per_punto")
+    assert p.quota_del_punto(1) == 72.0
+    assert pv.Percorso(nome="piano", punti=p.punti, quota=60.0).quota_del_punto(1) == 60.0
+    dati = pv.kmz(p, pv.camera("mini4pro"))
+    with zipfile.ZipFile(io.BytesIO(dati)) as z:
+        linee = z.read("wpmz/waylines.wpml").decode()
+    assert re.findall(r"<wpml:executeHeight>([0-9.]+)</wpml:executeHeight>", linee) == ["60", "72", "84"]
