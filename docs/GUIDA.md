@@ -330,6 +330,8 @@ il KMZ si prova così:
    metà, il rientro, **Riprendi da dove ha lasciato** e che riparta dalla strisciata giusta; a fine
    tratta la proposta della tratta 2.
 3. **Le foto.** Riprendi le foto dal drone e guarda che ci siano quante ne diceva la stima e che
+   (lo scaricamento passa dal radiocomando ed è lento: una foto per volta, saltando quelle già prese,
+   e si può fermare. Per centinaia di scatti conviene la microSD in un lettore, o QuickTransfer in DJI Fly)
    i geotag disegnino le strisciate (in QGIS o sulla mappa della sessione).
 
 Se il passo 2 fallisce all'avvio, il ripiego è pronto: **Esporta KMZ**, copia il file nella
@@ -388,7 +390,12 @@ punti 9–17 · 14 min», con le frecce per scegliere quale caricare.
    (batteria, quota e distanza dal punto di decollo, velocità, satelliti, tempo di volo), sotto i comandi
    sempre visibili: **Ferma**, **Torna a casa** (come il tasto del telecomando) e **Mappa**, che mostra il
    drone sulla rotta con i punti già volati. **Chiudi** torna alla schermata, il pulsante **Vista di volo**
-   la riapre, e lo schermo resta acceso finché è aperta.
+   la riapre, e lo schermo resta acceso finché è aperta. In volo **«Punto X di N» avanza da solo**:
+   l'app lo deduce dalla posizione del drone lungo la rotta, perché l'indice che manda il drone non
+   sempre arriva. La mappa **insegue il drone** finché la spunta «Segui il drone» è accesa, e i comandi
+   della vista di volo dicono lì stesso com'è andata: se il drone rifiuta il rientro, leggi il motivo.
+   Dopo un **Ferma**, «Riprendi da dove ha lasciato» compare sempre; se il punto raggiunto non si
+   conosce, riparte dall'inizio della tratta.
 4. **Riprendi da dove ha lasciato**: se il drone rientra prima della fine (batteria bassa, vento, un
    tuo Ferma), l'app ricorda l'ultimo punto toccato e dov'era. Al tocco costruisce il KMZ di quel che
    resta, arretrando di 20 m per non lasciare buchi, lo carica e riparte. L'avanzamento resta

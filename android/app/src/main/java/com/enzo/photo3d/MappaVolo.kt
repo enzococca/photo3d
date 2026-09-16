@@ -56,6 +56,8 @@ fun MappaVolo(
     disegno: Boolean = false,
     vertici: List<PuntoVolo> = emptyList(),
     posizioneDrone: PuntoVolo? = null,
+    /** In volo la mappa sta addosso al drone: centro su di lui a ogni posizione nuova. */
+    seguiDrone: Boolean = false,
     modifier: Modifier = Modifier,
     toccata: () -> Unit = {},
     verticeAggiunto: (PuntoVolo) -> Unit = {},
@@ -76,6 +78,18 @@ fun MappaVolo(
         // prima del primo layout osmdroid non sa quanto è grande e butta via il centro:
         // in quel caso si aspetta che la vista esista davvero
         if (mappa.isLayoutOccurred) vaiLi() else mappa.addOnFirstLayoutListener { _, _, _, _, _ -> vaiLi() }
+    }
+
+    // in volo il drone resta al centro: la mappa lo insegue a ogni posizione nuova, e se era
+    // troppo lontana si avvicina, così si vede davvero dove si muove
+    LaunchedEffect(posizioneDrone, seguiDrone) {
+        if (!seguiDrone) return@LaunchedEffect
+        val p = posizioneDrone ?: return@LaunchedEffect
+        fun insegui() {
+            if (mappa.zoomLevelDouble < 17.0) mappa.controller.setZoom(17.0)
+            mappa.controller.animateTo(GeoPoint(p.lat, p.lon))
+        }
+        if (mappa.isLayoutOccurred) insegui() else mappa.addOnFirstLayoutListener { _, _, _, _, _ -> insegui() }
     }
 
     DisposableEffect(Unit) {

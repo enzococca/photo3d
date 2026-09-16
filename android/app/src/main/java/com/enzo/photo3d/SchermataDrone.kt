@@ -47,6 +47,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val missione by vm.drone.missione.collectAsState()
     val telemetria by vm.drone.telemetria.collectAsState()
     var vistaVolo by remember { mutableStateOf(false) }
+    var seguiDrone by remember { mutableStateOf(true) }
     var messaggio by remember { mutableStateOf<String?>(null) }
     var lato by remember { mutableStateOf("60") }
     var altezza by remember { mutableStateOf("40") }
@@ -62,6 +63,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var orientamento by remember { mutableStateOf(0f) }
     var inclinazione by remember { mutableStateOf(-90f) }
     var posDrone by remember { mutableStateOf<PuntoVolo?>(null) }
+    // la posizione dai dati in diretta (molte volte al secondo); il giro ogni due secondi resta di scorta
+    val posizioneViva = telemetria.posizione ?: posDrone
     var occhioAperto by remember { mutableStateOf(false) }
     var centro by remember { mutableStateOf<PuntoVolo?>(null) }
     var inquadra by remember { mutableStateOf<PuntoVolo?>(null) }   // dove riportare la mappa
@@ -278,6 +281,23 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         }
     }
 
+    // «Riprendi» dopo un rientro o un Ferma. Se il punto raggiunto non si conosce (l'indice del drone
+    // può non arrivare mai) riparte dall'inizio della tratta, invece di lasciare il pulsante inutile.
+    fun riprendiOra() {
+        val salvata = ripresa
+        val numero: Int; val raggiunto: Int; val dove: PuntoVolo?
+        if (missione.fase == FaseMissione.INTERROTTA) {
+            numero = trattaScelta; raggiunto = missione.raggiunto; dove = missione.fermatoA
+        } else if (salvata != null) {
+            numero = salvata.tratta; raggiunto = salvata.raggiunto; dove = salvata.fermatoA
+        } else return
+        val t = tratte.getOrNull(numero - 1) ?: return
+        trattaScelta = numero
+        occupato = true
+        vm.drone.riprendiMissione(idSessione, t.numero, t.percorso, raggiunto.coerceAtLeast(0), dove,
+                                  camera.codici) { _, testo -> occupato = false; messaggio = testo }
+    }
+
     // al decollo la vista di volo si apre da sola: video, dati e comandi di stop senza scorrere
     LaunchedEffect(missione.fase) {
         if (missione.fase == FaseMissione.IN_VOLO && vm.drone.haVideo) vistaVolo = true
@@ -285,7 +305,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     if (vistaVolo) {
         VistaVolo(drone = vm.drone, collegato = stato is StatoDrone.Collegato, missione = missione, t = telemetria,
                   rotta = percorso?.punti ?: emptyList(), tratta = tratta?.let { it.da..it.a },
-                  poi = percorso?.poi, posDrone = posDrone,
+                  poi = percorso?.poi, posDrone = posizioneViva,
+                  riprendi = if (missione.fase == FaseMissione.INTERROTTA && !occupato && tratte.isNotEmpty())
+                                 { { riprendiOra() } } else null,
                   chiudi = { vistaVolo = false }, esito = { messaggio = it })
     }
 
@@ -346,7 +368,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                       volati = if (inVolo) missione.raggiunto + 1 else 0,
                       poi = percorso?.poi,
                       seguiCentroMappa = seguiMappa && !disegno && scelto < 0,
-                      inquadra = inquadra, posizioneDrone = posDrone,
+                      inquadra = inquadra, posizioneDrone = posizioneViva, seguiDrone = seguiDrone && inVolo,
                       satellite = satellite, disegno = disegno, vertici = vertici,
                       modifier = Modifier.fillMaxSize(),
                       // toccare la mappa mette via anche la tastiera: nel video restava
@@ -501,6 +523,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                  style = MaterialTheme.typography.bodySmall)
             Slider(value = inclinazione, onValueChange = { inclinazione = it }, valueRange = -90f..0f)
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = seguiDrone, onCheckedChange = { seguiDrone = it })
+                Text(stringResource(R.string.segui_drone), style = MaterialTheme.typography.bodySmall)
+            }
             if (stato is StatoDrone.Collegato && vm.drone.haVideo) {
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -643,21 +669,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 }
             }
             // la ripresa: dopo un rientro in questa sessione, o da un volo lasciato a metà l'altra volta
-            val daInterruzione = missione.fase == FaseMissione.INTERROTTA && missione.raggiunto >= 0
+            val daInterruzione = missione.fase == FaseMissione.INTERROTTA
             if (daInterruzione || (ripresaSalvata != null && missione.fase == FaseMissione.NESSUNA)) {
-                Button(enabled = stato is StatoDrone.Collegato && !occupato && tratte.isNotEmpty(), onClick = {
-                    val numero: Int
-                    val raggiunto: Int
-                    val dove: PuntoVolo?
-                    if (daInterruzione) { numero = trattaScelta; raggiunto = missione.raggiunto; dove = missione.fermatoA }
-                    else { numero = ripresaSalvata!!.tratta; raggiunto = ripresaSalvata.raggiunto; dove = ripresaSalvata.fermatoA }
-                    val t = tratte.getOrNull(numero - 1) ?: return@Button
-                    trattaScelta = numero
-                    occupato = true
-                    vm.drone.riprendiMissione(idSessione, t.numero, t.percorso, raggiunto, dove, camera.codici) { _, testo ->
-                        occupato = false; messaggio = testo
-                    }
-                }) { Text(stringResource(R.string.riprendi_volo)) }
+                Button(enabled = stato is StatoDrone.Collegato && !occupato && tratte.isNotEmpty(),
+                       onClick = { riprendiOra() }) { Text(stringResource(R.string.riprendi_volo)) }
             }
 
             HorizontalDivider()
@@ -669,6 +684,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                                         modifier = Modifier.fillMaxWidth())
                 Text(stringResource(R.string.scarico_stato, fatte, totali),
                      style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { vm.drone.annullaScarico() }) { Text(stringResource(R.string.scarico_ferma)) }
+            }
+            if (vm.drone.haScaricoFoto) {
+                Text(stringResource(R.string.scarico_lento), style = MaterialTheme.typography.bodySmall)
             }
             if (vm.drone.haScaricoFoto) {
                 Button(enabled = stato is StatoDrone.Collegato && scarico == null, onClick = {
@@ -774,8 +793,12 @@ private fun VideoDrone(drone: DroneManager, modifier: Modifier = Modifier) {
 @Composable
 private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMissione, t: Telemetria,
                       rotta: List<PuntoVolo>, tratta: IntRange?, poi: PuntoVolo?, posDrone: PuntoVolo?,
-                      chiudi: () -> Unit, esito: (String) -> Unit) {
+                      riprendi: (() -> Unit)?, chiudi: () -> Unit, esito: (String) -> Unit) {
     var mappa by remember { mutableStateOf(false) }
+    // l'esito dei comandi va letto QUI: prima finiva nella schermata sotto, e premendo «Torna a casa»
+    // non si vedeva né il sì né il no del drone (prova sul campo del 2026-09-16)
+    var esitoQui by remember { mutableStateOf<String?>(null) }
+    val riferisci: (String) -> Unit = { testo -> esitoQui = testo; esito(testo) }
     val orizzontale = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val nd = "—"
     val dati = listOf(
@@ -794,6 +817,7 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
                 MappaVolo(rotta = rotta, perimetro = emptyList(), scatti = rotta, tratta = tratta,
                           volati = missione.raggiunto + 1, poi = poi, seguiCentroMappa = false,
                           inquadra = posDrone ?: rotta.firstOrNull(), posizioneDrone = posDrone,
+                          seguiDrone = true,
                           satellite = true, disegno = false, vertici = emptyList(),
                           modifier = Modifier.fillMaxSize(), toccata = {}, verticeAggiunto = {}) { _ -> }
             } else {
@@ -813,12 +837,12 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
         }
     }
     val ferma: @Composable (Modifier) -> Unit = { mod ->
-        Button(enabled = collegato, onClick = { drone.fermaMissione { _, testo -> esito(testo) } },
+        Button(enabled = collegato, onClick = { drone.fermaMissione { _, testo -> riferisci(testo) } },
                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                modifier = mod) { Text(stringResource(R.string.ferma)) }
     }
     val casa: @Composable (Modifier) -> Unit = { mod ->
-        Button(enabled = collegato, onClick = { drone.tornaACasa { _, testo -> esito(testo) } },
+        Button(enabled = collegato, onClick = { drone.tornaACasa { _, testo -> riferisci(testo) } },
                modifier = mod) { Text(stringResource(R.string.vv_torna_a_casa)) }
     }
     val scambia: @Composable (Modifier) -> Unit = { mod ->
@@ -829,7 +853,15 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
     val chiudiTasto: @Composable (Modifier) -> Unit = { mod ->
         OutlinedButton(onClick = chiudi, modifier = mod) { Text(stringResource(R.string.vv_chiudi)) }
     }
+    val riprendiTasto: @Composable (Modifier) -> Unit = { mod ->
+        if (riprendi != null) {
+            Button(enabled = collegato, onClick = riprendi, modifier = mod) {
+                Text(stringResource(R.string.riprendi_volo))
+            }
+        }
+    }
     val nota: @Composable () -> Unit = {
+        esitoQui?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Color.Yellow) }
         Text(stringResource(R.string.vv_nota_tasto), style = MaterialTheme.typography.labelSmall,
              color = Color.LightGray)
     }
@@ -847,6 +879,7 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
                         avanzamento()
                         ferma(Modifier.fillMaxWidth())
                         casa(Modifier.fillMaxWidth())
+                        riprendiTasto(Modifier.fillMaxWidth())
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             scambia(Modifier.weight(1f)); chiudiTasto(Modifier.weight(1f))
                         }
@@ -864,6 +897,7 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ferma(Modifier.weight(1f)); casa(Modifier.weight(1f))
                     }
+                    riprendiTasto(Modifier.fillMaxWidth())
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         scambia(Modifier.weight(1f)); chiudiTasto(Modifier.weight(1f))
                     }

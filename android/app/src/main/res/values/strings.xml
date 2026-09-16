@@ -189,4 +189,7 @@
     <string name="vv_rientro_avviato">Return to the take-off point started</string>
     <string name="vv_rientro_non_disponibile">Return to home not available for this drone: use the button on the controller</string>
     <string name="vv_nota_tasto">Altitude and distance are from the take-off point. The return button and pause switch on the controller always work.</string>
+    <string name="segui_drone">Follow the drone on the map</string>
+    <string name="scarico_ferma">Stop the download</string>
+    <string name="scarico_lento">Photos come through the controller link, which is slow: for hundreds of shots use the microSD in a card reader, or QuickTransfer in DJI Fly. Photos already downloaded are skipped.</string>
 </resources>

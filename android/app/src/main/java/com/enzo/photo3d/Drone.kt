@@ -465,6 +465,7 @@ class DroneManager(private val app: Application) {
         val velocita = valore(FlightControllerKey.KeyAircraftVelocity)
         val qui = valore(FlightControllerKey.KeyAircraftLocation)?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
         val casa = valore(FlightControllerKey.KeyHomeLocation)?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
+        val inVolo = valore(FlightControllerKey.KeyIsFlying) == true
         _telemetria.value = Telemetria(
             batteria = valore(FlightControllerKey.KeyBatteryPowerPercent),
             quota = valore(FlightControllerKey.KeyAltitude),
@@ -472,9 +473,25 @@ class DroneManager(private val app: Application) {
             distanza = if (qui != null && casa != null) distanzaMetri(qui, casa) else null,
             satelliti = valore(FlightControllerKey.KeyGPSSatelliteCount),
             tempoVolo = valore(FlightControllerKey.KeyFlightTimeInSeconds),
-            inVolo = valore(FlightControllerKey.KeyIsFlying) == true,
+            inVolo = inVolo,
             rientro = rientroInCorso(valore(FlightControllerKey.KeyGoHomeState)?.name),
+            posizione = qui,
         )
+        if (qui != null) avanzamentoDallaPosizione(qui)
+        if (inVolo) assicuraScatto()      // rete di sicurezza: lo scatto a intervallo parte comunque
+    }
+
+    /** L'avanzamento letto dalla posizione: l'indice dell'SDK sul Mini 4 Pro può non arrivare mai. */
+    private fun avanzamentoDallaPosizione(dove: PuntoVolo) {
+        val corrente = _missione.value
+        if (corrente.fase != FaseMissione.IN_VOLO) return
+        val punti = percorsoCaricato?.punti ?: return
+        val locale = indiceRaggiunto(punti, dove, max(corrente.raggiunto - scartiRipresa, 0))
+        val raggiunto = max(corrente.raggiunto, locale + scartiRipresa)
+        if (raggiunto != corrente.raggiunto) {
+            _missione.value = corrente.copy(raggiunto = raggiunto, fermatoA = dove)
+            ricordaAvanzamento(raggiunto, dove)
+        }
     }
 
     /** Ritorno al punto di decollo, dalla vista di volo: lo stesso del tasto sul telecomando. */
@@ -870,14 +887,35 @@ class DroneManager(private val app: Application) {
 
     // ---------- foto dalla scheda del drone
 
+    @Volatile private var scaricoAnnullato = false
+
+    /** Ferma lo scaricamento fra una foto e l'altra: quelle già prese restano. */
+    fun annullaScarico() { scaricoAnnullato = true }
+
     fun scaricaFoto(destinazione: File, al: (Int) -> Unit) {
+        scaricoAnnullato = false
         val gestore = MediaDataCenter.getInstance().mediaManager
+        // enable() prima di leggere la scheda: senza, la lettura a volte torna vuota. Se fallisce si
+        // prosegue lo stesso, perché fallisce spesso anche nell'esempio di DJI (issue #377).
+        gestore.enable(object : CommonCallbacks.CompletionCallback {
+            override fun onSuccess() { elencaFoto(gestore, destinazione, al) }
+            override fun onFailure(errore: IDJIError) { elencaFoto(gestore, destinazione, al) }
+        })
+    }
+
+    private fun elencaFoto(gestore: dji.v5.manager.interfaces.IMediaManager, destinazione: File, al: (Int) -> Unit) {
         gestore.pullMediaFileListFromCamera(
-            PullMediaFileListParam.Builder().build(),
+            PullMediaFileListParam.Builder()
+                .mediaFileIndex(-1).count(-1)
+                .filter(dji.v5.manager.datacenter.media.MediaFileFilter.PHOTO)
+                .build(),
             object : CommonCallbacks.CompletionCallback {
                 override fun onSuccess() {
+                    destinazione.mkdirs()
                     val elenco = gestore.mediaFileListData.data
                         .filter { it.fileType == MediaFileType.JPEG }
+                        // quelle già scaricate si saltano: dopo un\'interruzione si riprende da lì
+                        .filter { f -> File(destinazione, f.fileName).let { !it.isFile || it.length() != f.fileSize } }
                     scarica(elenco, destinazione, al)
                 }
                 override fun onFailure(errore: IDJIError) {
@@ -887,13 +925,19 @@ class DroneManager(private val app: Application) {
             })
     }
 
+    /**
+     * Una foto per volta. Prima partivano tutte insieme: sullo stesso collegamento radio si
+     * ostacolano a vicenda, e DJI collega proprio questo a un crash per troppi file aperti
+     * (issue #747). Il collegamento resta lento di suo: per centinaia di foto conviene la scheda.
+     */
     private fun scarica(elenco: List<MediaFile>, destinazione: File, al: (Int) -> Unit) {
         destinazione.mkdirs()
-        if (elenco.isEmpty()) { al(0); return }
-        _scarico.value = 0 to elenco.size
-        var completate = 0
+        if (elenco.isEmpty()) { _scarico.value = null; al(0); return }
         var riuscite = 0
-        elenco.forEach { file ->
+        fun prossima(i: Int) {
+            if (i >= elenco.size || scaricoAnnullato) { _scarico.value = null; al(riuscite); return }
+            _scarico.value = i to elenco.size
+            val file = elenco[i]
             val uscita = File(destinazione, file.fileName)
             val flusso = uscita.outputStream()
             file.pullOriginalMediaFileFromCamera(0, object : MediaFileDownloadListener {
@@ -904,18 +948,16 @@ class DroneManager(private val app: Application) {
                 }
                 override fun onFinish() {
                     runCatching { flusso.close() }
-                    completate++; riuscite++
-                    _scarico.value = completate to elenco.size
-                    if (completate == elenco.size) { _scarico.value = null; al(riuscite) }
+                    riuscite++
+                    prossima(i + 1)
                 }
                 override fun onFailure(errore: IDJIError?) {
                     runCatching { flusso.close() }
                     uscita.delete()
-                    completate++
-                    _scarico.value = completate to elenco.size
-                    if (completate == elenco.size) { _scarico.value = null; al(riuscite) }
+                    prossima(i + 1)
                 }
             })
         }
+        prossima(0)
     }
 }

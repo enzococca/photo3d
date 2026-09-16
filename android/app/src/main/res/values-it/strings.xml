@@ -189,4 +189,7 @@
     <string name="vv_rientro_avviato">Rientro al punto di decollo avviato</string>
     <string name="vv_rientro_non_disponibile">Rientro non disponibile per questo drone: usa il tasto sul telecomando</string>
     <string name="vv_nota_tasto">Quota e distanza sono dal punto di decollo. Il tasto di rientro e la leva di pausa sul telecomando funzionano sempre.</string>
+    <string name="segui_drone">Segui il drone sulla mappa</string>
+    <string name="scarico_ferma">Ferma lo scaricamento</string>
+    <string name="scarico_lento">Le foto passano dal radiocomando ed è lento: per centinaia di scatti conviene la microSD in un lettore, o QuickTransfer in DJI Fly. Le foto già scaricate vengono saltate.</string>
 </resources>
