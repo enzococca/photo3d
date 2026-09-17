@@ -206,4 +206,17 @@
     <string name="stato_fatto">fatto</string>
     <string name="stato_fallito">non riuscita</string>
     <string name="stato_sconosciuto">stato sconosciuto</string>
+    <string name="voce_decollo_casa">Decollo. Punto di casa registrato.</string>
+    <string name="voce_decollo_senza_casa">Decollo. Attenzione: il punto di casa non è ancora registrato.</string>
+    <string name="voce_casa_registrata">Punto di casa registrato.</string>
+    <string name="voce_rientro">Rientro al punto di decollo.</string>
+    <string name="voce_atterrato">Atterrato.</string>
+    <string name="voce_tratta_finita">Tratta finita, %1$d punti.</string>
+    <string name="voce_interrotta">Volo interrotto.</string>
+    <string name="voce_interrotta_motivo">Volo interrotto: %1$s</string>
+    <string name="voce_batteria">Batteria %1$d per cento.</string>
+    <string name="voce_pochi_satelliti">Attenzione: solo %1$d satelliti.</string>
+    <string name="voce_posizione_persa">Attenzione: la posizione del drone non arriva.</string>
+    <string name="voce_problema">Problema: %1$s</string>
+    <string name="voce_etichetta">voce e suoni</string>
 </resources>

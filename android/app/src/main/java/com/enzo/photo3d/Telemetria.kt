@@ -17,6 +17,8 @@ data class Telemetria(
     val posizione: PuntoVolo? = null,   // dove sta adesso: la mappa lo insegue
     /** Quando è arrivata l'ultima posizione (orologio di sistema): serve a dire se è viva o vecchia. */
     val posizioneMs: Long? = null,
+    /** Il punto di casa registrato dal drone: senza, il ritorno a casa non sa dove andare. */
+    val casa: PuntoVolo? = null,
 )
 
 /**

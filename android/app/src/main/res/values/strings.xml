@@ -206,4 +206,17 @@
     <string name="stato_fatto">done</string>
     <string name="stato_fallito">failed</string>
     <string name="stato_sconosciuto">unknown state</string>
+    <string name="voce_decollo_casa">Taking off. Home point recorded.</string>
+    <string name="voce_decollo_senza_casa">Taking off. Careful: the home point is not recorded yet.</string>
+    <string name="voce_casa_registrata">Home point recorded.</string>
+    <string name="voce_rientro">Returning to the take-off point.</string>
+    <string name="voce_atterrato">Landed.</string>
+    <string name="voce_tratta_finita">Leg finished, %1$d points.</string>
+    <string name="voce_interrotta">Flight interrupted.</string>
+    <string name="voce_interrotta_motivo">Flight interrupted: %1$s</string>
+    <string name="voce_batteria">Battery %1$d per cent.</string>
+    <string name="voce_pochi_satelliti">Careful: only %1$d satellites.</string>
+    <string name="voce_posizione_persa">Careful: no position from the aircraft.</string>
+    <string name="voce_problema">Problem: %1$s</string>
+    <string name="voce_etichetta">voice and sounds</string>
 </resources>

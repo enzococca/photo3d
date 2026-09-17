@@ -512,6 +512,7 @@ class DroneManager(private val app: Application) {
             rientro = ultimoRientro || rientroInCorso(valore(FlightControllerKey.KeyGoHomeState)?.name),
             posizione = qui,
             posizioneMs = if (qui != null) (ultimaPosizioneMs ?: System.currentTimeMillis()) else null,
+            casa = casa,
         )
         if (qui != null) avanzamentoDallaPosizione(qui)
         if (inVolo) assicuraScatto()      // rete di sicurezza: lo scatto a intervallo parte comunque

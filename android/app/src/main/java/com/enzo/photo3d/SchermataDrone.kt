@@ -265,6 +265,38 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
     val percorso = percorsoAttuale()
     val tratte = percorso?.tratte(minutiPerBatteria) ?: emptyList()
+
+    // La voce e i suoni: chi pilota guarda il drone, non lo schermo
+    val voce = remember { Voce(contesto) }
+    var voceAttiva by remember { mutableStateOf(voce.attiva) }
+    var statoDetto by remember { mutableStateOf<StatoVolo?>(null) }
+    DisposableEffect(Unit) {
+        voce.avvia()
+        onDispose { voce.chiudi() }
+    }
+    LaunchedEffect(missione, telemetria, percorso) {
+        val adesso = StatoVolo(
+            fase = missione.fase, raggiunto = missione.raggiunto, punti = missione.punti,
+            messaggio = missione.messaggio, inVolo = telemetria.inVolo, rientro = telemetria.rientro,
+            batteria = telemetria.batteria, satelliti = telemetria.satelliti,
+            conCasa = telemetria.casa != null, conPosizione = telemetria.posizione != null,
+            scattoPerPunto = percorso?.modoScatto == ModoScatto.PER_PUNTO,
+        )
+        annunci(statoDetto, adesso).forEach { a ->
+            if (a is Annuncio.Scatti) voce.scatto() else frase(contesto, a)?.let { voce.parla(it, urgente(a)) }
+        }
+        statoDetto = adesso
+    }
+    // Scattando a tempo gli scatti non seguono i waypoint: il clic segue la cadenza della camera,
+    // così si sente che sta lavorando anche quando il drone vola dritto per minuti.
+    LaunchedEffect(missione.fase, telemetria.inVolo, percorso?.intervallo, voceAttiva) {
+        val ogni = percorso?.takeIf { it.modoScatto == ModoScatto.INTERVALLO }?.intervallo ?: return@LaunchedEffect
+        while (missione.fase == FaseMissione.IN_VOLO && telemetria.inVolo) {
+            kotlinx.coroutines.delay((ogni * 1000).toLong().coerceAtLeast(500))
+            voce.scatto()
+        }
+    }
+
     if (tratte.isNotEmpty() && trattaScelta > tratte.size) trattaScelta = tratte.size
     val tratta = tratte.getOrNull((trattaScelta - 1).coerceAtLeast(0))
 
@@ -524,6 +556,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             Slider(value = inclinazione, onValueChange = { inclinazione = it }, valueRange = -90f..0f)
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = voceAttiva, onCheckedChange = { voceAttiva = it; voce.attiva = it })
+                Text(stringResource(R.string.voce_etichetta), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.width(12.dp))
                 Checkbox(checked = seguiDrone, onCheckedChange = { seguiDrone = it })
                 Text(stringResource(R.string.segui_drone), style = MaterialTheme.typography.bodySmall)
             }

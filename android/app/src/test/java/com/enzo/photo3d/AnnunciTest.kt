@@ -1,0 +1,85 @@
+package com.enzo.photo3d
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Che cosa la app dice ad alta voce mentre il drone vola, e che cosa invece si tiene. */
+class AnnunciTest {
+    private val fermo = StatoVolo(fase = FaseMissione.PRONTA, punti = 20, batteria = 95, satelliti = 14)
+    private val inVolo = fermo.copy(fase = FaseMissione.IN_VOLO, inVolo = true, conPosizione = true)
+
+    @Test
+    fun `al primo giro non si dice niente`() {
+        // altrimenti aprendo la schermata partirebbe una filastrocca di stati già vecchi
+        assertEquals(emptyList<Annuncio>(), annunci(null, inVolo))
+    }
+
+    @Test
+    fun `al decollo si dice se il punto di casa c'e`() {
+        assertEquals(listOf(Annuncio.DecolloSenzaCasa), annunci(fermo, inVolo))
+        assertEquals(listOf(Annuncio.DecolloConCasa), annunci(fermo, inVolo.copy(conCasa = true)))
+        // e se la casa arriva dopo, si dice appena arriva
+        assertEquals(listOf(Annuncio.CasaRegistrata), annunci(inVolo, inVolo.copy(conCasa = true)))
+        assertTrue(urgente(Annuncio.DecolloSenzaCasa))
+    }
+
+    @Test
+    fun `rientro, atterraggio e fine tratta`() {
+        assertEquals(listOf(Annuncio.Rientro), annunci(inVolo, inVolo.copy(rientro = true)))
+        assertEquals(emptyList<Annuncio>(), annunci(inVolo.copy(rientro = true), inVolo.copy(rientro = true)))
+        assertEquals(listOf(Annuncio.Atterrato), annunci(inVolo, inVolo.copy(inVolo = false)))
+        assertEquals(listOf(Annuncio.TrattaFinita(20)),
+                     annunci(inVolo, inVolo.copy(fase = FaseMissione.FINITA)))
+    }
+
+    @Test
+    fun `i guai si dicono, e passano avanti`() {
+        val rotto = inVolo.copy(fase = FaseMissione.INTERROTTA, messaggio = "segnale perso")
+        assertEquals(listOf(Annuncio.Interrotta("segnale perso")), annunci(inVolo, rotto))
+        assertTrue(urgente(Annuncio.Interrotta("x")))
+        // un messaggio nuovo mentre vola è un problema da dire
+        assertEquals(listOf(Annuncio.Problema("vento forte")),
+                     annunci(inVolo, inVolo.copy(messaggio = "vento forte")))
+        // la posizione che sparisce è grave: la mappa non lo segue più e il conteggio si ferma
+        assertEquals(listOf(Annuncio.PosizionePersa), annunci(inVolo, inVolo.copy(conPosizione = false)))
+        assertTrue(urgente(Annuncio.PosizionePersa))
+    }
+
+    @Test
+    fun `la batteria si annuncia alle soglie, una volta sola`() {
+        assertEquals(emptyList<Annuncio>(), annunci(inVolo.copy(batteria = 60), inVolo.copy(batteria = 55)))
+        assertEquals(listOf(Annuncio.Batteria(50)), annunci(inVolo.copy(batteria = 52), inVolo.copy(batteria = 49)))
+        assertEquals(emptyList<Annuncio>(), annunci(inVolo.copy(batteria = 49), inVolo.copy(batteria = 48)))
+        assertEquals(listOf(Annuncio.Batteria(20)), annunci(inVolo.copy(batteria = 21), inVolo.copy(batteria = 19)))
+        assertTrue(urgente(Annuncio.Batteria(20)))
+        // a terra non si parla di batteria
+        assertEquals(emptyList<Annuncio>(),
+                     annunci(fermo.copy(batteria = 52), fermo.copy(batteria = 49)))
+        // e una batteria che risale (cambio pacco) non annuncia niente
+        assertEquals(emptyList<Annuncio>(), annunci(inVolo.copy(batteria = 19), inVolo.copy(batteria = 100)))
+    }
+
+    @Test
+    fun `i satelliti pochi si dicono una volta sola`() {
+        assertEquals(listOf(Annuncio.PochiSatelliti(5)), annunci(inVolo, inVolo.copy(satelliti = 5)))
+        assertEquals(emptyList<Annuncio>(),
+                     annunci(inVolo.copy(satelliti = 5), inVolo.copy(satelliti = 6)))
+        // tornati buoni e poi di nuovo pochi: si ridice
+        assertEquals(listOf(Annuncio.PochiSatelliti(4)),
+                     annunci(inVolo.copy(satelliti = 12), inVolo.copy(satelliti = 4)))
+    }
+
+    @Test
+    fun `lo scatto fa rumore solo quando c'e uno scatto per punto`() {
+        val perPunto = inVolo.copy(scattoPerPunto = true, raggiunto = 3)
+        assertEquals(listOf(Annuncio.Scatti(2)), annunci(perPunto, perPunto.copy(raggiunto = 5)))
+        assertEquals(emptyList<Annuncio>(), annunci(perPunto, perPunto))
+        // a intervallo gli scatti non seguono i waypoint: niente rumore finto
+        val aTempo = inVolo.copy(scattoPerPunto = false, raggiunto = 3)
+        assertEquals(emptyList<Annuncio>(), annunci(aTempo, aTempo.copy(raggiunto = 5)))
+        // e a terra nemmeno
+        val aTerra = perPunto.copy(fase = FaseMissione.PRONTA)
+        assertEquals(emptyList<Annuncio>(), annunci(aTerra, aTerra.copy(raggiunto = 4)))
+    }
+}
