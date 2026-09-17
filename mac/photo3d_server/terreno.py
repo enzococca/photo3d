@@ -198,3 +198,184 @@ def statistiche(poligono: list[Punto], passo_m: float = 20.0, z: int = ZOOM) -> 
 def quote_dei_punti(punti: list[Punto], z: int = ZOOM) -> list[Optional[float]]:
     """La quota sotto ogni waypoint: serve al volo che segue il terreno."""
     return [quota(lat, lon, z) for lat, lon in punti]
+
+
+# ------------------------------------------------------------------ vedere le quote
+
+# La scala dei colori delle carte fisiche: verde in basso, giallo, marrone, bianco in cima.
+SCALA = [(0.00, (26, 122, 60)), (0.25, (120, 178, 75)), (0.50, (235, 216, 128)),
+         (0.75, (176, 122, 61)), (1.00, (245, 245, 245))]
+
+
+def colore(q: float, minima: float, massima: float) -> tuple[int, int, int]:
+    """Il colore di una quota sulla scala, fra la più bassa e la più alta dell'area."""
+    if massima - minima < 1e-6:
+        return SCALA[len(SCALA) // 2][1]
+    t = min(1.0, max(0.0, (q - minima) / (massima - minima)))
+    for (t0, c0), (t1, c1) in zip(SCALA, SCALA[1:]):
+        if t <= t1:
+            k = (t - t0) / max(t1 - t0, 1e-9)
+            return tuple(int(round(a + (b - a) * k)) for a, b in zip(c0, c1))
+    return SCALA[-1][1]
+
+
+def griglia_quote(poligono: list[Punto], lato: int = 192, z: int = ZOOM) -> dict:
+    """Le quote dell'area su una griglia regolare di pixel, pronte da colorare e da tracciare.
+
+    Fuori dal poligono il valore è None: così il rilievo si vede ritagliato sull'area disegnata,
+    come nei programmi di cartografia, invece che sul rettangolo che la contiene.
+    """
+    if len(poligono) < 3:
+        raise ErroreTerreno("servono almeno tre vertici")
+    lats = [p[0] for p in poligono]; lons = [p[1] for p in poligono]
+    sud, nord, ovest, est = min(lats), max(lats), min(lons), max(lons)
+    lat0 = (sud + nord) / 2
+    alto_m = (nord - sud) * 111_320.0
+    largo_m = (est - ovest) * _metri_per_grado_lon(lat0)
+    if alto_m >= largo_m:
+        righe, colonne = lato, max(8, int(round(lato * largo_m / max(alto_m, 1e-6))))
+    else:
+        colonne, righe = lato, max(8, int(round(lato * alto_m / max(largo_m, 1e-6))))
+    quote: list[list[Optional[float]]] = []
+    trovate = 0
+    for r in range(righe):
+        lat = nord - (nord - sud) * (r + 0.5) / righe
+        riga: list[Optional[float]] = []
+        for c in range(colonne):
+            lon = ovest + (est - ovest) * (c + 0.5) / colonne
+            if not _dentro((lat, lon), poligono):
+                riga.append(None)
+                continue
+            q = quota(lat, lon, z)
+            if q is not None:
+                trovate += 1
+            riga.append(q)
+        quote.append(riga)
+    if not trovate:
+        raise ErroreTerreno("quote non disponibili: serve la rete")
+    passo = max(alto_m / righe, largo_m / colonne)
+    return {"quote": quote, "righe": righe, "colonne": colonne, "nord": nord, "sud": sud,
+            "ovest": ovest, "est": est, "passoM": round(passo, 1)}
+
+
+def immagine_rilievo(griglia: dict) -> bytes:
+    """Il PNG del rilievo: ogni pixel colorato secondo la sua quota, trasparente fuori dall'area."""
+    quote = griglia["quote"]
+    valori = [q for riga in quote for q in riga if q is not None]
+    minima, massima = min(valori), max(valori)
+    img = Image.new("RGBA", (griglia["colonne"], griglia["righe"]), (0, 0, 0, 0))
+    pixel = img.load()
+    for r, riga in enumerate(quote):
+        for c, q in enumerate(riga):
+            if q is None:
+                continue
+            pixel[c, r] = (*colore(q, minima, massima), 255)
+    fuori = io.BytesIO()
+    img.save(fuori, format="PNG")
+    return fuori.getvalue()
+
+
+def passo_isoipse(dislivello: float) -> float:
+    """Ogni quanti metri tracciare una isoipsa: una decina di linee, con numeri tondi."""
+    for passo in (1.0, 2.0, 5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0):
+        if dislivello / passo <= 12:
+            return passo
+    return 1000.0
+
+
+def _punto_griglia(griglia: dict, r: float, c: float) -> Punto:
+    lat = griglia["nord"] - (griglia["nord"] - griglia["sud"]) * (r + 0.5) / griglia["righe"]
+    lon = griglia["ovest"] + (griglia["est"] - griglia["ovest"]) * (c + 0.5) / griglia["colonne"]
+    return (lat, lon)
+
+
+def _segmenti(griglia: dict, livello: float) -> list[tuple[Punto, Punto]]:
+    """I pezzetti di isoipsa dentro ogni cella della griglia, col metodo dei quadrati marcianti.
+
+    In ogni cella si guarda quali lati il livello attraversa e si uniscono i due punti di passaggio;
+    le celle senza dato (fuori dall'area) si saltano.
+    """
+    quote = griglia["quote"]
+    fuori: list[tuple[Punto, Punto]] = []
+    for r in range(griglia["righe"] - 1):
+        for c in range(griglia["colonne"] - 1):
+            angoli = [(r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c)]
+            valori = [quote[i][j] for i, j in angoli]
+            if any(v is None for v in valori):
+                continue
+            passaggi: list[Punto] = []
+            for k in range(4):
+                a, b = valori[k], valori[(k + 1) % 4]
+                if (a > livello) == (b > livello):
+                    continue
+                t = (livello - a) / (b - a)
+                (r1, c1), (r2, c2) = angoli[k], angoli[(k + 1) % 4]
+                passaggi.append(_punto_griglia(griglia, r1 + (r2 - r1) * t, c1 + (c2 - c1) * t))
+            if len(passaggi) == 2:
+                fuori.append((passaggi[0], passaggi[1]))
+            elif len(passaggi) == 4:      # sella: si uniscono a coppie, come vengono
+                fuori.append((passaggi[0], passaggi[1]))
+                fuori.append((passaggi[2], passaggi[3]))
+    return fuori
+
+
+def _unisci(segmenti: list[tuple[Punto, Punto]]) -> list[list[Punto]]:
+    """I pezzetti diventano linee continue: si attaccano quelli che finiscono dove l'altro comincia."""
+    def chiave(p: Punto) -> tuple[int, int]:
+        return (round(p[0] * 1e7), round(p[1] * 1e7))
+
+    da_fare = list(segmenti)
+    per_punto: dict[tuple[int, int], list[int]] = {}
+    for i, (a, b) in enumerate(da_fare):
+        per_punto.setdefault(chiave(a), []).append(i)
+        per_punto.setdefault(chiave(b), []).append(i)
+    usati = set()
+    linee: list[list[Punto]] = []
+    for i in range(len(da_fare)):
+        if i in usati:
+            continue
+        usati.add(i)
+        linea = [da_fare[i][0], da_fare[i][1]]
+        for verso in (0, 1):
+            while True:
+                estremo = linea[-1] if verso == 0 else linea[0]
+                prossimo = None
+                for j in per_punto.get(chiave(estremo), []):
+                    if j in usati:
+                        continue
+                    a, b = da_fare[j]
+                    if chiave(a) == chiave(estremo):
+                        prossimo = (j, b)
+                    elif chiave(b) == chiave(estremo):
+                        prossimo = (j, a)
+                    if prossimo:
+                        break
+                if prossimo is None:
+                    break
+                j, punto = prossimo
+                usati.add(j)
+                if verso == 0:
+                    linea.append(punto)
+                else:
+                    linea.insert(0, punto)
+        if len(linea) >= 2:
+            linee.append(linea)
+    return linee
+
+
+def isoipse(griglia: dict, passo: Optional[float] = None) -> dict:
+    """Le curve di livello dell'area: una lista di linee per ogni quota tonda."""
+    valori = [q for riga in griglia["quote"] for q in riga if q is not None]
+    minima, massima = min(valori), max(valori)
+    p = passo or passo_isoipse(massima - minima)
+    livelli = []
+    livello = math.floor(minima / p) * p + p
+    while livello < massima:
+        livelli.append(round(livello, 3))
+        livello += p
+    curve = []
+    for q in livelli:
+        linee = _unisci(_segmenti(griglia, q))
+        if linee:
+            curve.append({"quota": q, "linee": [[[round(lat, 7), round(lon, 7)] for lat, lon in l] for l in linee]})
+    return {"passo": p, "curve": curve, "minima": round(minima, 1), "massima": round(massima, 1)}

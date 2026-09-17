@@ -307,6 +307,14 @@ circa 30 m): sono gratuite, **non chiedono nessuna chiave** e si scaricano come 
 quindi funzionano uguale su Mac, Windows e Linux. Dove il dato ha un buco si riprova da solo con un
 altro livello di dettaglio, invece di prendere per buono il «dato mancante».
 
+**Vedere le quote sulla mappa.** Premendo **Quote del terreno** le quote non restano un numero:
+sulla mappa compare il **rilievo colorato** (verde in basso, giallo, marrone, bianco in cima,
+ritagliato sull'area disegnata) e le **isoipse**, con la quota che appare passandoci sopra; una
+curva più marcata ogni cinque. Sotto, la legenda dice la quota più bassa, quella più alta e ogni
+quanti metri passa una curva. Serve a controllare che le quote siano vere prima di fidarsene per
+volare: sul tell di Tuqan si vedono le curve chiudersi attorno alla cima, una ventina di metri
+sopra la piana. Premendo di nuovo il bottone le quote si tolgono.
+
 **Segui il terreno** (la spunta accanto all'obiettivo) dà a **ogni waypoint la sua quota**: il drone
 resta alla stessa distanza dal suolo, quindi il dettaglio non cambia dove il terreno sale — su un
 tell fa la differenza fra un'ortofoto uniforme e una che si sgrana in cima. Le quote sono riferite
@@ -445,7 +453,10 @@ punti 9–17 · 14 min», con le frecce per scegliere quale caricare.
    drone sulla rotta con i punti già volati. **Chiudi** torna alla schermata, il pulsante **Vista di volo**
    la riapre, e lo schermo resta acceso finché è aperta. In volo **«Punto X di N» avanza da solo**:
    l'app lo deduce dalla posizione del drone lungo la rotta, perché l'indice che manda il drone non
-   sempre arriva. La mappa **insegue il drone** finché la spunta «Segui il drone» è accesa, e i comandi
+   sempre arriva. Avanza **un punto alla volta, in ordine**: su un anello, dove l'ultimo punto sta a
+   due passi dal primo, altrimenti il conteggio partirebbe già a fondo tratta (e la ripresa
+   ripartirebbe dalla fine). Sotto i comandi una riga dice se la posizione del drone sta arrivando e
+   di quanti secondi fa è: se manca, la mappa non può né mostrarlo né seguirlo, e lì si vede subito. La mappa **insegue il drone** finché la spunta «Segui il drone» è accesa, e i comandi
    della vista di volo dicono lì stesso com'è andata: se il drone rifiuta il rientro, leggi il motivo.
    Dopo un **Ferma**, «Riprendi da dove ha lasciato» compare sempre; se il punto raggiunto non si
    conosce, riparte dall'inizio della tratta.
@@ -650,7 +661,15 @@ apertura scarica il modello, poi è immediato.
 
 ![Il modello nel visore](img/modello.jpg)
 
-**Sezioni e profili**: tocca le **forbici**, gira il modello come vuoi disegnarlo, **tocca due
+**Su Android e da qualunque browser.** Nell'app Android, a elaborazione finita, c'è **Vedi il
+modello**: apre il modello a schermo pieno, si gira col dito e si ingrandisce con due dita, con
+**Mesh**, **Nuvola** (i punti colorati), **Sfondo** chiaro o scuro e **Ricentra**. La pagina la
+serve il computer — l'indirizzo è `http://<server>:8765/modello?sessione=<id>` — quindi si apre
+anche da un browser qualsiasi sulla stessa rete, per esempio per mostrare il modello a qualcuno
+senza installargli niente. Le librerie 3D viaggiano dentro il server: sul campo, senza Internet,
+funziona lo stesso. Le sezioni e i profili restano per ora solo sull'iPhone.
+
+**Sezioni e profili** (iPhone): tocca le **forbici**, gira il modello come vuoi disegnarlo, **tocca due
 punti**, poi scegli il taglio:
 
 - **Come lo vedo** — profilo di un vaso o di un coccio;
@@ -749,6 +768,8 @@ Nell'app: **Impostazioni → Manuale**, indirizzo `https://…` e parola d'ordin
 | "Le due posizioni non si agganciano" | Aggiungi **foto di raccordo** che inquadrino le stesse parti in entrambe le posizioni, poi riprova con **Allinea le posizioni** |
 | Con WebODM non parte niente | Apri **Docker Desktop** e verifica che il contenitore `nodeodm` sia in esecuzione; se manca, rilancia il comando del passo 2 |
 | Il modello sembra un'immagine ferma | Trascina con **un dito** per ruotare, due dita per lo zoom. Con le forbici attive il primo tocco piazza un punto: toccale di nuovo per uscire |
+| L'invio al Mac sembra fermo | Ora la riga sotto la barra dice a che punto è: «Preparo la sessione sul Mac…» oppure «Foto 3 di 120 · 8,4 MB di 12,1 MB». Se resta sulla prima riga, il Mac non risponde: stessa rete, oppure indirizzo a mano (⚙). Le foto del drone pesano parecchio: la barra avanza dentro la singola foto |
+| Voglio sapere se la richiesta è arrivata al computer | Il server scrive ogni chiamata in **`photo3d-richieste.log`**, nella cartella delle foto: data, chi ha chiamato, che cosa, l'esito e quanto ci ha messo |
 | macOS: "sviluppatore non identificato" | Stai aprendo una copia vecchia: usa il **DMG firmato** e trascina l'app in Applicazioni |
 | macOS: premo Avvia e il server non parte | Se salvi su un **disco esterno**, autorizza l'app: Impostazioni di Sistema → **Privacy e sicurezza → File e cartelle** → attiva **Photo3DServer** (serve dopo ogni aggiornamento) |
 | Linux: il servizio non parte | `journalctl -u photo3d -f` — quasi sempre è la porta occupata da un altro server già avviato |

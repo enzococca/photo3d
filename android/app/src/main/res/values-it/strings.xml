@@ -192,4 +192,18 @@
     <string name="segui_drone">Segui il drone sulla mappa</string>
     <string name="scarico_ferma">Ferma lo scaricamento</string>
     <string name="scarico_lento">Le foto passano dal radiocomando ed è lento: per centinaia di scatti conviene la microSD in un lettore, o QuickTransfer in DJI Fly. Le foto già scaricate vengono saltate.</string>
+    <string name="vv_posizione_viva">Posizione: %1$s · %2$s fa</string>
+    <string name="vv_posizione_assente">Posizione dal drone: non arriva (la mappa non può seguirlo)</string>
+    <string name="invio_sessione">Preparo la sessione sul Mac…</string>
+    <string name="invio_foto_riga">Foto %1$d di %2$d · %3$s di %4$s</string>
+    <string name="invio_finito_riga">Inviate: %1$d foto</string>
+    <string name="vedi_modello">Vedi il modello</string>
+    <string name="stato_riga">Sul Mac: %1$s</string>
+    <string name="stato_creata">sessione creata</string>
+    <string name="stato_invio">sta ricevendo le foto</string>
+    <string name="stato_coda">in coda</string>
+    <string name="stato_elaborazione">in elaborazione</string>
+    <string name="stato_fatto">fatto</string>
+    <string name="stato_fallito">non riuscita</string>
+    <string name="stato_sconosciuto">stato sconosciuto</string>
 </resources>

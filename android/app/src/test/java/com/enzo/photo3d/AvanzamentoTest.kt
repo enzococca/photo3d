@@ -32,4 +32,50 @@ class AvanzamentoTest {
     fun rottaVuota() {
         assertEquals(3, indiceRaggiunto(emptyList(), PuntoVolo(45.0, 9.0), 3))
     }
+
+    @Test
+    fun `su un anello il decollo non manda il contatore a fine tratta`() {
+        // Il difetto visto sul campo il 2026-09-17: su una rotta chiusa l'ultimo punto sta a due
+        // passi dal primo, e cercando «il più vicino ovunque» il conteggio partiva da 26 di 26.
+        val raggio = 0.0005                      // ~55 m
+        val anello = (0 until 26).map { k ->
+            val a = 2 * Math.PI * k / 26
+            PuntoVolo(45.0 + raggio * Math.cos(a), 9.0 + raggio * Math.sin(a) / Math.cos(Math.toRadians(45.0)))
+        }
+        val alDecollo = anello.first()
+        assertEquals(0, indiceRaggiunto(anello, alDecollo, -1))
+        // e da lì si avanza uno alla volta, seguendo l'anello
+        assertEquals(1, indiceRaggiunto(anello, anello[1], 0))
+        assertEquals(2, indiceRaggiunto(anello, anello[2], 1))
+    }
+
+    @Test
+    fun `non si salta avanti di mezza tratta in un colpo`() {
+        val lunga = (0 until 40).map { PuntoVolo(45.0 + it * 0.0002, 9.0) }
+        // il drone è vicino al punto 30, ma il conteggio era a 2: si avanza al più dentro la finestra
+        assertEquals(2, indiceRaggiunto(lunga, lunga[30], 2))
+        assertEquals(6, indiceRaggiunto(lunga, lunga[6], 2))
+    }
+
+    @Test
+    fun `l'indice che manda l'SDK vale solo se e credibile`() {
+        val lunga = (0 until 40).map { PuntoVolo(45.0 + it * 0.0002, 9.0) }
+        // avanti di poco: si prende
+        assertEquals(5, indiceDallSdk(5, 2, lunga, null))
+        // all'indietro o fuori rotta: si tiene quello che si ha
+        assertEquals(7, indiceDallSdk(3, 7, lunga, null))
+        assertEquals(7, indiceDallSdk(99, 7, lunga, null))
+        assertEquals(7, indiceDallSdk(-1, 7, lunga, null))
+        // un salto lungo si accetta solo se il drone è davvero lì
+        assertEquals(2, indiceDallSdk(30, 2, lunga, lunga[0]))
+        assertEquals(30, indiceDallSdk(30, 2, lunga, lunga[30]))
+    }
+
+    @Test
+    fun `l'avanzamento dell'invio tiene conto anche della foto in corso`() {
+        assertEquals(0f, AvanzamentoInvio(0, 10).quota, 1e-6f)
+        assertEquals(0.25f, AvanzamentoInvio(2, 10, 5_000_000, 10_000_000).quota, 1e-6f)
+        assertEquals(1f, AvanzamentoInvio(10, 10).quota, 1e-6f)
+        assertEquals(0f, AvanzamentoInvio(0, 0).quota, 1e-6f)
+    }
 }

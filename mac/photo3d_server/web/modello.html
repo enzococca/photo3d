@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Photo3D · Modello</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #111; color: #eee;
+               font: 13px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #tela { position: absolute; inset: 0; touch-action: none; }
+  #barra { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 8px; align-items: center;
+           padding: 8px 10px; background: linear-gradient(rgba(0,0,0,.65), rgba(0,0,0,0)); z-index: 2; flex-wrap: wrap; }
+  #barra .nome { font-weight: 600; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button { padding: 6px 10px; border: 1px solid #555; border-radius: 6px; background: #222; color: #eee;
+           font: inherit; cursor: pointer; }
+  button.attivo { background: #1e88e5; border-color: #1e88e5; }
+  #stato { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 10px; z-index: 2;
+           background: linear-gradient(rgba(0,0,0,0), rgba(0,0,0,.7)); text-align: center; }
+  #errore { color: #ff8a80; }
+  progress { width: 60%; max-width: 320px; height: 8px; }
+</style>
+</head>
+<body>
+<canvas id="tela"></canvas>
+<div id="barra">
+  <span class="nome" id="nome">Modello</span>
+  <button id="mesh" class="attivo">Mesh</button>
+  <button id="nuvola">Nuvola</button>
+  <button id="sfondo">Sfondo</button>
+  <button id="ricentra">Ricentra</button>
+</div>
+<div id="stato"><span id="messaggio">Carico il modello…</span><div><progress id="barraCarico" value="0" max="1"></progress></div><div id="errore"></div></div>
+<script src="/visore/three.min.js"></script>
+<script src="/visore/OBJLoader.js"></script>
+<script src="/visore/MTLLoader.js"></script>
+<script src="/visore/PLYLoader.js"></script>
+<script src="/visore/OrbitControls.js"></script>
+<script src="/visore/modello.js"></script>
+</body>
+</html>

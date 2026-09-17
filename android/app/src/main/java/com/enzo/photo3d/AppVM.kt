@@ -11,7 +11,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-data class AvanzamentoInvio(val fatte: Int, val totale: Int)
+/**
+ * A che punto è l'invio al Mac: quante foto sono partite, quanti byte di quella in corso, e una
+ * riga da mostrare. Senza, la barra restava a zero senza dire se stava creando la sessione, se
+ * stava spedendo una foto grossa o se era piantata.
+ */
+data class AvanzamentoInvio(val fatte: Int, val totale: Int, val byteFatti: Long = 0,
+                            val byteTotali: Long = 0, val riga: String = "") {
+    /** Da 0 a 1, tenendo conto anche della foto in corso. */
+    val quota: Float
+        get() {
+            if (totale <= 0) return 0f
+            val dentro = if (byteTotali > 0) byteFatti.toDouble() / byteTotali else 0.0
+            return ((fatte + dentro) / totale).toFloat().coerceIn(0f, 1f)
+        }
+}
 
 /** 409 dalla creazione sessione: il motore open non è ancora sul server, proponi di installarlo. */
 data class ProponiInstallazione(val idSessione: String, val megaByte: Int)
@@ -83,7 +97,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 errore.value = null
-                invio.value = AvanzamentoInvio(0, s.foto.size)
+                val app = getApplication<Application>()
+                invio.value = AvanzamentoInvio(0, s.foto.size, riga = app.getString(R.string.invio_sessione))
                 try {
                     c.creaSessione(s, android.os.Build.MODEL)
                 } catch (e: ServerException) {
@@ -96,8 +111,22 @@ class AppVM(app: Application) : AndroidViewModel(app) {
                     throw e
                 }
                 s.foto.forEachIndexed { i, nome ->
-                    c.inviaFoto(s.id, nome, archivio.fileFoto(s.id, nome).readBytes())
-                    invio.value = AvanzamentoInvio(i + 1, s.foto.size)
+                    val file = archivio.fileFoto(s.id, nome)
+                    var ultimoAvviso = 0L
+                    c.inviaFoto(s.id, nome, file) { fatti, quanti ->
+                        // la riga si aggiorna al più due volte al secondo: scriverla a ogni pezzo
+                        // farebbe più lavoro del trasferimento stesso
+                        val ora = System.currentTimeMillis()
+                        if (ora - ultimoAvviso > 500 || fatti >= quanti) {
+                            ultimoAvviso = ora
+                            invio.value = AvanzamentoInvio(i, s.foto.size, fatti, quanti,
+                                app.getString(R.string.invio_foto_riga, i + 1, s.foto.size,
+                                              megabyte(fatti), megabyte(quanti)))
+                        }
+                    }
+                    invio.value = AvanzamentoInvio(i + 1, s.foto.size,
+                        riga = app.getString(R.string.invio_foto_riga, i + 1, s.foto.size,
+                                             megabyte(file.length()), megabyte(file.length())))
                 }
                 c.chiudi(s.id, s.foto.size)
                 s.stato = "uploaded"
@@ -110,6 +139,10 @@ class AppVM(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** «12,4 MB»: i byte come li legge una persona. */
+    private fun megabyte(byte: Long): String =
+        String.format(java.util.Locale.getDefault(), "%.1f MB", byte / 1_000_000.0)
 
     fun annullaInstallazione() { proponiInstallazione.value = null }
 

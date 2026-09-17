@@ -58,6 +58,17 @@ data class Sessione(
     }
 }
 
+/** Come si chiama, in parole, lo stato che manda il server. */
+fun nomeStato(stato: String?): Int = when (stato) {
+    "created" -> R.string.stato_creata
+    "uploading" -> R.string.stato_invio
+    "queued" -> R.string.stato_coda
+    "processing" -> R.string.stato_elaborazione
+    "done" -> R.string.stato_fatto
+    "failed" -> R.string.stato_fallito
+    else -> R.string.stato_sconosciuto
+}
+
 /** Lo stato della sessione visto dal server (GET /api/sessions/{id}). */
 data class StatoServer(
     val status: String,
@@ -70,13 +81,19 @@ data class StatoServer(
     val engine: String?,
 ) {
     companion object {
+        /** Il testo di una chiave, o null: sia se manca, sia se è nullo, sia se è vuoto. */
+        private fun testo(j: JSONObject, chiave: String): String? =
+            if (j.isNull(chiave)) null else j.optString(chiave).ifEmpty { null }
+
         fun da(j: JSONObject): StatoServer {
             val stats = j.optJSONObject("stats")
             fun statInt(k: String): Int? =
                 stats?.opt(k)?.let { v -> (v as? Number)?.toInt() }
             return StatoServer(
-                status = j.optString("status", "?"),
-                stage = j.optString("stage").ifEmpty { null },
+                // attenzione: optString su un valore JSON nullo torna la STRINGA "null", non il
+                // ripiego. In campo l'app scriveva «Server: null» invece di dire com'era messa.
+                status = testo(j, "status") ?: "created",
+                stage = testo(j, "stage"),
                 progress = j.optDouble("progress", 0.0),
                 camerasAligned = statInt("camerasAligned"),
                 camerasTotal = statInt("camerasTotal"),

@@ -92,3 +92,28 @@ def test_senza_chiave_il_consiglio_lo_dice_in_italiano(app, monkeypatch):
     monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_finta(250.0))
     r = app.post("/api/piano/ai/consiglia", json={"area": AREA, "richiesta": "ortofoto"})
     assert r.status_code == 400 and "chiave" in r.json()["detail"].lower()
+
+
+def test_il_rilievo_torna_immagine_e_isoipse(app, monkeypatch):
+    """Il DEM si deve poter vedere: senza, nessuno sa se le quote sono vere."""
+    from tests.test_terreno import tegola_a_gradini
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_a_gradini(240.0, passo=5.0))
+    r = app.post("/api/piano/terreno/rilievo", json={"area": AREA, "lato": 64})
+    assert r.status_code == 200
+    d = r.json()
+    import base64
+    import io as _io
+    from PIL import Image
+    assert d["png"].startswith("data:image/png;base64,")
+    img = Image.open(_io.BytesIO(base64.b64decode(d["png"].split(",", 1)[1])))
+    assert img.mode == "RGBA" and img.width > 10 and img.height > 10
+    (sud, ovest), (nord, est) = d["bordi"]
+    assert sud < nord and ovest < est
+    assert d["passo"] > 0 and d["curve"] and d["massima"] >= d["minima"]
+    assert d["fonte"].startswith("Quote:")
+    assert app.post("/api/piano/terreno/rilievo", json={"area": AREA[:2]}).status_code == 400
+
+
+def test_senza_quote_il_rilievo_lo_dice(app, monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: None)
+    assert app.post("/api/piano/terreno/rilievo", json={"area": AREA}).status_code == 503

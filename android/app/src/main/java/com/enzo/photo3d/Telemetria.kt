@@ -15,23 +15,47 @@ data class Telemetria(
     val inVolo: Boolean = false,
     val rientro: Boolean = false,       // ritorno al punto di decollo in corso
     val posizione: PuntoVolo? = null,   // dove sta adesso: la mappa lo insegue
+    /** Quando è arrivata l'ultima posizione (orologio di sistema): serve a dire se è viva o vecchia. */
+    val posizioneMs: Long? = null,
 )
 
 /**
- * Il waypoint raggiunto, dedotto dalla posizione del drone: l'indice del punto più vicino, mai
- * indietro rispetto a quello già raggiunto. Serve perché l'indice che manda l'SDK non arriva
- * sempre (prova sul campo del 2026-09-16: il contatore restava a «Punto 0 di N», e senza punto
- * raggiunto non si poteva nemmeno riprendere il volo).
+ * Il waypoint raggiunto, dedotto dalla posizione del drone.
+ *
+ * Si avanza SOLO sui punti successivi, e di pochi alla volta. Cercare il punto più vicino su tutta
+ * la rotta sembrava più furbo, ma su un anello — dove l'ultimo punto sta a due passi dal primo — al
+ * decollo il più vicino è l'ultimo: il contatore partiva già a «26 di 26» (prova sul campo del
+ * 2026-09-17), e la ripresa sarebbe ripartita dalla fine invece che da dove si era rimasti.
  */
-fun indiceRaggiunto(punti: List<PuntoVolo>, dove: PuntoVolo, minimo: Int, tolleranzaMetri: Double = 40.0): Int {
-    if (punti.isEmpty()) return minimo
-    var migliore = minimo
-    var distanzaMigliore = Double.MAX_VALUE
-    for (i in maxOf(minimo, 0) until punti.size) {
+fun indiceRaggiunto(punti: List<PuntoVolo>, dove: PuntoVolo, raggiunto: Int,
+                    tolleranzaMetri: Double = 25.0, finestra: Int = 4): Int {
+    if (punti.isEmpty()) return raggiunto
+    val da = maxOf(raggiunto + 1, 0)
+    val a = minOf(punti.lastIndex, raggiunto + finestra)
+    if (da > a) return raggiunto
+    // il più VICINO dentro la finestra, non il più avanti: su una rotta fitta, dove più punti
+    // stanno dentro la tolleranza, prendere l'ultimo farebbe correre il conteggio davanti al drone
+    var nuovo = raggiunto
+    var minima = Double.MAX_VALUE
+    for (i in da..a) {
         val d = distanzaMetri(punti[i], dove)
-        if (d < distanzaMigliore) { distanzaMigliore = d; migliore = i }
+        if (d < minima) { minima = d; nuovo = i }
     }
-    return if (distanzaMigliore <= tolleranzaMetri) maxOf(migliore, minimo) else minimo
+    return if (minima <= tolleranzaMetri) nuovo else raggiunto
+}
+
+/**
+ * L'indice che manda l'SDK vale solo se è credibile: dentro la rotta, mai all'indietro e mai più
+ * avanti di un salto ragionevole, a meno che il drone non sia davvero lì. Un salto in avanti preso
+ * per buono manderebbe il contatore a fondo tratta e la ripresa ripartirebbe dall'ultimo punto.
+ */
+fun indiceDallSdk(indice: Int, raggiunto: Int, punti: List<PuntoVolo>, dove: PuntoVolo?,
+                  saltoMassimo: Int = 5, tolleranzaMetri: Double = 60.0): Int {
+    if (indice < 0 || indice > punti.lastIndex) return raggiunto
+    if (indice <= raggiunto) return raggiunto
+    if (indice <= raggiunto + saltoMassimo) return indice
+    val li = dove != null && distanzaMetri(punti[indice], dove) <= tolleranzaMetri
+    return if (li) indice else raggiunto
 }
 
 /** Velocità orizzontale dalle due componenti sul piano. */

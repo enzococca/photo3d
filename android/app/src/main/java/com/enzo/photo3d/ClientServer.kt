@@ -67,6 +67,40 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
         esegui(apri("PUT", "/api/sessions/$idSessione/photos/$nome", "image/jpeg"), dati)
     }
 
+    /**
+     * La foto va sul server a flusso, senza passare per la memoria: le foto del drone pesano
+     * decine di MB e HttpURLConnection, senza una lunghezza dichiarata, se le tiene tutte in RAM
+     * prima di spedire — con l'avanzamento fermo a zero e il rischio di restare senza memoria.
+     * `avanzamento` viene chiamata mentre i byte partono, così si vede che sta succedendo.
+     */
+    fun inviaFoto(idSessione: String, nome: String, file: File, avanzamento: ((Long, Long) -> Unit)? = null) {
+        val c = apri("PUT", "/api/sessions/$idSessione/photos/$nome", "image/jpeg")
+        val quanto = file.length()
+        c.setFixedLengthStreamingMode(quanto)
+        c.doOutput = true
+        try {
+            file.inputStream().use { dentro ->
+                c.outputStream.use { fuori ->
+                    val pezzo = ByteArray(64 * 1024)
+                    var fatti = 0L
+                    while (true) {
+                        val n = dentro.read(pezzo)
+                        if (n <= 0) break
+                        fuori.write(pezzo, 0, n)
+                        fatti += n
+                        avanzamento?.invoke(fatti, quanto)
+                    }
+                }
+            }
+            val codice = c.responseCode
+            val testo = (if (codice in 200..299) c.inputStream else c.errorStream)
+                ?.bufferedReader()?.readText() ?: ""
+            if (codice !in 200..299) throw ServerException(codice, dettaglio(testo))
+        } finally {
+            c.disconnect()
+        }
+    }
+
     fun chiudi(idSessione: String, attese: Int) {
         val corpo = JSONObject().put("expectedPhotoCount", attese)
         esegui(apri("POST", "/api/sessions/$idSessione/finish", "application/json"),

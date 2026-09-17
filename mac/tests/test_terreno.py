@@ -1,4 +1,5 @@
 """Le quote del terreno: decodifica delle tegole, ritaglio sul poligono, statistiche."""
+import io
 import math
 
 import pytest
@@ -89,3 +90,79 @@ def test_la_pendenza_si_misura_fra_nodi_vicini():
     rampa = {(i, j): (0.0, 0.0, 100.0 + i * 20.0) for i in range(5) for j in range(5)}
     assert terreno.pendenza_media(rampa, passo) == pytest.approx(45.0, abs=1.5)
     assert terreno.pendenza_media({}, passo) == 0.0
+
+
+def tegola_a_gradini(quota_base: float, passo: float = 4.0):
+    """Una tegola che sale da ovest a est: serve a vedere le isoipse messe in fila."""
+    img = Image.new("RGB", (256, 256))
+    pixel = img.load()
+    for x in range(256):
+        q = quota_base + (x / 256.0) * passo * 10
+        v = int(round((q + 32768.0) * 256))
+        for y in range(256):
+            pixel[x, y] = ((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF)
+    return img
+
+
+def test_la_griglia_delle_quote_ritaglia_il_poligono(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_a_gradini(200.0))
+    # un triangolo: agli angoli fuori dal poligono non ci deve essere nessuna quota
+    g = terreno.griglia_quote([(35.820, 36.950), (35.830, 36.950), (35.825, 36.960)], lato=40)
+    assert g["righe"] > 5 and g["colonne"] > 5
+    dentro = [q for riga in g["quote"] for q in riga if q is not None]
+    fuori = [q for riga in g["quote"] for q in riga if q is None]
+    assert dentro and fuori                      # una parte dentro e una parte fuori
+    assert g["quote"][0][-1] is None             # l'angolo a nord-est sta fuori dal triangolo
+    assert g["passoM"] > 0
+
+
+def test_il_rilievo_diventa_un_png_trasparente_fuori(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_a_gradini(200.0))
+    g = terreno.griglia_quote([(35.820, 36.950), (35.830, 36.950), (35.825, 36.960)], lato=40)
+    png = terreno.immagine_rilievo(g)
+    img = Image.open(io.BytesIO(png))
+    assert img.mode == "RGBA" and img.size == (g["colonne"], g["righe"])
+    assert img.getpixel((g["colonne"] - 1, 0))[3] == 0    # angolo fuori dall'area: trasparente
+    dentro = [img.getpixel((c, r)) for r, riga in enumerate(g["quote"]) for c, q in enumerate(riga) if q is not None]
+    assert all(p[3] == 255 for p in dentro)
+    assert len({p[:3] for p in dentro}) > 3      # il terreno sale: più di un colore
+
+
+def test_i_colori_vanno_dal_verde_al_bianco():
+    assert terreno.colore(100, 100, 200) == terreno.SCALA[0][1]
+    assert terreno.colore(200, 100, 200) == terreno.SCALA[-1][1]
+    assert terreno.colore(150, 100, 200) == terreno.SCALA[2][1]
+    assert terreno.colore(150, 150, 150) == terreno.SCALA[2][1]      # terreno piatto: niente divisione per zero
+
+
+def test_il_passo_delle_isoipse_e_un_numero_tondo():
+    assert terreno.passo_isoipse(20.0) == 2.0
+    assert terreno.passo_isoipse(200.0) == 20.0
+    assert terreno.passo_isoipse(3.0) == 1.0
+    assert terreno.passo_isoipse(100000.0) == 1000.0
+
+
+def test_le_isoipse_seguono_il_terreno_che_sale(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_a_gradini(200.0, passo=6.0))
+    area = [(35.820, 36.950), (35.820, 36.962), (35.830, 36.962), (35.830, 36.950)]
+    g = terreno.griglia_quote(area, lato=48)
+    iso = terreno.isoipse(g)
+    assert iso["curve"], "su un terreno inclinato le curve di livello ci devono essere"
+    quote = [c["quota"] for c in iso["curve"]]
+    assert quote == sorted(quote)
+    assert all(iso["minima"] <= q <= iso["massima"] for q in quote)
+    # il terreno sale verso est: ogni curva è una linea che attraversa l'area da nord a sud
+    for c in iso["curve"]:
+        for linea in c["linee"]:
+            assert len(linea) >= 2
+            assert all(len(p) == 2 for p in linea)
+    # le curve sono quote tonde, distanziate del passo scelto
+    assert all(abs(q / iso["passo"] - round(q / iso["passo"])) < 1e-6 for q in quote)
+
+
+def test_su_un_terreno_piatto_non_si_inventano_curve(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_finta(250.0))
+    area = [(35.820, 36.950), (35.820, 36.958), (35.828, 36.958), (35.828, 36.950)]
+    iso = terreno.isoipse(terreno.griglia_quote(area, lato=32))
+    assert iso["curve"] == []
+    assert iso["minima"] == iso["massima"] == 250.0

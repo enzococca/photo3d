@@ -397,6 +397,7 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
     val installazione by vm.installazione.collectAsState()
     var fotoScelta by remember { mutableStateOf<String?>(null) }
     val titoloCondivisione = stringResource(R.string.condividi)
+    val nessunServerTesto = stringResource(R.string.nessun_mac)
     val importa = rememberLauncherForActivityResult(
         ActivityResultContracts.PickMultipleVisualMedia()) { uris: List<Uri> ->
         var s = sessione ?: return@rememberLauncherForActivityResult
@@ -440,7 +441,10 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
                 }
             }
             item {
-                invio?.let { LinearProgressIndicator(progress = { it.fatte.toFloat() / it.totale.coerceAtLeast(1) }) }
+                invio?.let {
+                    LinearProgressIndicator(progress = { it.quota }, modifier = Modifier.fillMaxWidth())
+                    if (it.riga.isNotEmpty()) Text(it.riga, style = MaterialTheme.typography.bodySmall)
+                }
                 errore?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 installazione?.let { messaggio ->
                     LinearProgressIndicator()
@@ -454,12 +458,20 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
             }
             item {
                 stato?.let { st ->
-                    Text("Server: ${st.status}${st.stage?.let { " · $it ${st.progress.toInt()}%" } ?: ""}")
+                    Text(stringResource(R.string.stato_riga, stringResource(nomeStato(st.status))) +
+                         (st.stage?.let { " · $it ${st.progress.toInt()}%" } ?: ""))
                     st.error?.let { Text(it, color = MaterialTheme.colorScheme.error,
                                          style = MaterialTheme.typography.bodySmall) }
                     if (st.status == "done") {
                         Text(stringResource(R.string.camere_facce,
                                  st.camerasAligned ?: 0, st.camerasTotal ?: 0, st.faces ?: 0))
+                        // il modello si guarda qui, senza scaricarlo: la pagina 3D la serve il Mac
+                        Button(onClick = {
+                            val indirizzo = VisoreModello.indirizzo(vm.scoperta.attuale(), vm.scoperta.token,
+                                                                    s.id, s.nome)
+                            if (indirizzo == null) vm.errore.value = nessunServerTesto
+                            else VisoreModello.apri(context, indirizzo)
+                        }) { Text(stringResource(R.string.vedi_modello)) }
                         OutlinedButton(onClick = {
                             vm.scaricaExport(s.id) { file ->
                                 if (file == null) return@scaricaExport

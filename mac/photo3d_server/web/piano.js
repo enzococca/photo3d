@@ -194,6 +194,10 @@
     s_progSegui: ['Ogni waypoint prende la sua quota, misurata sulle quote libere di AWS: il drone resta alla stessa distanza dal suolo e il dettaglio non cambia in salita',
                   'Each waypoint gets its own height from AWS open elevation tiles: the drone keeps the same distance from the ground, so detail does not change uphill'],
     s_progFai: ['Calcola il volo per l’obiettivo scelto e sostituisce i blocchi del piano', 'Computes the flight for the chosen objective and replaces the plan’s blocks'],
+    progQuoteViste: ['Quote sulla mappa: da %1 a %2 m sul mare · isoipse ogni %3 m · un punto ogni %4 m',
+                     'Elevations on the map: %1 to %2 m a.s.l. · contours every %3 m · a sample every %4 m'],
+    progQuoteVia: ['Quote tolte dalla mappa', 'Elevations removed from the map'],
+    progScarico: ['Scarico le quote…', 'Fetching the elevations…'],
     s_progTerreno: ['Scarica le quote dell’area disegnata (tegole libere di AWS, niente chiavi) e dice dislivello e pendenza',
                     'Fetches the elevations of the drawn area (AWS open tiles, no keys) and reports relief and slope'],
     s_progAi: ['Claude legge area, terreno e camera e propone il volo per quel che chiedi a parole; i numeri li rifà comunque il programma',
@@ -1244,15 +1248,54 @@
     finally { progLavora(false); }
   }
 
+  // il rilievo e le isoipse sulla mappa: si vede se le quote sono quelle vere prima di fidarsene
+  let terreno = null;          // { immagine, curve: [...] } quando è acceso
+  const livelloTerreno = L.layerGroup();
+
+  function progTogliTerreno() {
+    if (!terreno) return;
+    livelloTerreno.clearLayers();
+    mappa.removeLayer(livelloTerreno);
+    terreno = null;
+    $('progLegenda').hidden = true;
+    $('progTerreno').classList.remove('attivo');
+  }
+
+  function progDisegnaTerreno(d) {
+    livelloTerreno.clearLayers();
+    L.imageOverlay(d.png, d.bordi, { opacity: 0.6, interactive: false }).addTo(livelloTerreno);
+    // le isoipse: una ogni passo, più marcata ogni cinque, con la quota che compare passandoci sopra
+    d.curve.forEach((c, k) => {
+      const grossa = Math.abs(Math.round(c.quota / d.passo)) % 5 === 0;
+      c.linee.forEach(linea => {
+        L.polyline(linea, { color: grossa ? '#5d4037' : '#795548', weight: grossa ? 2 : 1, opacity: 0.9 })
+          .bindTooltip(`${num(c.quota, 0)} m`, { sticky: true, className: 'isoipsa-etichetta' })
+          .addTo(livelloTerreno);
+      });
+    });
+    livelloTerreno.addTo(mappa);
+    livelloTerreno.bringToFront?.();
+    terreno = d;
+    $('progScalaMin').textContent = `${num(d.minima, 0)} m`;
+    $('progScalaMax').textContent = `${num(d.massima, 0)} m`;
+    $('progScalaIso').textContent = `${num(d.passo, 0)} m`;
+    $('progLegenda').hidden = false;
+    $('progTerreno').classList.add('attivo');
+  }
+
   async function progQuoteTerreno() {
+    if (terreno) { progTogliTerreno(); messaggio(t('progQuoteVia')); return; }
     const area = progArea();
     if (!area) { messaggio(t('progServeArea'), true); return; }
     progLavora(true);
+    messaggio(t('progScarico'));
     try {
       const d = await json('/api/piano/terreno', { area });
       $('progNota').textContent = t('progTerrenoRiga', num(d.minima, 0), num(d.massima, 0), num(d.dislivello, 0),
                                     num(d.pendenzaGradi, 1), num(d.ettari, 1));
-      messaggio(d.fonte || '');
+      const r = await json('/api/piano/terreno/rilievo', { area });
+      progDisegnaTerreno(r);
+      messaggio(t('progQuoteViste', num(r.minima, 0), num(r.massima, 0), num(r.passo, 0), num(r.passoM, 0)));
     } catch (e) { messaggio(t('errore', e.message), true); }
     finally { progLavora(false); }
   }

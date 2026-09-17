@@ -816,7 +816,9 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
             if (mappa) {
                 MappaVolo(rotta = rotta, perimetro = emptyList(), scatti = rotta, tratta = tratta,
                           volati = missione.raggiunto + 1, poi = poi, seguiCentroMappa = false,
-                          inquadra = posDrone ?: rotta.firstOrNull(), posizioneDrone = posDrone,
+                          // inquadratura una volta sola (la rotta): se cambiasse a ogni posizione
+                          // rimetterebbe lo zoom da capo e la mappa non starebbe mai addosso al drone
+                          inquadra = rotta.firstOrNull() ?: posDrone, posizioneDrone = posDrone,
                           seguiDrone = true,
                           satellite = true, disegno = false, vertici = emptyList(),
                           modifier = Modifier.fillMaxSize(), toccata = {}, verticeAggiunto = {}) { _ -> }
@@ -834,6 +836,25 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
         if (missione.fase != FaseMissione.NESSUNA) {
             Text(stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti),
                  style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+    // Dice se la posizione del drone sta arrivando: senza, la mappa non può né mostrarlo né
+    // seguirlo, e il conteggio dei punti resta fermo. Meglio vederlo qui che indovinarlo dopo.
+    val statoPosizione: @Composable () -> Unit = {
+        val p = t.posizione
+        if (p == null) {
+            Text(stringResource(R.string.vv_posizione_assente), color = Color.Yellow,
+                 style = MaterialTheme.typography.bodySmall)
+        } else {
+            var adesso by remember { mutableStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(Unit) {
+                while (true) { adesso = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) }
+            }
+            val eta = ((adesso - (t.posizioneMs ?: adesso)) / 1000).coerceAtLeast(0)
+            Text(stringResource(R.string.vv_posizione_viva,
+                                String.format(Locale.US, "%.5f, %.5f", p.lat, p.lon),
+                                tempoVolo(eta.toInt())),
+                 style = MaterialTheme.typography.bodySmall, color = Color(0xFFBDBDBD))
         }
     }
     val ferma: @Composable (Modifier) -> Unit = { mod ->
@@ -877,6 +898,7 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         dati.forEach { (etichetta, valore, allarme) -> DatoVolo(etichetta, valore, allarme) }
                         avanzamento()
+                        statoPosizione()
                         ferma(Modifier.fillMaxWidth())
                         casa(Modifier.fillMaxWidth())
                         riprendiTasto(Modifier.fillMaxWidth())
@@ -894,6 +916,7 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
                     }
                     visuale(Modifier.fillMaxWidth().weight(1f))
                     avanzamento()
+                    statoPosizione()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ferma(Modifier.weight(1f)); casa(Modifier.weight(1f))
                     }

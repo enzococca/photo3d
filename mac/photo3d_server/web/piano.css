@@ -84,3 +84,10 @@ h3 { font-size: 13px; margin: 8px 0 0; }
 #progMotivi li.avviso::before { content: "⚠ "; }
 #progMotivi li.avviso { color: var(--avviso); }
 #progetto.lavora { opacity: .6; pointer-events: none; }
+
+#progLegenda .scala { height: 10px; border-radius: 5px; border: 1px solid var(--bordo);
+  background: linear-gradient(to right, #1a7a3c 0%, #78b24b 25%, #ebd880 50%, #b07a3d 75%, #f5f5f5 100%); }
+#progLegenda .scala-numeri { margin: 2px 0 0; font-size: 11px; color: var(--muto); }
+.isoipsa-etichetta { background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 3px;
+  font-size: 10px; padding: 0 3px; box-shadow: none; }
+.isoipsa-etichetta::before { display: none; }

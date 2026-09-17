@@ -444,18 +444,51 @@ class DroneManager(private val app: Application) {
             val km = KeyManager.getInstance()
             km.listen(KeyTools.createKey(ProductKey.KeyProductType), this) { _, _ -> aggiornaProdotto() }
             km.listen(KeyTools.createKey(FlightControllerKey.KeyConnection), this) { _, _ -> aggiornaProdotto() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyBatteryPowerPercent), this) { _, _ -> aggiornaProdotto(); aggiornaTelemetria() }
-            // la telemetria della vista di volo
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyAltitude), this) { _, _ -> aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftVelocity), this) { _, _ -> aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation), this) { _, _ -> aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyHomeLocation), this) { _, _ -> aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyGPSSatelliteCount), this) { _, _ -> aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyFlightTimeInSeconds), this) { _, _ -> aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyIsFlying), this) { _, _ -> aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyGoHomeState), this) { _, _ -> aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyBatteryPowerPercent), this) { _, nuovo ->
+                nuovo?.let { ultimaBatteria = it }; aggiornaProdotto(); aggiornaTelemetria() }
+            // La telemetria della vista di volo. Il valore si prende da quello che l'ascoltatore
+            // CONSEGNA: `getValue` legge la copia in cache dell'SDK, che su alcune chiavi resta
+            // vuota, e allora la mappa non vedeva mai muoversi il drone.
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyAltitude), this) { _, nuovo ->
+                nuovo?.let { ultimaQuota = it }; aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftVelocity), this) { _, nuovo ->
+                nuovo?.let { ultimaVelocita = velocitaOrizzontale(it.x, it.y) }; aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation), this) { _, nuovo ->
+                nuovo?.let { p ->
+                    valida(PuntoVolo(p.latitude, p.longitude))?.let {
+                        ultimaPosizione = it
+                        ultimaPosizioneMs = System.currentTimeMillis()
+                    }
+                }
+                aggiornaTelemetria()
+            }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyHomeLocation), this) { _, nuovo ->
+                nuovo?.let { p -> valida(PuntoVolo(p.latitude, p.longitude))?.let { ultimaCasa = it } }
+                aggiornaTelemetria()
+            }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyGPSSatelliteCount), this) { _, nuovo ->
+                nuovo?.let { ultimiSatelliti = it }; aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyFlightTimeInSeconds), this) { _, nuovo ->
+                nuovo?.let { ultimoTempoVolo = it }; aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyIsFlying), this) { _, nuovo ->
+                nuovo?.let { ultimoInVolo = it }; aggiornaTelemetria() }
+            km.listen(KeyTools.createKey(FlightControllerKey.KeyGoHomeState), this) { _, nuovo ->
+                ultimoRientro = rientroInCorso(nuovo?.name); aggiornaTelemetria() }
         }.onFailure { ascoltoProdotto = false }
     }
+
+    // L'ultimo valore buono di ogni dato, come l'ha consegnato l'ascoltatore: la telemetria si
+    // compone da qui, e `getValue` resta solo come ripiego per il primo giro.
+    @Volatile private var ultimaPosizione: PuntoVolo? = null
+    @Volatile private var ultimaPosizioneMs: Long? = null
+    @Volatile private var ultimaCasa: PuntoVolo? = null
+    @Volatile private var ultimaQuota: Double? = null
+    @Volatile private var ultimaVelocita: Double? = null
+    @Volatile private var ultimaBatteria: Int? = null
+    @Volatile private var ultimiSatelliti: Int? = null
+    @Volatile private var ultimoTempoVolo: Int? = null
+    @Volatile private var ultimoInVolo: Boolean? = null
+    @Volatile private var ultimoRientro: Boolean = false
 
     private fun <T> valore(chiave: dji.sdk.keyvalue.key.DJIKeyInfo<T>): T? =
         runCatching { KeyManager.getInstance().getValue(KeyTools.createKey(chiave)) }.getOrNull()
@@ -463,19 +496,22 @@ class DroneManager(private val app: Application) {
     private fun aggiornaTelemetria() {
         if (pilotaParrot) return
         val velocita = valore(FlightControllerKey.KeyAircraftVelocity)
-        val qui = valore(FlightControllerKey.KeyAircraftLocation)?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
-        val casa = valore(FlightControllerKey.KeyHomeLocation)?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
-        val inVolo = valore(FlightControllerKey.KeyIsFlying) == true
+        val qui = ultimaPosizione
+            ?: valore(FlightControllerKey.KeyAircraftLocation)?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
+        val casa = ultimaCasa
+            ?: valore(FlightControllerKey.KeyHomeLocation)?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
+        val inVolo = ultimoInVolo ?: (valore(FlightControllerKey.KeyIsFlying) == true)
         _telemetria.value = Telemetria(
-            batteria = valore(FlightControllerKey.KeyBatteryPowerPercent),
-            quota = valore(FlightControllerKey.KeyAltitude),
-            velocita = velocitaOrizzontale(velocita?.x, velocita?.y),
+            batteria = ultimaBatteria ?: valore(FlightControllerKey.KeyBatteryPowerPercent),
+            quota = ultimaQuota ?: valore(FlightControllerKey.KeyAltitude),
+            velocita = ultimaVelocita ?: velocitaOrizzontale(velocita?.x, velocita?.y),
             distanza = if (qui != null && casa != null) distanzaMetri(qui, casa) else null,
-            satelliti = valore(FlightControllerKey.KeyGPSSatelliteCount),
-            tempoVolo = valore(FlightControllerKey.KeyFlightTimeInSeconds),
+            satelliti = ultimiSatelliti ?: valore(FlightControllerKey.KeyGPSSatelliteCount),
+            tempoVolo = ultimoTempoVolo ?: valore(FlightControllerKey.KeyFlightTimeInSeconds),
             inVolo = inVolo,
-            rientro = rientroInCorso(valore(FlightControllerKey.KeyGoHomeState)?.name),
+            rientro = ultimoRientro || rientroInCorso(valore(FlightControllerKey.KeyGoHomeState)?.name),
             posizione = qui,
+            posizioneMs = if (qui != null) (ultimaPosizioneMs ?: System.currentTimeMillis()) else null,
         )
         if (qui != null) avanzamentoDallaPosizione(qui)
         if (inVolo) assicuraScatto()      // rete di sicurezza: lo scatto a intervallo parte comunque
@@ -486,7 +522,8 @@ class DroneManager(private val app: Application) {
         val corrente = _missione.value
         if (corrente.fase != FaseMissione.IN_VOLO) return
         val punti = percorsoCaricato?.punti ?: return
-        val locale = indiceRaggiunto(punti, dove, max(corrente.raggiunto - scartiRipresa, 0))
+        // gli indici del percorso caricato: in una ripresa davanti ci sono i punti già volati
+        val locale = indiceRaggiunto(punti, dove, corrente.raggiunto - scartiRipresa)
         val raggiunto = max(corrente.raggiunto, locale + scartiRipresa)
         if (raggiunto != corrente.raggiunto) {
             _missione.value = corrente.copy(raggiunto = raggiunto, fermatoA = dove)
@@ -527,7 +564,7 @@ class DroneManager(private val app: Application) {
      *  telefono — così la griglia si può preparare anche prima di accendere il drone. */
     fun posizione(): PuntoVolo? = posizioneDrone() ?: posizioneTelefono()
 
-    fun posizioneDrone(): PuntoVolo? = if (pilotaParrot) parrot.posizione() else runCatching {
+    fun posizioneDrone(): PuntoVolo? = if (pilotaParrot) parrot.posizione() else ultimaPosizione ?: runCatching {
         val p = KeyManager.getInstance().getValue(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation))
         if (p == null) null else valida(PuntoVolo(p.latitude, p.longitude))
     }.getOrNull()
@@ -659,7 +696,9 @@ class DroneManager(private val app: Application) {
         if (percorso?.modoScatto == ModoScatto.INTERVALLO) preparaScattoIntervallo(percorso.intervallo ?: 3.0)
         WaypointMissionManager.getInstance().startMission(nome, object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
-                _missione.value = _missione.value.copy(fase = FaseMissione.IN_VOLO, raggiunto = -1, fermatoA = null,
+                // riprendendo, i punti già volati restano fatti: il contatore continua da lì
+                _missione.value = _missione.value.copy(fase = FaseMissione.IN_VOLO,
+                                                       raggiunto = scartiRipresa - 1, fermatoA = null,
                                                        messaggio = app.getString(R.string.missione_corso))
                 al(true, app.getString(R.string.missione_avviata))
             }
@@ -747,7 +786,9 @@ class DroneManager(private val app: Application) {
                 if (corrente.fase != FaseMissione.IN_VOLO) return
                 val dove = posizioneDrone()
                 // l'indice è quello del KMZ caricato: se è una ripresa, davanti ci sono i punti già volati
-                val raggiunto = info.currentWaypointIndex + scartiRipresa
+                val punti = percorsoCaricato?.punti ?: emptyList()
+                val locale = indiceDallSdk(info.currentWaypointIndex, corrente.raggiunto - scartiRipresa, punti, dove)
+                val raggiunto = max(corrente.raggiunto, locale + scartiRipresa)
                 _missione.value = corrente.copy(raggiunto = max(corrente.raggiunto, raggiunto), fermatoA = dove ?: corrente.fermatoA)
                 ricordaAvanzamento(_missione.value.raggiunto, dove)
                 if (info.currentWaypointIndex >= 0) assicuraScatto()

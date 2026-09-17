@@ -4,6 +4,7 @@ import io
 import re
 import threading
 import zipfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional, Protocol
 
@@ -112,13 +113,48 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             else:
                 stato_motore["messaggio"] = riga
 
+    # Il registro delle richieste: una riga per chiamata dentro la cartella delle foto. Serve dopo,
+    # sul campo, quando «l'invio resta a zero» e non si sa se la richiesta sia mai arrivata al Mac.
+    REGISTRO_MASSIMO = 2_000_000
+
+    def _registra_richiesta(riga: str) -> None:
+        try:
+            f = Path(settings.root) / "photo3d-richieste.log"
+            f.parent.mkdir(parents=True, exist_ok=True)
+            if f.exists() and f.stat().st_size > REGISTRO_MASSIMO:
+                f.replace(f.with_suffix(".log.1"))
+            with f.open("a", encoding="utf-8") as fuori:
+                fuori.write(riga + "\n")
+        except OSError:
+            pass          # il registro non deve mai far fallire una richiesta
+
+    @app.middleware("http")
+    async def _registro_richieste(request, call_next):
+        if not request.url.path.startswith("/api"):
+            return await call_next(request)
+        import time as _t
+        inizio = _t.monotonic()
+        quando = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        chi = request.client.host if request.client else "?"
+        try:
+            risposta = await call_next(request)
+        except Exception as e:  # noqa: BLE001 - si registra e si rilancia
+            _registra_richiesta(f"{quando} {chi} {request.method} {request.url.path} ERRORE {type(e).__name__}: {e}")
+            raise
+        durata = _t.monotonic() - inizio
+        lunghezza = risposta.headers.get("content-length", "-")
+        _registra_richiesta(f"{quando} {chi} {request.method} {request.url.path} {risposta.status_code} "
+                  f"{lunghezza} byte {durata:.2f} s")
+        return risposta
+
     @app.middleware("http")
     async def _controllo_token(request, call_next):
         # col token configurato il server è pensato per stare su Internet: nessuna
         # chiamata /api passa senza. Senza token (solo LAN) tutto resta com'era.
         if settings.token and request.url.path.startswith("/api"):
             atteso = f"Bearer {settings.token}"
-            dato = request.headers.get("authorization") or request.headers.get("x-photo3d-token", "")
+            dato = (request.headers.get("authorization") or request.headers.get("x-photo3d-token")
+                    or request.query_params.get("token", ""))
             if dato != atteso and dato != settings.token:
                 from fastapi.responses import JSONResponse
 
@@ -489,6 +525,24 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             testo = testo.replace(f"/piano/static/{nome}", f"/piano/static/{nome}?v={versione}")
         return testo
 
+    @app.get("/modello", response_class=HTMLResponse)
+    def pagina_modello() -> str:
+        """Il modello ricostruito, girabile col dito: la apre l'app Android e qualunque browser."""
+        testo = (WEB / "modello.html").read_text(encoding="utf-8")
+        for nome in ("modello.js",):
+            versione = int((WEB / nome).stat().st_mtime)
+            testo = testo.replace(f"/visore/{nome}", f"/visore/{nome}?v={versione}")
+        return testo
+
+    @app.get("/visore/{percorso:path}")
+    def file_visore(percorso: str):
+        """three.js e il codice del visore: stanno nel pacchetto, quindi funziona anche senza rete."""
+        radice = WEB.resolve()
+        f = (radice / "visore" / percorso).resolve() if percorso != "modello.js" else (radice / "modello.js").resolve()
+        if radice not in f.parents or not f.is_file():
+            raise HTTPException(status_code=404, detail="File sconosciuto")
+        return FileResponse(f, headers={"Cache-Control": "no-cache"})
+
     @app.get("/piano/static/{percorso:path}")
     def file_piano(percorso: str):
         radice = WEB.resolve()
@@ -771,6 +825,27 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             raise HTTPException(status_code=503, detail=str(e))
         except (TypeError, ValueError, OSError) as e:
             raise HTTPException(status_code=400, detail=f"Quote non lette: {e}")
+
+    @app.post("/api/piano/terreno/rilievo")
+    def rilievo_dell_area(corpo: dict) -> dict:
+        """Il terreno da vedere sulla mappa: il rilievo colorato quota per quota e le isoipse.
+
+        Serve a controllare che le quote siano vere prima di fidarsene per il volo: il tell si deve
+        vedere alzarsi dalla piana, e le curve di livello devono chiudersi attorno alla cima."""
+        import base64
+        try:
+            griglia = terreno.griglia_quote(_area(corpo), int(corpo.get("lato", 192)))
+            png = terreno.immagine_rilievo(griglia)
+            curve = terreno.isoipse(griglia, corpo.get("passo"))
+        except terreno.ErroreTerreno as e:
+            raise HTTPException(status_code=503, detail=str(e))
+        except (TypeError, ValueError, OSError) as e:
+            raise HTTPException(status_code=400, detail=f"Quote non lette: {e}")
+        return {
+            "png": "data:image/png;base64," + base64.b64encode(png).decode(),
+            "bordi": [[griglia["sud"], griglia["ovest"]], [griglia["nord"], griglia["est"]]],
+            "passoM": griglia["passoM"], "fonte": terreno.ATTRIBUZIONE, **curve,
+        }
 
     @app.post("/api/piano/progetta")
     def progetta_il_volo(corpo: dict) -> dict:
