@@ -58,17 +58,20 @@ class AvanzamentoTest {
     }
 
     @Test
-    fun `l'indice che manda l'SDK vale solo se e credibile`() {
+    fun `l'indice che manda l'SDK avanza un passo alla volta`() {
         val lunga = (0 until 40).map { PuntoVolo(45.0 + it * 0.0002, 9.0) }
         // avanti di poco: si prende
-        assertEquals(5, indiceDallSdk(5, 2, lunga, null))
-        // all'indietro o fuori rotta: si tiene quello che si ha
-        assertEquals(7, indiceDallSdk(3, 7, lunga, null))
-        assertEquals(7, indiceDallSdk(99, 7, lunga, null))
-        assertEquals(7, indiceDallSdk(-1, 7, lunga, null))
-        // un salto lungo si accetta solo se il drone è davvero lì
-        assertEquals(2, indiceDallSdk(30, 2, lunga, lunga[0]))
-        assertEquals(30, indiceDallSdk(30, 2, lunga, lunga[30]))
+        assertEquals(5, indiceDallSdk(5, 2, lunga))
+        // all'indietro: si tiene quello che si ha
+        assertEquals(7, indiceDallSdk(3, 7, lunga))
+        assertEquals(7, indiceDallSdk(-1, 7, lunga))
+        // il difetto del campo: l'SDK annuncia subito l'ultimo punto e il contatore finiva a fondo
+        // tratta, anche col drone lì vicino. Ora si avanza al più di un salto per volta.
+        assertEquals(4, indiceDallSdk(9, -1, lunga.take(10)))
+        assertEquals(9, indiceDallSdk(9, 4, lunga.take(10)))
+        // un indice oltre la fine si taglia sulla rotta
+        assertEquals(4, indiceDallSdk(99, 3, lunga.take(5)))
+        assertEquals(7, indiceDallSdk(9, 7, emptyList()))
     }
 
     @Test

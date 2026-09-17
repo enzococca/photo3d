@@ -461,14 +461,24 @@ punti 9–17 · 14 min», con le frecce per scegliere quale caricare.
    Dopo un **Ferma**, «Riprendi da dove ha lasciato» compare sempre; se il punto raggiunto non si
    conosce, riparte dall'inizio della tratta.
 
-   **La voce e i suoni** (spunta «voce e suoni», accesa di serie): mentre guardi il drone, il
+   **La voce e i suoni** (spunta «voce e suoni», accesa di serie; accanto c'è **Prova**, che la fa
+   parlare subito, a terra): mentre guardi il drone, il
    telefono ti dice le cose che contano — «Decollo. Punto di casa registrato», oppure «Attenzione:
    il punto di casa non è ancora registrato» (senza, il ritorno a casa non sa dove andare);
    «Rientro al punto di decollo», «Atterrato», «Tratta finita»; «Batteria 50, 30, 25, 20 per
    cento…» alle soglie, una volta sola; «Attenzione: solo 5 satelliti»; «Attenzione: la posizione
    del drone non arriva»; e il motivo quando un volo si interrompe. Le cose urgenti passano avanti
    alle altre. A ogni scatto si sente **il rumore dell'otturatore**: scattando per punto è uno per
-   waypoint, scattando a tempo segue la cadenza della camera.
+   waypoint, scattando a tempo segue la cadenza della camera, e **durante il rientro tace**, perché
+   lì la camera ha smesso (se il rientro parte dal telecomando o dalla batteria bassa, lo scatto a
+   tempo lo ferma l'app). Se la voce non parla, sotto le spunte compare il perché: manca il
+   sintetizzatore, manca la lingua, o — il caso più comune — **il volume multimediale è a zero**
+   (l'otturatore si sente lo stesso, perché passa dai suoni di sistema). Senza sintetizzatore gli
+   avvisi diventano due bip, tre se urgenti.
+
+   **«Punto X di N» conta i waypoint, non gli scatti.** Scattando a tempo il file ha un punto solo a
+   ogni svolta, quindi i waypoint sono molti meno degli scatti: accanto al contatore c'è scritto
+   quanti scatti fa quella tratta in tutto.
 4. **Riprendi da dove ha lasciato**: se il drone rientra prima della fine (batteria bassa, vento, un
    tuo Ferma), l'app ricorda l'ultimo punto toccato e dov'era. Al tocco costruisce il KMZ di quel che
    resta, arretrando di 20 m per non lasciare buchi, lo carica e riparte. L'avanzamento resta

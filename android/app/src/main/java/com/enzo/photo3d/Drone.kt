@@ -473,7 +473,14 @@ class DroneManager(private val app: Application) {
             km.listen(KeyTools.createKey(FlightControllerKey.KeyIsFlying), this) { _, nuovo ->
                 nuovo?.let { ultimoInVolo = it }; aggiornaTelemetria() }
             km.listen(KeyTools.createKey(FlightControllerKey.KeyGoHomeState), this) { _, nuovo ->
-                ultimoRientro = rientroInCorso(nuovo?.name); aggiornaTelemetria() }
+                val rientra = rientroInCorso(nuovo?.name)
+                // Tornando a casa la camera non deve continuare a scattare: se il rientro parte dal
+                // tasto del telecomando o dalla batteria bassa, l'app non lo saprebbe (sul campo il
+                // drone ha continuato a scattare per tutto il ritorno).
+                if (rientra && !ultimoRientro) fermaScatto()
+                ultimoRientro = rientra
+                aggiornaTelemetria()
+            }
         }.onFailure { ascoltoProdotto = false }
     }
 
@@ -786,12 +793,18 @@ class DroneManager(private val app: Application) {
                 val corrente = _missione.value
                 if (corrente.fase != FaseMissione.IN_VOLO) return
                 val dove = posizioneDrone()
-                // l'indice è quello del KMZ caricato: se è una ripresa, davanti ci sono i punti già volati
-                val punti = percorsoCaricato?.punti ?: emptyList()
-                val locale = indiceDallSdk(info.currentWaypointIndex, corrente.raggiunto - scartiRipresa, punti, dove)
-                val raggiunto = max(corrente.raggiunto, locale + scartiRipresa)
-                _missione.value = corrente.copy(raggiunto = max(corrente.raggiunto, raggiunto), fermatoA = dove ?: corrente.fermatoA)
-                ricordaAvanzamento(_missione.value.raggiunto, dove)
+                // L'avanzamento buono è quello dedotto dalla POSIZIONE (aggiornaTelemetria): l'indice
+                // dell'SDK serve solo quando la posizione non arriva. Sul campo, il 2026-09-17,
+                // l'indice annunciava subito l'ultimo punto e il contatore partiva da 10 di 10.
+                if (dove == null) {
+                    val punti = percorsoCaricato?.punti ?: emptyList()
+                    val locale = indiceDallSdk(info.currentWaypointIndex, corrente.raggiunto - scartiRipresa, punti)
+                    val raggiunto = max(corrente.raggiunto, locale + scartiRipresa)
+                    _missione.value = corrente.copy(raggiunto = raggiunto)
+                } else {
+                    _missione.value = corrente.copy(fermatoA = dove)
+                }
+                ricordaAvanzamento(_missione.value.raggiunto, dove ?: corrente.fermatoA)
                 if (info.currentWaypointIndex >= 0) assicuraScatto()
             }
             override fun onWaylineExecutingInterruptReasonUpdate(errore: IDJIError?) {

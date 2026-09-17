@@ -83,6 +83,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var ripresa by remember { mutableStateOf(vm.drone.avanzamentoSalvato(idSessione)) }
     // i testi mostrati dentro i callback vanno letti qui: stringResource vive solo nelle viste
     val testoServePosizione = stringResource(R.string.serve_pos_breve)
+    val provaVoceTesto = stringResource(R.string.voce_prova_detta)
     val testoNessunaFoto = stringResource(R.string.nessuna_foto)
     val testoFotoAggiunte = stringResource(R.string.foto_aggiunte)
     val testoPianoImportato = stringResource(R.string.piano_importato)
@@ -269,9 +270,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     // La voce e i suoni: chi pilota guarda il drone, non lo schermo
     val voce = remember { Voce(contesto) }
     var voceAttiva by remember { mutableStateOf(voce.attiva) }
+    var statoVoce by remember { mutableStateOf(StatoVoce.DA_AVVIARE) }
     var statoDetto by remember { mutableStateOf<StatoVolo?>(null) }
     DisposableEffect(Unit) {
-        voce.avvia()
+        voce.avvia { statoVoce = it }
         onDispose { voce.chiudi() }
     }
     LaunchedEffect(missione, telemetria, percorso) {
@@ -289,9 +291,11 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     }
     // Scattando a tempo gli scatti non seguono i waypoint: il clic segue la cadenza della camera,
     // così si sente che sta lavorando anche quando il drone vola dritto per minuti.
-    LaunchedEffect(missione.fase, telemetria.inVolo, percorso?.intervallo, voceAttiva) {
+    LaunchedEffect(missione.fase, telemetria.inVolo, telemetria.rientro, percorso?.intervallo, voceAttiva) {
         val ogni = percorso?.takeIf { it.modoScatto == ModoScatto.INTERVALLO }?.intervallo ?: return@LaunchedEffect
-        while (missione.fase == FaseMissione.IN_VOLO && telemetria.inVolo) {
+        // durante il rientro la camera non scatta più (l'app ferma lo scatto): non deve nemmeno
+        // sentirsi. Sul campo continuava a fare clic mentre il drone tornava a casa.
+        while (missione.fase == FaseMissione.IN_VOLO && telemetria.inVolo && !telemetria.rientro) {
             kotlinx.coroutines.delay((ogni * 1000).toLong().coerceAtLeast(500))
             voce.scatto()
         }
@@ -338,6 +342,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         VistaVolo(drone = vm.drone, collegato = stato is StatoDrone.Collegato, missione = missione, t = telemetria,
                   rotta = percorso?.punti ?: emptyList(), tratta = tratta?.let { it.da..it.a },
                   poi = percorso?.poi, posDrone = posizioneViva,
+                  scattiTratta = tratta?.percorso?.scatti() ?: percorso?.scatti() ?: 0,
                   riprendi = if (missione.fase == FaseMissione.INTERROTTA && !occupato && tratte.isNotEmpty())
                                  { { riprendiOra() } } else null,
                   chiudi = { vistaVolo = false }, esito = { messaggio = it })
@@ -558,9 +563,22 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = voceAttiva, onCheckedChange = { voceAttiva = it; voce.attiva = it })
                 Text(stringResource(R.string.voce_etichetta), style = MaterialTheme.typography.bodySmall)
+                if (voceAttiva) {
+                    TextButton(onClick = {
+                        voce.avvia { statoVoce = it }
+                        voce.parla(provaVoceTesto)
+                        statoVoce = voce.stato
+                    }) { Text(stringResource(R.string.voce_prova)) }
+                }
                 Spacer(Modifier.width(12.dp))
                 Checkbox(checked = seguiDrone, onCheckedChange = { seguiDrone = it })
                 Text(stringResource(R.string.segui_drone), style = MaterialTheme.typography.bodySmall)
+            }
+            // se la voce non è pronta si dice perché: sul campo taceva e non si capiva se fosse
+            // spenta, senza sintetizzatore o col volume multimediale a zero
+            if (voceAttiva && statoVoce != StatoVoce.PRONTA) {
+                Text(spiegaVoce(contesto, statoVoce), style = MaterialTheme.typography.bodySmall,
+                     color = MaterialTheme.colorScheme.error)
             }
             if (stato is StatoDrone.Collegato && vm.drone.haVideo) {
                 Row(verticalAlignment = Alignment.CenterVertically,
@@ -664,7 +682,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 }
             }
             if (missione.fase != FaseMissione.NESSUNA) {
+                val scattiQui = tratta?.percorso?.scatti() ?: percorso?.scatti() ?: 0
                 Text(stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti) +
+                     (if (scattiQui > missione.punti) stringResource(R.string.avanzamento_scatti, scattiQui) else "") +
                      " · " + stringResource(when (missione.fase) {
                          FaseMissione.CARICAMENTO -> R.string.fase_caricamento
                          FaseMissione.PRONTA -> R.string.fase_pronta
@@ -828,7 +848,7 @@ private fun VideoDrone(drone: DroneManager, modifier: Modifier = Modifier) {
 @Composable
 private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMissione, t: Telemetria,
                       rotta: List<PuntoVolo>, tratta: IntRange?, poi: PuntoVolo?, posDrone: PuntoVolo?,
-                      riprendi: (() -> Unit)?, chiudi: () -> Unit, esito: (String) -> Unit) {
+                      scattiTratta: Int, riprendi: (() -> Unit)?, chiudi: () -> Unit, esito: (String) -> Unit) {
     var mappa by remember { mutableStateOf(false) }
     // l'esito dei comandi va letto QUI: prima finiva nella schermata sotto, e premendo «Torna a casa»
     // non si vedeva né il sì né il no del drone (prova sul campo del 2026-09-16)
@@ -869,7 +889,8 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
     }
     val avanzamento: @Composable () -> Unit = {
         if (missione.fase != FaseMissione.NESSUNA) {
-            Text(stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti),
+            Text(stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti) +
+                 (if (scattiTratta > missione.punti) stringResource(R.string.avanzamento_scatti, scattiTratta) else ""),
                  style = MaterialTheme.typography.bodyMedium)
         }
     }

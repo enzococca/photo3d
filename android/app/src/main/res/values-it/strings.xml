@@ -219,4 +219,12 @@
     <string name="voce_posizione_persa">Attenzione: la posizione del drone non arriva.</string>
     <string name="voce_problema">Problema: %1$s</string>
     <string name="voce_etichetta">voce e suoni</string>
+    <string name="voce_stato_pronta">voce pronta</string>
+    <string name="voce_stato_avvio">accendo la voce…</string>
+    <string name="voce_stato_senza_motore">questo telefono non ha un sintetizzatore: solo bip</string>
+    <string name="voce_stato_lingua">manca la lingua del sintetizzatore: solo bip</string>
+    <string name="voce_stato_volume">alza il volume multimediale, altrimenti la voce non si sente</string>
+    <string name="voce_prova">Prova</string>
+    <string name="voce_prova_detta">Voce pronta. Photo3D parla durante il volo.</string>
+    <string name="avanzamento_scatti"> · %1$d scatti in tutto (a tempo i waypoint sono meno degli scatti)</string>
 </resources>

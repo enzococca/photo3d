@@ -87,7 +87,10 @@ fun MappaVolo(
         val p = posizioneDrone ?: return@LaunchedEffect
         fun insegui() {
             if (mappa.zoomLevelDouble < 17.0) mappa.controller.setZoom(17.0)
-            mappa.controller.animateTo(GeoPoint(p.lat, p.lon))
+            // setCenter e non animateTo: le posizioni arrivano più volte al secondo e ogni
+            // animazione annullava quella prima di arrivare, così la mappa non si muoveva mai
+            // (prova sul campo del 2026-09-17: «il drone non si segue dalla mappa»)
+            mappa.controller.setCenter(GeoPoint(p.lat, p.lon))
         }
         if (mappa.isLayoutOccurred) insegui() else mappa.addOnFirstLayoutListener { _, _, _, _, _ -> insegui() }
     }
@@ -108,11 +111,23 @@ fun MappaVolo(
         onDispose { mappa.setOnTouchListener(null) }
     }
 
+    // Il marcatore del drone vive quanto la mappa e si limita a spostarsi: rifare tutti gli
+    // overlay a ogni posizione (che arriva più volte al secondo) su una rotta di mille punti
+    // ingolfava la mappa. Il resto del piano si ridisegna solo quando cambia davvero.
+    val marcatoreDrone = remember { mutableStateOf<Marker?>(null) }
+    val firmaPiano = remember { mutableStateOf<List<Any?>?>(null) }
+
     AndroidView(factory = { mappa }, modifier = modifier, update = { vista ->
         val sorgente = if (satellite) SATELLITE else TileSourceFactory.MAPNIK
         if (vista.tileProvider.tileSource.name() != sorgente.name()) vista.setTileSource(sorgente)
-        // il piano si ridisegna a ogni modifica (area, quota, sovrapposizioni, rotazione, tratta)
-        vista.overlays.clear()
+        val firma = listOf(satellite, disegno, vertici.size, vertici.lastOrNull(), rotta.size,
+                           rotta.firstOrNull(), rotta.lastOrNull(), perimetro.size, scatti.size,
+                           tratta, volati, poi)
+        val daRifare = firmaPiano.value != firma
+        if (daRifare) {
+            firmaPiano.value = firma
+            marcatoreDrone.value = null
+            vista.overlays.clear()
 
         // mentre si disegna, ogni tocco sulla mappa aggiunge un vertice
         if (disegno) {
@@ -196,14 +211,19 @@ fun MappaVolo(
                 setInfoWindow(null)
             })
         }
-        // il drone, dove sta adesso: pallino verde che segue la telemetria
-        posizioneDrone?.let { d ->
-            vista.overlays.add(Marker(vista).apply {
-                position = GeoPoint(d.lat, d.lon)
+        }
+        // il drone, dove sta adesso: un pallino verde che si sposta, senza rifare il resto
+        val dove = posizioneDrone
+        if (dove == null) {
+            marcatoreDrone.value?.let { vista.overlays.remove(it) }
+            marcatoreDrone.value = null
+        } else {
+            val m = marcatoreDrone.value ?: Marker(vista).apply {
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                 icon = PallinoScatto(vista.context, Color.argb(255, 76, 175, 80), grande = true)
                 setInfoWindow(null)
-            })
+            }.also { vista.overlays.add(it); marcatoreDrone.value = it }
+            m.position = GeoPoint(dove.lat, dove.lon)
         }
         vista.invalidate()
     })

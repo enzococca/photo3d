@@ -47,17 +47,19 @@ fun indiceRaggiunto(punti: List<PuntoVolo>, dove: PuntoVolo, raggiunto: Int,
 }
 
 /**
- * L'indice che manda l'SDK vale solo se è credibile: dentro la rotta, mai all'indietro e mai più
- * avanti di un salto ragionevole, a meno che il drone non sia davvero lì. Un salto in avanti preso
- * per buono manderebbe il contatore a fondo tratta e la ripresa ripartirebbe dall'ultimo punto.
+ * L'indice che manda l'SDK, reso credibile: dentro la rotta, mai all'indietro e **mai più avanti di
+ * un salto alla volta**, che è quello che conta.
+ *
+ * Serve solo quando la posizione del drone non arriva: finché arriva comanda quella, che non
+ * sbaglia. Prova sul campo del 2026-09-17: su una tratta di 10 waypoint il contatore partiva da
+ * 10 di 10 perché l'SDK annunciava subito l'ultimo indice. Restare indietro non fa danni; saltare
+ * a fondo tratta sì, perché poi la ripresa ripartirebbe dalla fine.
  */
-fun indiceDallSdk(indice: Int, raggiunto: Int, punti: List<PuntoVolo>, dove: PuntoVolo?,
-                  saltoMassimo: Int = 5, tolleranzaMetri: Double = 60.0): Int {
-    if (indice < 0 || indice > punti.lastIndex) return raggiunto
-    if (indice <= raggiunto) return raggiunto
-    if (indice <= raggiunto + saltoMassimo) return indice
-    val li = dove != null && distanzaMetri(punti[indice], dove) <= tolleranzaMetri
-    return if (li) indice else raggiunto
+fun indiceDallSdk(indice: Int, raggiunto: Int, punti: List<PuntoVolo>, saltoMassimo: Int = 5): Int {
+    if (indice < 0 || punti.isEmpty()) return raggiunto
+    val dentro = indice.coerceAtMost(punti.lastIndex)
+    if (dentro <= raggiunto) return raggiunto
+    return minOf(dentro, raggiunto + saltoMassimo)
 }
 
 /** Velocità orizzontale dalle due componenti sul piano. */
