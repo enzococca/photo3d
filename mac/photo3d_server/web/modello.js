@@ -5,7 +5,9 @@
   'use strict';
   const IT = navigator.language && navigator.language.toLowerCase().startsWith('it');
   const T = {
-    carico: ['Carico il modello…', 'Loading the model…'],
+    carico: ['Carico il modello… (%1 MB)', 'Loading the model… (%1 MB)'],
+    preparo: ['Preparo il modello: su uno grande ci vuole qualche secondo…',
+              'Preparing the model: a big one takes a few seconds…'],
     caricoNuvola: ['Scarico la nuvola di punti…', 'Downloading the point cloud…'],
     pronto: ['%1 facce · trascina per girare, due dita per ingrandire', '%1 faces · drag to rotate, pinch to zoom'],
     prontoNuvola: ['%1 punti · trascina per girare, due dita per ingrandire', '%1 points · drag to rotate, pinch to zoom'],
@@ -22,6 +24,14 @@
   const token = params.get('token') || '';
   const nome = params.get('nome') || sessione;
   const coda = token ? `?token=${encodeURIComponent(token)}` : '';
+  // I caricatori 3D chiedono da soli i file citati dentro l'.mtl (la texture!) e non sanno mettere
+  // intestazioni: senza questo la texture tornava 401 e il modello si vedeva tutto nero.
+  if (token) {
+    THREE.DefaultLoadingManager.setURLModifier(url => {
+      if (!url || url.startsWith('data:') || url.startsWith('blob:') || url.includes('token=')) return url;
+      return url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token);
+    });
+  }
   $('nome').textContent = nome;
   document.documentElement.lang = IT ? 'it' : 'en';
 
@@ -88,6 +98,37 @@
     return Math.round(n);
   }
 
+  /**
+   * I modelli di Metashape hanno due sorprese: l'.obj porta un colore per ogni vertice, che three.js
+   * MOLTIPLICA per la texture (colori scuri per texture scura = modello quasi nero), e ogni tanto il
+   * materiale resta senza texture. Qui si sistemano tutti e due, come fa il visore dell'iPhone.
+   */
+  function sistemaMateriali(oggetto, base) {
+    const senzaTexture = [];
+    oggetto.traverse(o => {
+      if (!o.isMesh) return;
+      const g = o.geometry;
+      if (g && !g.attributes.normal) g.computeVertexNormals();
+      const lista = Array.isArray(o.material) ? o.material : [o.material];
+      lista.forEach(m => {
+        if (!m) return;
+        m.side = THREE.DoubleSide;
+        if (m.color && m.color.getHex() === 0x000000) m.color.setHex(0xffffff);
+        // con la texture i colori per vertice si spengono: moltiplicati insieme fanno buio
+        m.vertexColors = !m.map && !!(g && g.attributes.color);
+        m.needsUpdate = true;
+        if (!m.map) senzaTexture.push(m);
+      });
+    });
+    if (!senzaTexture.length) return;
+    // Il materiale non cita nessuna texture: si prova quella che Metashape scrive sempre, e la si
+    // mette solo quando è ARRIVATA. Una texture assegnata e mai caricata rende il modello nero:
+    // è così che il cubo di prova veniva una sagoma nera.
+    new THREE.TextureLoader().load(base + 'model.jpg', tex => {
+      senzaTexture.forEach(m => { m.map = tex; m.vertexColors = false; m.needsUpdate = true; });
+    }, undefined, () => { /* niente texture: restano i colori del materiale */ });
+  }
+
   function caricaModello() {
     const base = `/api/sessions/${encodeURIComponent(sessione)}/model/`;
     const mtl = new THREE.MTLLoader();
@@ -107,6 +148,7 @@
       obj.setPath(base);
       obj.load('model.obj' + coda, oggetto => {
         mesh = oggetto;
+        sistemaMateriali(mesh, base);
         scena.add(mesh);
         inquadra(mesh);
         messaggio(t('pronto', numero(facce(mesh))), null);
@@ -117,6 +159,7 @@
       obj.setPath(base);
       obj.load('model.obj' + coda, oggetto => {
         mesh = oggetto;
+        sistemaMateriali(mesh, base);
         scena.add(mesh);
         inquadra(mesh);
         messaggio(t('pronto', numero(facce(mesh))), null);
@@ -125,8 +168,12 @@
   }
 
   const avanzamento = e => {
-    if (e && e.lengthComputable) messaggio(t('carico'), e.loaded / e.total);
-    else messaggio(t('carico'), null);
+    if (e && e.lengthComputable && e.loaded < e.total) {
+      messaggio(t('carico', numero(Math.round(e.total / 1e6))), e.loaded / e.total);
+    } else {
+      // scaricato: ora il telefono deve digerirlo, e su un modello grosso ci mette qualche secondo
+      messaggio(t('preparo'), null);
+    }
   };
   const guasto = e => {
     const stato = (e && (e.status || (e.target && e.target.status))) || 0;

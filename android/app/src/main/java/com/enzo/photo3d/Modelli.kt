@@ -98,8 +98,10 @@ data class StatoServer(
                 camerasAligned = statInt("camerasAligned"),
                 camerasTotal = statInt("camerasTotal"),
                 faces = statInt("faces"),
-                error = j.optString("error").ifEmpty { null },
-                engine = j.optString("engine").ifEmpty { null },
+                // stessa trappola di status: senza questo, a elaborazione riuscita compariva
+                // un «null» in rosso, come se ci fosse stato un errore
+                error = testo(j, "error"),
+                engine = testo(j, "engine"),
             )
         }
     }

@@ -678,6 +678,10 @@ anche da un browser qualsiasi sulla stessa rete, per esempio per mostrare il mod
 senza installargli niente. Le librerie 3D viaggiano dentro il server: sul campo, senza Internet,
 funziona lo stesso. Le sezioni e i profili restano per ora solo sull'iPhone.
 
+Un modello di un volo è grosso (quello di prova: 27 MB, 243.000 facce): prima si scarica — la
+barra lo dice — poi il telefono deve digerirlo, e per qualche secondo compare «Preparo il
+modello». Se lo apri dal computer è quasi immediato.
+
 **Sezioni e profili** (iPhone): tocca le **forbici**, gira il modello come vuoi disegnarlo, **tocca due
 punti**, poi scegli il taglio:
 

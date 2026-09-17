@@ -55,6 +55,23 @@ class StatoServerTest {
     }
 
     @Test
+    fun `a elaborazione riuscita non compare nessun errore`() {
+        // il server manda "error": null quando è andato tutto bene: l'app mostrava «null» in rosso
+        val j = org.json.JSONObject("""{"status": "done", "stage": "drone", "progress": 100,
+                                        "error": null, "engine": null}""")
+        val st = StatoServer.da(j)
+        assertNull(st.error)
+        assertNull(st.engine)
+        assertEquals("done", st.status)
+    }
+
+    @Test
+    fun `un errore vero si vede`() {
+        val j = org.json.JSONObject("""{"status": "failed", "error": "poche foto allineate"}""")
+        assertEquals("poche foto allineate", StatoServer.da(j).error)
+    }
+
+    @Test
     fun `lo stato vero passa intatto`() {
         val j = org.json.JSONObject("""{"status": "processing", "stage": "allineo", "progress": 42.5,
                                         "stats": {"camerasAligned": 30, "camerasTotal": 36, "faces": 100000}}""")
