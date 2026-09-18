@@ -241,4 +241,8 @@
     <string name="rientro_annulla">Annulla</string>
     <string name="rientro_soglia">Rientro automatico sotto batteria %</string>
     <string name="foto_prese_tutte">nessuna dopo il decollo: prese tutte (l’orologio della camera può essere sfasato)</string>
+    <string name="segue_terreno_da_a">⛰ Segue il terreno: quote da %1$d a %2$d m</string>
+    <string name="vv_terreno">Terreno</string>
+    <string name="vv_terreno_si">piano %1$d m</string>
+    <string name="vv_terreno_no">quota fissa</string>
 </resources>

@@ -429,4 +429,25 @@ class MissioneTest {
         val piano = p.copy(quote = null)
         assertNull(LettorePiani.daKml("x", Kml.scrivi(listOf(piano), "prova"), mini4).percorsi.first().quote)
     }
+
+    @Test
+    fun `dal piano del server si vede quale tratta segue il terreno`() {
+        // il pianificatore scrive le quote per punto solo sui blocchi con la spunta: il KML le
+        // porta, e l'app deve distinguere la griglia che sale dal tell dall'anello a quota fissa
+        val salita = Percorso(nome = "griglia sul tell",
+                              punti = (0 until 6).map { PuntoVolo(35.82 + it * 0.0004, 36.95) },
+                              quota = 60.0, quote = listOf(60.0, 66.0, 72.0, 78.0, 84.0, 90.0),
+                              passoFoto = 20.0, modoScatto = ModoScatto.PER_PUNTO, velocita = 3.0)
+        val anello = Percorso(nome = "anello", punti = (0 until 6).map { k ->
+            val a = 2 * Math.PI * k / 6
+            PuntoVolo(35.83 + 0.0008 * Math.cos(a), 36.96 + 0.0008 * Math.sin(a))
+        }, quota = 75.0, passoFoto = 20.0, modoScatto = ModoScatto.PER_PUNTO, velocita = 3.0)
+        val letti = LettorePiani.daKml("piano", Kml.scrivi(listOf(salita, anello), "misto"), mini4).percorsi
+        assertEquals(2, letti.size)
+        assertEquals(listOf(60.0, 66.0, 72.0, 78.0, 84.0, 90.0), letti[0].quote)
+        assertNull(letti[1].quote)
+        // e la quota che il piano chiede in un punto è quella che l'app mostra in volo
+        assertEquals(72.0, letti[0].quotaDelPunto(2), 1e-9)
+        assertEquals(75.0, letti[1].quotaDelPunto(2), 1e-9)
+    }
 }

@@ -241,4 +241,8 @@
     <string name="rientro_annulla">Cancel</string>
     <string name="rientro_soglia">Return home below this battery %</string>
     <string name="foto_prese_tutte">none after take-off: all taken (the camera clock may be off)</string>
+    <string name="segue_terreno_da_a">⛰ Follows the terrain: heights from %1$d to %2$d m</string>
+    <string name="vv_terreno">Terrain</string>
+    <string name="vv_terreno_si">plan %1$d m</string>
+    <string name="vv_terreno_no">fixed height</string>
 </resources>

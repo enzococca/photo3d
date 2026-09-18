@@ -145,6 +145,8 @@ def progetta(area: list[pv.Punto], id_obiettivo: str, valore: float, camera: str
         piano["decollo"] = list(decollo)
 
     if segui_terreno:
+        for b in piano["blocchi"]:
+            b["seguiTerreno"] = True
         try:
             esito = applica_terreno(piano)
             motivi.append(f"Il volo segue il terreno: ogni punto ha la sua quota rispetto al decollo "
@@ -164,12 +166,17 @@ def progetta(area: list[pv.Punto], id_obiettivo: str, valore: float, camera: str
     return {"piano": piano, "motivi": motivi, "conti": conti, "gsd": round(gsd_reale, 2), "quota": quota}
 
 
-def applica_terreno(piano: dict, z: int = terreno.ZOOM) -> dict:
+def applica_terreno(piano: dict, z: int = terreno.ZOOM, solo: Optional[int] = None) -> dict:
     """Dà a ogni waypoint la sua quota, per restare alla stessa distanza dal suolo.
 
     Le quote del terreno arrivano dalle tegole aperte; il punto di decollo fa da riferimento, perché
-    è a quello che il drone riferisce le sue quote. Si lavora per blocco: sono le tratte a tagliare
-    poi le quote insieme ai punti.
+    è a quello che il drone riferisce le sue quote.
+
+    Si lavora **blocco per blocco**: ognuno ha la sua spunta «segui il terreno», perché in un piano
+    capita di volerla su una griglia che sale sul tell e non su un anello che gira a quota fissa
+    attorno al rilievo. Con `solo` si rifà un blocco soltanto (quello che l'utente ha appena
+    spuntato); senza, tutti quelli che la chiedono — e se nessuno la chiede, tutti quelli accesi,
+    perché allora è il piano intero a volerla.
     """
     blocchi = piano.get("blocchi", [])
     riferimento = pv.decollo_del_piano(piano)
@@ -185,33 +192,45 @@ def applica_terreno(piano: dict, z: int = terreno.ZOOM) -> dict:
     suolo_decollo = terreno.quota(riferimento[0], riferimento[1], z)
     if suolo_decollo is None:
         raise terreno.ErroreTerreno("quota del decollo non disponibile")
+    chiesti = [i for i, b in enumerate(blocchi) if pv.attivo(b) and b.get("seguiTerreno")]
+    if solo is not None:
+        da_fare = [solo] if 0 <= solo < len(blocchi) else []
+    elif chiesti:
+        da_fare = chiesti
+    else:
+        da_fare = [i for i, b in enumerate(blocchi) if pv.attivo(b)]
     tutte: list[float] = []
     punti = 0
-    for b in blocchi:
-        if not pv.attivo(b):
-            continue
+    for i in da_fare:
+        b = blocchi[i]
         p, _ = pv.percorso_da_blocco(b, piano)
         if not p.punti:
             continue
         suolo = terreno.quote_dei_punti(p.punti, z)
         quote = quote_che_seguono_il_terreno(p.punti, float(b.get("quota", p.quota)), suolo_decollo, suolo)
         b["quote"] = quote
+        b["seguiTerreno"] = True
         tutte += quote
         punti += len(p.punti)
     if not tutte:
-        raise ValueError("nessun blocco acceso da far seguire al terreno")
-    piano["seguiTerreno"] = True
+        raise ValueError("nessun blocco da far seguire al terreno")
+    piano["seguiTerreno"] = any(b.get("seguiTerreno") for b in blocchi)
     piano["quotaDecollo"] = round(suolo_decollo, 1)
-    return {"punti": punti, "quotaDecollo": round(suolo_decollo, 1),
+    return {"punti": punti, "blocchi": len(da_fare), "quotaDecollo": round(suolo_decollo, 1),
             "minima": round(min(tutte), 1), "massima": round(max(tutte), 1)}
 
 
-def togli_terreno(piano: dict) -> dict:
-    """Torna al volo a quota costante: via le quote per punto da ogni blocco."""
+def togli_terreno(piano: dict, solo: Optional[int] = None) -> dict:
+    """Torna al volo a quota costante, su tutto il piano o su un blocco solo."""
+    blocchi = piano.get("blocchi", [])
     quanti = 0
-    for b in piano.get("blocchi", []):
+    for i, b in enumerate(blocchi):
+        if solo is not None and i != solo:
+            continue
         if b.pop("quote", None):
             quanti += 1
-    piano.pop("seguiTerreno", None)
-    piano.pop("quotaDecollo", None)
+        b.pop("seguiTerreno", None)
+    if not any(b.get("seguiTerreno") for b in blocchi):
+        piano.pop("seguiTerreno", None)
+        piano.pop("quotaDecollo", None)
     return {"blocchi": quanti}

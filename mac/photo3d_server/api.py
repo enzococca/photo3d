@@ -882,14 +882,20 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     @app.post("/api/piano/terreno/applica")
     def terreno_sul_piano(corpo: dict) -> dict:
-        """Accende o spegne il volo che segue il terreno su un piano già fatto: ogni waypoint prende
-        la sua quota rispetto al decollo, così il GSD resta quello anche dove il terreno sale."""
+        """Accende o spegne il volo che segue il terreno: ogni waypoint prende la sua quota rispetto
+        al decollo, così il GSD resta quello anche dove il terreno sale.
+
+        Con `blocco` (la sua posizione nel piano) si tocca quel blocco soltanto: in un piano capita
+        di volerlo su una griglia che sale sul tell e non su un anello a quota fissa."""
         piano = corpo.get("piano") or {}
+        solo = corpo.get("blocco")
+        solo = int(solo) if solo is not None else None
         if corpo.get("attivo") is False:
-            progetta.togli_terreno(piano)
-            return {"piano": piano, "seguiTerreno": False, "conti": piano_volo.calcola(piano)}
+            progetta.togli_terreno(piano, solo)
+            return {"piano": piano, "seguiTerreno": bool(piano.get("seguiTerreno")),
+                    "conti": piano_volo.calcola(piano)}
         try:
-            esito = progetta.applica_terreno(piano)
+            esito = progetta.applica_terreno(piano, solo=solo)
             return {"piano": piano, "seguiTerreno": True, "terreno": esito,
                     "conti": piano_volo.calcola(piano)}
         except terreno.ErroreTerreno as e:

@@ -117,3 +117,35 @@ def test_il_rilievo_torna_immagine_e_isoipse(app, monkeypatch):
 def test_senza_quote_il_rilievo_lo_dice(app, monkeypatch):
     monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: None)
     assert app.post("/api/piano/terreno/rilievo", json={"area": AREA}).status_code == 503
+
+
+def test_il_terreno_si_accende_su_un_blocco_solo(app, monkeypatch):
+    """In un piano capita di volerlo sulla griglia che sale sul tell e non sull'anello a quota fissa."""
+    from tests.test_terreno import tegola_a_gradini
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_a_gradini(240.0, passo=5.0))
+    piano = {"nome": "misto", "camera": "mini4pro", "alta": False, "minutiBatteria": 18, "blocchi": [
+        {"tipo": "griglia", "nome": "A", "area": AREA, "quota": 60, "inclinazione": -90,
+         "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "per_punto"},
+        {"tipo": "anello", "nome": "B", "centro": [35.827, 36.957], "raggio": 120, "quota": 75,
+         "inclinazione": -35, "avanti": 80, "velocita": 4},
+    ]}
+    r = app.post("/api/piano/terreno/applica", json={"piano": piano, "blocco": 0})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["piano"]["blocchi"][0]["seguiTerreno"] is True and d["piano"]["blocchi"][0]["quote"]
+    assert "quote" not in d["piano"]["blocchi"][1]          # l'anello resta a quota fissa
+    assert d["terreno"]["blocchi"] == 1
+    # e si spegne da solo, senza toccare l'altro
+    spento = app.post("/api/piano/terreno/applica", json={"piano": d["piano"], "blocco": 0, "attivo": False}).json()
+    assert "quote" not in spento["piano"]["blocchi"][0]
+    assert spento["seguiTerreno"] is False
+
+
+def test_col_blocco_spuntato_si_rifa_solo_quello(app, monkeypatch):
+    from tests.test_terreno import tegola_a_gradini
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_a_gradini(240.0, passo=5.0))
+    piano = app.post("/api/piano/progetta", json={"area": AREA, "obiettivo": "modello3d", "valore": 3}).json()["piano"]
+    piano["blocchi"][1]["seguiTerreno"] = True
+    d = app.post("/api/piano/terreno/applica", json={"piano": piano}).json()
+    assert "quote" in d["piano"]["blocchi"][1]
+    assert "quote" not in d["piano"]["blocchi"][0] and "quote" not in d["piano"]["blocchi"][2]

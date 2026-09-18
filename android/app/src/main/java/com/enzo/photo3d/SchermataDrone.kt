@@ -393,6 +393,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                   poi = percorso?.poi, posDrone = posizioneViva,
                   scattiTratta = tratta?.percorso?.scatti() ?: percorso?.scatti() ?: 0,
                   inclinazioneCamera = percorso?.inclinazione,
+                  quotaPiano = percorso?.let { p ->
+                      if (p.quote == null) null
+                      else p.quotaDelPunto((missione.raggiunto + 1).coerceIn(0, p.punti.lastIndex))
+                  },
                   riprendi = if (missione.fase == FaseMissione.INTERROTTA && !occupato && tratte.isNotEmpty())
                                  { { riprendiOra() } } else null,
                   chiudi = { vistaVolo = false }, esito = { messaggio = it })
@@ -955,7 +959,8 @@ private fun VideoDrone(drone: DroneManager, modifier: Modifier = Modifier) {
 @Composable
 private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMissione, t: Telemetria,
                       rotta: List<PuntoVolo>, tratta: IntRange?, poi: PuntoVolo?, posDrone: PuntoVolo?,
-                      scattiTratta: Int, inclinazioneCamera: Double?, riprendi: (() -> Unit)?,
+                      scattiTratta: Int, inclinazioneCamera: Double?, quotaPiano: Double?,
+                      riprendi: (() -> Unit)?,
                       chiudi: () -> Unit, esito: (String) -> Unit) {
     var mappa by remember { mutableStateOf(false) }
     // l'esito dei comandi va letto QUI: prima finiva nella schermata sotto, e premendo «Torna a casa»
@@ -978,6 +983,11 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
                if (scattiTratta > 0) "${missione.scatti} / $scattiTratta" else "${missione.scatti}", false),
         Triple(stringResource(R.string.vv_camera),
                inclinazioneCamera?.let { "${it.roundToInt()}°" } ?: nd, false),
+        // La quota che il piano chiede QUI: se segue il terreno cambia punto per punto, e
+        // confrontandola con la quota vera si vede se il drone la sta davvero seguendo.
+        Triple(stringResource(R.string.vv_terreno),
+               quotaPiano?.let { stringResource(R.string.vv_terreno_si, it.roundToInt()) }
+                   ?: stringResource(R.string.vv_terreno_no), false),
     )
     val visuale: @Composable (Modifier) -> Unit = { mod ->
         Box(mod.clip(RoundedCornerShape(8.dp))) {

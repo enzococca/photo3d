@@ -315,6 +315,17 @@ quanti metri passa una curva. Serve a controllare che le quote siano vere prima 
 volare: sul tell di Tuqan si vedono le curve chiudersi attorno alla cima, una ventina di metri
 sopra la piana. Premendo di nuovo il bottone le quote si tolgono.
 
+**Ogni blocco decide da sé.** Dentro ogni blocco c'è la spunta **«segui il terreno»**: in un piano
+capita di volerla sulla griglia che sale sul tell e non sull'anello, che gira a quota fissa attorno
+al rilievo. Spuntandola si calcolano le quote di quel blocco soltanto, e accanto alla spunta
+compaiono le quote che ne escono (per esempio «60–95 m»). La spunta grande in cima al riquadro
+resta per farlo su tutto il piano.
+
+**Sul telefono si vede.** Nella schermata Drone il blocco che segue il terreno porta un **⛰** sul
+suo pulsante, e sotto c'è scritto fra quali quote va; nel pannello della vista di volo compare
+**Terreno**, con la quota che il piano chiede nel punto dove si trova il drone — confrontala con
+**Quota** lì accanto e vedi subito se la sta davvero seguendo.
+
 **Segui il terreno** (la spunta accanto all'obiettivo) dà a **ogni waypoint la sua quota**: il drone
 resta alla stessa distanza dal suolo, quindi il dettaglio non cambia dove il terreno sale — su un
 tell fa la differenza fra un'ortofoto uniforme e una che si sgrana in cima. Le quote sono riferite

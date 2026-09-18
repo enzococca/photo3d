@@ -458,6 +458,12 @@
                    <button data-az="mira" data-i="${i}" title="${t('s_mira')}">${t('mira')}</button>
                    ${b.poi ? `<button data-az="togliMira" data-i="${i}" title="${t('s_togliMira')}">${t('togliMira')}</button>` : ''}`;
       }
+      // «segui il terreno» è del singolo blocco: in un piano capita di volerlo sulla griglia che
+      // sale sul tell e non sull'anello, che gira a quota fissa attorno al rilievo
+      campi += `<label class="spunta dentro" title="${t('s_progSegui')}">
+                  <input type="checkbox" data-i="${i}" data-campo="seguiTerreno" ${b.seguiTerreno ? 'checked' : ''}>
+                  <span>${t('progSegui')}${b.quote ? ` (${num(Math.min(...b.quote), 0)}–${num(Math.max(...b.quote), 0)} m)` : ''}</span>
+                </label>`;
       azioni += `<button data-az="duplica" data-i="${i}" title="${t('s_duplica')}">${t('duplica')}</button><button data-az="togli" data-i="${i}" class="pericolo" title="${t('s_togli')}">${t('togli')}</button>`;
       return `<div class="blocco ${i === scelto ? 'scelto' : ''} ${acceso(b) ? '' : 'spento'}" data-i="${i}" style="--colore:${colore}">
         <div class="testa"><input type="checkbox" class="interruttore" data-i="${i}" data-campo="attivo" ${acceso(b) ? 'checked' : ''} title="${t(acceso(b) ? 'accendi' : 'spento')}"><span class="tipo">${t(b.tipo)}</span><input type="text" data-i="${i}" data-campo="nome" value="${(b.nome || '').replace(/"/g, '&quot;')}"></div>
@@ -506,6 +512,11 @@
     const i = +e.target.dataset.i, campo = e.target.dataset.campo;
     if (isNaN(i) || !campo) return;
     const b = piano.blocchi[i];
+    if (campo === 'seguiTerreno') {
+      b.seguiTerreno = e.target.checked;
+      progSeguiBlocco(i, e.target.checked);
+      return;
+    }
     if (e.target.type === 'checkbox') {
       b[campo] = e.target.checked;
       if (campo === 'attivo') {
@@ -1298,6 +1309,23 @@
       messaggio(t('progQuoteViste', num(r.minima, 0), num(r.massima, 0), num(r.passo, 0), num(r.passoM, 0)));
     } catch (e) { messaggio(t('errore', e.message), true); }
     finally { progLavora(false); }
+  }
+
+  /** «Segui il terreno» di un blocco: le quote per punto si calcolano (o si tolgono) solo lì. */
+  async function progSeguiBlocco(i, acceso) {
+    progLavora(true);
+    try {
+      const r = await json('/api/piano/terreno/applica', { piano, blocco: i, attivo: acceso });
+      piano = r.piano;
+      messaggio(acceso ? t('progSeguiOk', num(r.terreno.minima, 0), num(r.terreno.massima, 0),
+                          num(r.terreno.quotaDecollo, 0))
+                       : t('progSeguiVia'));
+      rendi(); ricalcola();
+    } catch (e) {
+      piano.blocchi[i].seguiTerreno = !acceso;
+      messaggio(t('errore', e.message), true);
+      rendi();
+    } finally { progLavora(false); }
   }
 
   async function progSeguiTerreno(acceso) {
