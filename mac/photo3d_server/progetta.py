@@ -173,6 +173,56 @@ def progetta(area: list[pv.Punto], id_obiettivo: str, valore: float, camera: str
     return {"piano": piano, "motivi": motivi, "conti": conti, "gsd": round(gsd_reale, 2), "quota": quota}
 
 
+# La griglia di quote che il piano si porta dietro: abbastanza fitta da leggere il suolo sotto un
+# punto di decollo qualunque, abbastanza piccola da stare dentro il file che va sul telefono.
+PASSO_GRIGLIA_M = 20.0
+MARGINE_GRIGLIA_M = 150.0
+NODI_MASSIMI = 6000
+
+
+def griglia_del_terreno(piano: dict, dem, z: int, scarto: Optional[float], suolo_riferimento: float,
+                        riferimento: pv.Punto) -> Optional[dict]:
+    """Le quote del suolo attorno al sito, da mettere DENTRO il piano.
+
+    Le quote di un volo che segue il terreno si contano dal punto in cui il drone decolla davvero.
+    Se il pilota decolla altrove rispetto al previsto, tutte le quote vanno spostate di quanto il
+    suolo è più alto o più basso lì. Con questa griglia il telefono lo fa da solo e senza rete:
+    legge il suolo sotto il drone, lo confronta col riferimento e riporta le quote a quel punto.
+    """
+    punti: list[pv.Punto] = [riferimento]
+    for b in piano.get("blocchi", []):
+        if pv.attivo(b):
+            p, _ = pv.percorso_da_blocco({k: v for k, v in b.items() if k != "quote"}, piano)
+            punti += p.punti
+    for d in (piano.get("decolli") or {}).values():
+        punti.append((float(d[0]), float(d[1])))
+    if len(punti) < 2:
+        return None
+    lat0 = sum(p[0] for p in punti) / len(punti)
+    m_lat, m_lon = 111_320.0, 111_320.0 * math.cos(math.radians(lat0))
+    sud = min(p[0] for p in punti) - MARGINE_GRIGLIA_M / m_lat
+    nord = max(p[0] for p in punti) + MARGINE_GRIGLIA_M / m_lat
+    ovest = min(p[1] for p in punti) - MARGINE_GRIGLIA_M / m_lon
+    est = max(p[1] for p in punti) + MARGINE_GRIGLIA_M / m_lon
+    passo = PASSO_GRIGLIA_M
+    while True:
+        righe = int((nord - sud) * m_lat / passo) + 2
+        colonne = int((est - ovest) * m_lon / passo) + 2
+        if righe * colonne <= NODI_MASSIMI:
+            break
+        passo *= 1.25                       # aree grandi: maglia più larga, il file resta leggero
+    passo_lat, passo_lon = passo / m_lat, passo / m_lon
+    nodi = [(sud + r * passo_lat, ovest + c * passo_lon) for r in range(righe) for c in range(colonne)]
+    quote = quote_del_suolo(nodi, dem, z, scarto)
+    if sum(1 for q in quote if q is not None) < len(quote) * 0.5:
+        return None
+    return {"sud": round(sud, 7), "ovest": round(ovest, 7), "passoLat": passo_lat, "passoLon": passo_lon,
+            "righe": righe, "colonne": colonne, "passoM": round(passo, 1),
+            "quote": [None if q is None else round(q, 1) for q in quote],
+            "suoloRiferimento": round(suolo_riferimento, 1),
+            "riferimento": [round(riferimento[0], 7), round(riferimento[1], 7)]}
+
+
 def avvisi_di_quota(quote: list[float], suoli: list[Optional[float]], suolo_decollo: float) -> list[dict]:
     """Che cosa va detto prima di volare un piano che segue il terreno.
 
@@ -312,6 +362,11 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
         if q is not None:
             suolo_decolli[chiave] = {"punto": [punto[0], punto[1]], "suolo": round(q, 1)}
     piano["suoloDecolli"] = suolo_decolli
+    # il terreno attorno al sito viaggia col piano: serve al telefono per riportare le quote al
+    # punto in cui il drone decolla davvero
+    griglia = griglia_del_terreno(piano, dem, z, scarto, suolo_decollo, riferimento)
+    if griglia is not None:
+        piano["terreno"] = griglia
     avvisi = avvisi_di_quota(tutte, suoli_visti, suolo_decollo)
     esito = {"avvisi": avvisi, "punti": punti, "blocchi": len(da_fare), "quotaDecollo": round(suolo_decollo, 1),
              "minima": round(min(tutte), 1), "massima": round(max(tutte), 1), "zoom": z,
@@ -384,6 +439,6 @@ def togli_terreno(piano: dict, solo: Optional[int] = None) -> dict:
             quanti += 1
         b.pop("seguiTerreno", None)
     if not any(b.get("seguiTerreno") for b in blocchi):
-        piano.pop("seguiTerreno", None)
-        piano.pop("quotaDecollo", None)
+        for chiave in ("seguiTerreno", "quotaDecollo", "puntoDecollo", "suoloDecolli", "terreno"):
+            piano.pop(chiave, None)
     return {"blocchi": quanti}

@@ -344,6 +344,26 @@ due sorgenti si sovrappongono (le tegole danno quote sul livello del mare, il DE
 prende dal GPS delle foto: in Siria ballano una ventina di metri, e senza quell'allineamento il
 volo avrebbe un gradino a metà). Lo scarto usato viene scritto nel messaggio.
 
+**Le quote dipendono da dove decolli — e ci pensa il programma.** Il parametro che scegli tu è
+uno solo: la **distanza dal suolo** («segue il terreno a 60 m dal suolo»). Le quote scritte nel file
+sono un'altra cosa: il drone le conta **dal punto in cui decolla**, quindi cambiando decollo
+cambiano tutte. Per non doverci pensare:
+
+- nel pianificatore, accanto alla spunta si legge prima la distanza dal suolo e poi, fra parentesi,
+  le quote sopra il decollo che ne vengono; mettendo o spostando il punto di decollo (H) **le quote
+  si rifanno da sole**;
+- il piano **si porta dietro il terreno** attorno al sito, e al momento di preparare la tratta
+  **il telefono guarda dove sta davvero il drone**, legge lì la quota del suolo e riporta le quote
+  a quel punto — senza rete. Prima di decollare te lo scrive: «Decolli a 38 m dal punto previsto,
+  dove il terreno è 4 m più alto: quote abbassate di 4 m». Vale anche dopo il cambio batteria, se
+  ti sei spostato;
+- se decolli **fuori dall'area** di cui si conoscono le quote (oltre 150 m dal sito), lo dice in
+  rosso e a voce: lì le quote non si possono correggere.
+
+Con **DJI Fly** dal telecomando, invece, nessuno corregge al volo: lì le quote sono giuste solo
+decollando dal punto H, entro una decina di metri. Il pianificatore lo ricorda nel passo «Copia in
+DJI Fly» quando il piano segue il terreno.
+
 **Il limite dei 120 m e il terreno che sale.** I 120 m di legge sono **dal suolo**, e seguendo il
 terreno la distanza dal suolo resta quella che hai chiesto. Ma le quote del file si contano **dal
 decollo**: su un terreno che sale di 80 m, per stare a 60 m dal suolo servono 140 m sopra il

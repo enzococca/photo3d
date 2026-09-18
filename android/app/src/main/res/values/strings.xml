@@ -261,4 +261,13 @@
     <string name="passo_foto">Download the photos</string>
     <string name="avviso_terreno_120">Following the terrain this leg climbs to %1$d m above take-off: a stock drone stops at 120. Raise the max altitude in DJI Fly (Safety), or take off from higher up.</string>
     <string name="salta_virate_risparmio">%1$d shots instead of %2$d (%3$d fewer). Flight time stays the same: the drone flies the turns anyway.</string>
+    <string name="salta_virate_per_punto">Only applies to timed shooting. Here there is one shot per point, and the turns have no points: they are already skipped.</string>
+    <string name="salta_virate_nessuna">This route has no turns between strips: nothing changes.</string>
+    <string name="salta_virate_spenta">%1$d shots, %2$d of them in the turns: tick the box to skip them.</string>
+    <string name="decollo_giusto">Take-off %1$d m from the planned point, same ground level: heights unchanged.</string>
+    <string name="decollo_piu_alto">Take-off %1$d m from the planned point, where the ground is %2$d m higher: heights lowered by %2$d m to keep the same distance from the ground.</string>
+    <string name="decollo_piu_basso">Take-off %1$d m from the planned point, where the ground is %2$d m lower: heights raised by %2$d m to keep the same distance from the ground.</string>
+    <string name="decollo_fuori_area">Careful: you are %1$d m from the planned take-off, outside the area whose elevations are known. Heights cannot be corrected: take off closer to the planned point.</string>
+    <string name="decollo_senza_terreno">This plan follows the terrain but does not carry the elevations: heights are right only if you take off from the planned point. Save it again from the planner to fix this.</string>
+    <string name="decollo_senza_posizione">Drone position unknown: heights stay those of the planned take-off point.</string>
 </resources>

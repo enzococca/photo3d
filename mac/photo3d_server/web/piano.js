@@ -201,6 +201,12 @@
     progObiettivo: ['Che cosa vuoi ottenere', 'What you want to obtain'], progValore: ['Risoluzione', 'Resolution'],
     progSegui: ['segui il terreno', 'follow the terrain'],
     progDettaglio: ['Dettaglio delle quote', 'Elevation detail'],
+    terrenoNelBlocco: ['segue il terreno a %1 m dal suolo (sopra il decollo: %2–%3 m)',
+                       'follows the terrain %1 m above ground (above take-off: %2–%3 m)'],
+    terrenoSenzaDecollo: ['Le quote sono riferite al primo punto della rotta: metti il punto di decollo (passo 6) per riferirle a dove decollerai. Con l’app Photo3D si correggono comunque da sole al momento del volo; con DJI Fly no.',
+                          'Heights are referred to the first point of the route: set the take-off point (step 6) to refer them to where you will take off. With the Photo3D app they are corrected at flight time anyway; with DJI Fly they are not.'],
+    terrenoDjiFly: ['⚠ Questo piano segue il terreno: con DJI Fly le quote sono giuste solo decollando dal punto H (entro una decina di metri). Con l’app Photo3D si correggono da sole.',
+                    '⚠ This plan follows the terrain: with DJI Fly the heights are right only if you take off from point H (within ten metres or so). With the Photo3D app they correct themselves.'],
     progDem: ['Quote da', 'Elevations from'],
     demLibero: ['quote libere (AWS, ~30 m)', 'open elevations (AWS, ~30 m)'],
     demVolo: ['%1 — il tuo DEM (%2 m)', '%1 — your own DEM (%2 m)'],
@@ -511,7 +517,7 @@
       // sale sul tell e non sull'anello, che gira a quota fissa attorno al rilievo
       campi += `<label class="spunta dentro" title="${t('s_progSegui')}">
                   <input type="checkbox" data-i="${i}" data-campo="seguiTerreno" ${b.seguiTerreno ? 'checked' : ''}>
-                  <span>${t('progSegui')}${b.quote ? ` (${num(Math.min(...b.quote), 0)}–${num(Math.max(...b.quote), 0)} m)` : ''}</span>
+                  <span>${b.quote ? t('terrenoNelBlocco', num(b.quota, 0), num(Math.min(...b.quote), 0), num(Math.max(...b.quote), 0)) : t('progSegui')}</span>
                 </label>`;
       azioni += `<button data-az="duplica" data-i="${i}" title="${t('s_duplica')}">${t('duplica')}</button><button data-az="togli" data-i="${i}" class="pericolo" title="${t('s_togli')}">${t('togli')}</button>`;
       return `<div class="blocco ${i === scelto ? 'scelto' : ''} ${acceso(b) ? '' : 'spento'}" data-i="${i}" style="--colore:${colore}">
@@ -557,9 +563,17 @@
         // Se un blocco che segue il terreno è cambiato (modo di scatto, quota, sovrapposizioni) i
         // suoi punti non sono più quelli su cui erano state calcolate le quote: si rifanno subito,
         // altrimenti il file volerebbe piatto mentre qui c'è scritto «segue il terreno».
+        // …o se è cambiato il punto da cui si contano: il decollo messo o spostato dopo il calcolo
+        const lontani = (a, b) => a && b && mappa.distance(L.latLng(a[0], a[1]), L.latLng(b[0], b[1])) > 2;
+        const decolloSpostato = lontani(piano.decollo, piano.puntoDecollo) ||
+          Object.entries(piano.decolli || {}).some(([k, d]) => {
+            const noto = (piano.suoloDecolli || {})[k];
+            return !noto || lontani(d, noto.punto);
+          });
         const vecchi = piano.blocchi.map((b, i) => {
           const r = risultato.blocchi[i];
-          return b.seguiTerreno && r && (!b.quote || b.quote.length !== r.waypoint) ? i : -1;
+          if (!b.seguiTerreno || !r) return -1;
+          return (!b.quote || b.quote.length !== r.waypoint || decolloSpostato) ? i : -1;
         }).filter(i => i >= 0);
         if (vecchi.length && !rifaccioTerreno) {
           rifaccioTerreno = true;
@@ -1382,7 +1396,9 @@
       const r = await json('/api/piano/terreno/applica', { piano, blocco: i, attivo: acceso, dettaglio: piano.dettaglioTerreno, demSessione: piano.demSessione });
       piano = r.piano;
       if (!acceso) messaggio(t('progSeguiVia'));
-      else {
+      else if (!piano.decollo && !(r.terreno.avvisi || []).length) {
+        messaggio(t('terrenoSenzaDecollo'), true);
+      } else {
         const base = t('progSeguiOk', num(r.terreno.minima, 0), num(r.terreno.massima, 0),
                        num(r.terreno.quotaDecollo, 0));
         const limite = (r.terreno.avvisi || []).find(a => a.tipo === 'oltre_limite_di_serie');
@@ -1486,6 +1502,13 @@
     ];
   }
   function aggiornaPassi(apriIlPrimo = false) {
+    // con DJI Fly nessuno corregge le quote al volo: va detto proprio lì dove si copia
+    const segue = piano.blocchi.some(b => b.seguiTerreno && b.quote);
+    const spiega = $('flySpiega');
+    if (spiega) {
+      spiega.textContent = (segue ? t('terrenoDjiFly') + ' ' : '') + t('flySpiega');
+      spiega.classList.toggle('errore', segue);
+    }
     const passi = statoPassi();
     const primoDaFare = passi.find(p => !p.fatto && !p.facoltativo);
     passi.forEach((p, k) => {

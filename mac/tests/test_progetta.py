@@ -231,3 +231,60 @@ def test_se_il_piano_sale_oltre_il_limite_di_serie_lo_si_dice_coi_numeri():
     # sotto il limite non si dice niente
     assert progetta.avvisi_di_quota([60.0, 95.0], [250.0, 285.0], 250.0) == []
     assert progetta.avvisi_di_quota([], [], 250.0) == []
+
+
+# ---- il piano si porta dietro il terreno
+
+def test_il_piano_porta_con_se_il_terreno_per_il_telefono(monkeypatch):
+    """Le quote si contano da dove il drone decolla davvero. Con la griglia dentro il piano il
+    telefono legge il suolo sotto il drone, senza rete, e riporta le quote a quel punto."""
+    import html
+    import json
+    import re
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    piano = {"nome": "tell", "camera": "mini4pro", "alta": False, "minutiBatteria": 18,
+             "decollo": [35.8240, 36.9570],
+             "blocchi": [{"tipo": "griglia", "nome": "A", "area": [list(p) for p in AREA], "quota": 60,
+                          "inclinazione": -90, "avanti": 80, "lato": 70, "orientamento": 0,
+                          "velocita": 5, "modo": "per_punto", "seguiTerreno": True}]}
+    progetta.applica_terreno(piano)
+    g = piano["terreno"]
+    assert g["righe"] * g["colonne"] == len(g["quote"]) <= progetta.NODI_MASSIMI
+    assert g["riferimento"] == [35.824, 36.957] and g["suoloRiferimento"] == piano["quotaDecollo"]
+    # copre l'area con un margine, così si può decollare anche un po' fuori
+    assert g["sud"] < min(p[0] for p in AREA) and g["ovest"] < min(p[1] for p in AREA)
+    assert g["sud"] + g["righe"] * g["passoLat"] > max(p[0] for p in AREA)
+    # e viaggia dentro il KML che scarica il telefono, senza rompere il file per gli altri
+    kml = pv.kml_del_piano(piano)
+    m = re.search(r'<Data name="photo3d:terreno"><value>(.*?)</value>', kml, re.S)
+    assert m and json.loads(html.unescape(m.group(1)))["righe"] == g["righe"]
+    import xml.etree.ElementTree as ET
+    ET.fromstring(kml)
+    letto = pv.leggi_kml("tell", kml, pv.camera("mini4pro"))
+    assert letto.percorsi[0].quote                      # le rotte si rileggono come prima
+
+
+def test_un_area_grande_allarga_la_maglia_invece_di_gonfiare_il_file(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    grande = [(35.80, 36.93), (35.80, 36.99), (35.85, 36.99), (35.85, 36.93)]        # ~5 x 5 km
+    piano = {"nome": "grande", "camera": "mini4pro", "alta": False, "minutiBatteria": 18,
+             "blocchi": [{"tipo": "griglia", "nome": "A", "area": [list(p) for p in grande], "quota": 110,
+                          "inclinazione": -90, "avanti": 80, "lato": 70, "orientamento": 0,
+                          "velocita": 5, "modo": "intervallo", "seguiTerreno": True}]}
+    progetta.applica_terreno(piano)
+    g = piano["terreno"]
+    assert g["righe"] * g["colonne"] <= progetta.NODI_MASSIMI
+    assert g["passoM"] > progetta.PASSO_GRIGLIA_M
+
+
+def test_spegnendo_il_terreno_il_piano_lo_lascia_a_casa(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    piano = {"nome": "tell", "camera": "mini4pro", "alta": False, "minutiBatteria": 18,
+             "blocchi": [{"tipo": "griglia", "nome": "A", "area": [list(p) for p in AREA], "quota": 60,
+                          "inclinazione": -90, "avanti": 80, "lato": 70, "orientamento": 0,
+                          "velocita": 5, "modo": "per_punto", "seguiTerreno": True}]}
+    progetta.applica_terreno(piano)
+    assert "terreno" in piano
+    progetta.togli_terreno(piano)
+    assert "terreno" not in piano and "suoloDecolli" not in piano
+    assert pv.DATO_TERRENO not in pv.kml_del_piano(piano)

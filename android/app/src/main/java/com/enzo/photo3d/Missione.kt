@@ -597,6 +597,9 @@ $extra              </wpml:actionActuatorFuncParam>
 /** La frase che nel KML dichiara un volo che segue il terreno: la scrive il server e la scriviamo noi. */
 const val SEGNO_TERRENO = "segue il terreno"
 
+/** Il nome con cui il terreno del piano viaggia dentro il KML (lo scrive il server). */
+const val DATO_TERRENO = "photo3d:terreno"
+
 object Kml {
     /** Un KML con una traccia per percorso, apribile in Google Earth e in QGIS. */
     fun scrivi(percorsi: List<Percorso>, titolo: String): String = buildString {
@@ -625,7 +628,9 @@ object Kml {
 // ------------------------------------------------------------------ import da file
 
 /** Quel che c'era in un file di piano: percorsi da volare e aree da riempire con la griglia. */
-data class PianiImportati(val percorsi: List<Percorso>, val aree: List<List<PuntoVolo>>) {
+data class PianiImportati(val percorsi: List<Percorso>, val aree: List<List<PuntoVolo>>,
+                          /** Il terreno che il piano si porta dietro, se segue il terreno ed è scritto da noi. */
+                          val terreno: TerrenoDelPiano? = null) {
     val vuoto: Boolean get() = percorsi.isEmpty() && aree.isEmpty()
 }
 
@@ -737,7 +742,13 @@ object LettorePiani {
                 if (anello.size >= 3) aree += senzaChiusura(anello)
             }
         }
-        return PianiImportati(percorsi, aree)
+        // il terreno attorno al sito, se il piano lo porta con sé: serve a riportare le quote al
+        // punto in cui il drone decolla davvero
+        val terreno = elementi(doc.documentElement, "Data")
+            .firstOrNull { it.getAttribute("name") == DATO_TERRENO }
+            ?.let { dato -> elementi(dato, "value").firstOrNull()?.textContent }
+            ?.let { TerrenoDelPiano.da(it) }
+        return PianiImportati(percorsi, aree, terreno)
     }
 
     fun daGeoJson(nome: String, testo: String, camera: ProfiloCamera, sovrapposizioneAvanti: Double = 0.8,

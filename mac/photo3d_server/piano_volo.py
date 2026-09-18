@@ -649,10 +649,19 @@ def _descrizione(p: Percorso) -> str:
             f"{p.minuti():.0f} min, velocita {_num(p.velocita_effettiva)} m/s{coda}")
 
 
-def kml(percorsi: list[Percorso], titolo: str, decolli: Optional[list[tuple[str, Punto]]] = None) -> str:
+# Il nome con cui il terreno del piano viaggia dentro il KML: Google Earth e QGIS lo ignorano,
+# l'app Android lo cerca per riportare le quote al punto in cui il drone decolla davvero.
+DATO_TERRENO = "photo3d:terreno"
+
+
+def kml(percorsi: list[Percorso], titolo: str, decolli: Optional[list[tuple[str, Punto]]] = None,
+        terreno: Optional[dict] = None) -> str:
     """Le rotte del piano, e i punti di decollo se ci sono: sul campo si vede dove mettersi."""
     out = ['<?xml version="1.0" encoding="UTF-8"?>\n',
            f'<kml xmlns="{NS_KML}"><Document><name>{_xml(titolo)}</name>\n']
+    if terreno:
+        out.append(f'<ExtendedData><Data name="{DATO_TERRENO}"><value>'
+                   f'{_xml(json.dumps(terreno, separators=(",", ":")))}</value></Data></ExtendedData>\n')
     for nome, (lat, lon) in decolli or []:
         out.append(f"<Placemark><name>{_xml(nome)}</name><description>decollo</description>"
                    f"<Point><coordinates>{lon:.7f},{lat:.7f},0</coordinates></Point></Placemark>\n")
@@ -1127,7 +1136,8 @@ def decolli_del_piano(piano: dict) -> list[tuple[str, Punto]]:
 
 
 def kml_del_piano(piano: dict, titolo: Optional[str] = None) -> str:
-    return kml(percorsi_del_piano(piano), titolo or piano.get("nome", "piano"), decolli_del_piano(piano))
+    return kml(percorsi_del_piano(piano), titolo or piano.get("nome", "piano"), decolli_del_piano(piano),
+               terreno=piano.get("terreno"))
 
 
 def zip_kmz(piano: dict) -> bytes:

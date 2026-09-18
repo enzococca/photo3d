@@ -47,6 +47,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val scarico by vm.drone.scarico.collectAsState()
     val scelta by vm.sceltaFoto.collectAsState()
     var soloQuestoVolo by remember { mutableStateOf(true) }
+    // il terreno attorno al sito, se il piano lo porta con sé: serve a riportare le quote al punto
+    // in cui il drone decolla davvero
+    var terrenoPiano by remember { mutableStateOf<TerrenoDelPiano?>(null) }
     var saltaVirate by remember { mutableStateOf(vm.drone.saltaVirate) }
     var sogliaRientro by remember { mutableStateOf(vm.drone.sogliaRientro) }
 
@@ -264,6 +267,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     fun accogli(letto: PianiImportati, nome: String) {
         if (letto.vuoto) { messaggio = testoPianoVuoto; return }
         if (letto.percorsi.isNotEmpty()) { importati = letto.percorsi; scelto = 0 }
+        terrenoPiano = letto.terreno
         letto.aree.firstOrNull()?.let { area ->
             vertici = area; disegno = false
             if (letto.percorsi.isEmpty()) {
@@ -384,8 +388,12 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         val t = tratte.getOrNull(numero - 1) ?: run { riferisci(testoTrattaSconosciuta); return }
         trattaScelta = numero
         occupato = true
-        vm.drone.riprendiMissione(idSessione, t.numero, t.percorso, raggiunto.coerceAtLeast(0), dove,
-                                  camera.codici) { _, testo -> occupato = false; riferisci(testo) }
+        // dopo il cambio batteria si può aver spostato il decollo: le quote si riportano a dove si è ora
+        val (daVolare, correzione) = riportaAlDecollo(t.percorso, terrenoPiano, vm.drone.posizioneDrone())
+        val nota = testoCorrezione(contesto, correzione)
+        vm.drone.riprendiMissione(idSessione, t.numero, daVolare, raggiunto.coerceAtLeast(0), dove,
+                                  camera.codici) { _, testo ->
+            occupato = false; riferisci(listOfNotNull(testo, nota).joinToString("\n")) }
     }
 
     // al decollo la vista di volo si apre da sola: video, dati e comandi di stop senza scorrere
@@ -551,6 +559,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     TextButton(onClick = {
                         PianiSalvati.dimentica(contesto)
                         importati = emptyList(); scelto = -1; vertici = emptyList(); ripresa = null
+                        terrenoPiano = null
                         messaggio = testoPianoDimenticato
                     }) { Text(stringResource(R.string.dimentica_piano)) }
                 }
@@ -743,6 +752,16 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                             stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti)
                         else "")
             Text(stringResource(R.string.passo_vola_spiega), style = MaterialTheme.typography.bodySmall)
+            // Le quote di un volo che segue il terreno dipendono da dove si decolla: qui si dice, PRIMA
+            // di preparare, dove si è rispetto al punto previsto e che cosa succede alle quote.
+            (tratta?.percorso ?: percorso)?.let { p ->
+                val anteprima = riportaAlDecollo(p, terrenoPiano, posizioneViva).second
+                testoCorrezione(contesto, anteprima)?.let { riga ->
+                    Text(riga, style = MaterialTheme.typography.bodySmall,
+                         color = if (anteprima is CorrezioneDecollo.Fatta) MaterialTheme.colorScheme.tertiary
+                                 else MaterialTheme.colorScheme.error)
+                }
+            }
             tratta?.let { t ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(enabled = trattaScelta > 1, onClick = { trattaScelta -= 1 }) { Text("◀") }
@@ -779,8 +798,15 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     if (t == null) { messaggio = testoServePosizione; return@Button }
                     occupato = true
                     ripresa = null
-                    vm.drone.preparaMissione(idSessione, t.numero, t.percorso, camera.codici) { _, testo ->
-                        occupato = false; messaggio = testo
+                    // le quote si contano da dove il drone decolla davvero: si riportano a quel punto
+                    val (daVolare, correzione) = riportaAlDecollo(t.percorso, terrenoPiano, vm.drone.posizioneDrone())
+                    val nota = testoCorrezione(contesto, correzione)
+                    if (correzione is CorrezioneDecollo.Fatta && kotlin.math.abs(correzione.scartoMetri) >= 2.0 ||
+                        correzione is CorrezioneDecollo.FuoriArea || correzione is CorrezioneDecollo.SenzaTerreno) {
+                        nota?.let { voce.parla(it, urgente = correzione !is CorrezioneDecollo.Fatta) }
+                    }
+                    vm.drone.preparaMissione(idSessione, t.numero, daVolare, camera.codici) { _, testo ->
+                        occupato = false; messaggio = listOfNotNull(testo, nota).joinToString("\n")
                     }
                 }) { Text(stringResource(R.string.prepara_tratta, tratta?.numero ?: trattaScelta)) }
                 Button(enabled = stato is StatoDrone.Collegato && !occupato && missione.fase == FaseMissione.PRONTA, onClick = {
@@ -832,19 +858,26 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             // Una spunta per riga: in orizzontale la colonna dei comandi è stretta e tre spunte in
             // fila schiacciavano le scritte a una lettera per riga (visto sul campo il 2026-09-18).
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = saltaVirate, onCheckedChange = { saltaVirate = it; vm.drone.saltaVirate = it })
+                // la spunta ha senso solo scattando a tempo: altrove si spegne, e sotto si dice perché
+                val aTempo = percorso?.modoScatto == ModoScatto.INTERVALLO
+                Checkbox(checked = saltaVirate && aTempo, enabled = aTempo,
+                         onCheckedChange = { saltaVirate = it; vm.drone.saltaVirate = it })
                 Text(stringResource(R.string.salta_virate), style = MaterialTheme.typography.bodySmall,
                      modifier = Modifier.weight(1f))
             }
-            // quanto si risparmia: gli scatti cambiano, i minuti no (le virate il drone le fa lo stesso)
-            percorso?.takeIf { it.modoScatto == ModoScatto.INTERVALLO }?.let { p ->
+            // Sotto la spunta c'è SEMPRE scritto che cosa fa qui: prima, quando non cambiava niente,
+            // restava muta e sembrava rotta (campo, 2026-09-18).
+            percorso?.let { p ->
                 val tutti = p.scatti(false)
                 val senza = p.scatti(true)
-                if (tutti != senza) {
-                    Text(stringResource(R.string.salta_virate_risparmio, senza, tutti, tutti - senza),
-                         style = MaterialTheme.typography.bodySmall,
-                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                Text(when {
+                         p.modoScatto != ModoScatto.INTERVALLO -> stringResource(R.string.salta_virate_per_punto)
+                         tutti == senza -> stringResource(R.string.salta_virate_nessuna)
+                         saltaVirate -> stringResource(R.string.salta_virate_risparmio, senza, tutti, tutti - senza)
+                         else -> stringResource(R.string.salta_virate_spenta, tutti, tutti - senza)
+                     },
+                     style = MaterialTheme.typography.bodySmall,
+                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = seguiDrone, onCheckedChange = { seguiDrone = it })
@@ -1192,6 +1225,20 @@ private fun TitoloPasso(numero: Int, titolo: String, fatto: Boolean, attivo: Boo
                  textAlign = androidx.compose.ui.text.style.TextAlign.End,
                  color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
         }
+    }
+}
+
+/** Che cosa dire al pilota su dove sta decollando rispetto al punto previsto; null se non c'è niente da dire. */
+private fun testoCorrezione(contesto: android.content.Context, c: CorrezioneDecollo): String? = when (c) {
+    CorrezioneDecollo.NonServe -> null
+    CorrezioneDecollo.SenzaPosizione -> contesto.getString(R.string.decollo_senza_posizione)
+    is CorrezioneDecollo.SenzaTerreno -> contesto.getString(R.string.decollo_senza_terreno)
+    is CorrezioneDecollo.FuoriArea -> contesto.getString(R.string.decollo_fuori_area, c.distanzaMetri)
+    is CorrezioneDecollo.Fatta -> when {
+        kotlin.math.abs(c.scartoMetri) < 0.5 -> contesto.getString(R.string.decollo_giusto, c.distanzaMetri)
+        c.scartoMetri < 0 -> contesto.getString(R.string.decollo_piu_alto, c.distanzaMetri,
+                                                kotlin.math.abs(c.scartoMetri).roundToInt())
+        else -> contesto.getString(R.string.decollo_piu_basso, c.distanzaMetri, c.scartoMetri.roundToInt())
     }
 }
 
