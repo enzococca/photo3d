@@ -396,9 +396,13 @@ def blocchi_con_quote_vecchie(piano: dict) -> list[int]:
 
 
 def decolli_da_rimisurare(piano: dict) -> bool:
-    """Un decollo per tratta aggiunto o spostato dopo il calcolo: il suo suolo va rimisurato."""
+    """Un decollo per tratta aggiunto o spostato dopo il calcolo: il suo suolo va rimisurato.
+    Vale anche per un piano salvato prima che il terreno viaggiasse col piano: segue il terreno ma
+    non si porta dietro la griglia, e il telefono non potrebbe riportare le quote al decollo vero."""
     if not any(b.get("seguiTerreno") and b.get("quote") for b in piano.get("blocchi", [])):
         return False
+    if not piano.get("terreno") or not piano.get("puntoDecollo"):
+        return True
     noti = piano.get("suoloDecolli") or {}
     for chiave, d in (piano.get("decolli") or {}).items():
         voce = noti.get(chiave)

@@ -288,3 +288,23 @@ def test_spegnendo_il_terreno_il_piano_lo_lascia_a_casa(monkeypatch):
     progetta.togli_terreno(piano)
     assert "terreno" not in piano and "suoloDecolli" not in piano
     assert pv.DATO_TERRENO not in pv.kml_del_piano(piano)
+
+
+def test_un_piano_salvato_prima_prende_il_terreno_al_primo_salvataggio(monkeypatch):
+    """Il caso del campo: test6 risalvato con la versione prima — quote in ordine, ma senza la
+    griglia. Niente risultava «vecchio», e il telefono restava senza terreno."""
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    piano = {"nome": "tell", "camera": "mini4pro", "alta": False, "minutiBatteria": 18,
+             "blocchi": [{"tipo": "griglia", "nome": "A", "area": [list(p) for p in AREA], "quota": 60,
+                          "inclinazione": -90, "avanti": 80, "lato": 70, "orientamento": 0,
+                          "velocita": 5, "modo": "per_punto", "seguiTerreno": True}]}
+    progetta.applica_terreno(piano)
+    quote = list(piano["blocchi"][0]["quote"])
+    for chiave in ("terreno", "puntoDecollo", "suoloDecolli"):      # com'era un piano della 1.9.26
+        piano.pop(chiave, None)
+    assert progetta.blocchi_con_quote_vecchie(piano) == []
+    assert progetta.decolli_da_rimisurare(piano) is True
+    esito = progetta.rinfresca_terreno(piano)
+    assert esito["rifatti"] == [0] and "terreno" in piano
+    assert piano["blocchi"][0]["quote"] == quote                     # le quote restano quelle
+    assert progetta.decolli_da_rimisurare(piano) is False

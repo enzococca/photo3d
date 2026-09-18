@@ -1028,6 +1028,18 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     @app.get("/api/piani/{id_piano}/{nome_file}")
     def file_del_piano(id_piano: str, nome_file: str):
+        # Il telefono scarica il file scritto al salvataggio. Se il piano segue il terreno ma è stato
+        # salvato quando le quote erano vecchie, o prima che il terreno viaggiasse col piano, lo si
+        # rimette in ordine QUI: altrimenti bisognerebbe riaprire e risalvare a mano ogni piano.
+        piano = piani.carica(id_piano)
+        if piano is not None:
+            try:
+                if _quote_in_ordine(piano)["rifatti"]:
+                    for chiave in ("salvato", "riassunto"):
+                        piano.pop(chiave, None)
+                    piani.salva(piano)
+            except (KeyError, TypeError, ValueError, ZeroDivisionError, OSError):
+                pass          # senza rete o con un piano strano si serve il file com'è
         f = piani.file(id_piano, nome_file)
         if f is None:
             raise HTTPException(status_code=404, detail="File sconosciuto")

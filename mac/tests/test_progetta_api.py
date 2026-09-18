@@ -257,3 +257,45 @@ def test_le_quote_in_ordine_non_si_toccano(app, monkeypatch):
     d = app.put("/api/piani/ok", json=piano).json()
     assert d == {"id": "ok"}                       # niente da rifare: la risposta di sempre
     assert app.get("/api/piani/ok").json()["blocchi"][0]["quote"] == prima
+
+
+def test_un_piano_vecchio_si_sistema_quando_il_telefono_lo_scarica(app, storage, monkeypatch):
+    """Un piano che segue il terreno, salvato prima che il terreno viaggiasse col piano: il telefono
+    lo chiede, e il server glielo dà già sistemato — senza dover riaprire e risalvare a mano."""
+    import json
+    from tests.test_terreno import tegola_a_gradini
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_a_gradini(240.0, passo=6.0))
+    blocco = {"tipo": "griglia", "nome": "G", "area": AREA, "quota": 60, "inclinazione": -90,
+              "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "per_punto"}
+    piano = app.post("/api/piano/terreno/applica",
+                     json={"piano": {"nome": "vecchio", "camera": "mini4pro", "blocchi": [blocco]}, "blocco": 0}).json()["piano"]
+    app.put("/api/piani/vecchio", json=piano)
+    # lo si riporta a com'era un piano della versione prima: quote sì, griglia no
+    cartella = storage.root / "piani" / "vecchio"
+    salvato = json.loads((cartella / "piano.json").read_text())
+    for chiave in ("terreno", "puntoDecollo", "suoloDecolli"):
+        salvato.pop(chiave, None)
+    (cartella / "piano.json").write_text(json.dumps(salvato))
+    (cartella / "piano.kml").write_text("<kml/>")
+    kml = app.get("/api/piani/vecchio/piano.kml").text
+    assert "photo3d:terreno" in kml and "segue il terreno" in kml
+    assert "terreno" in json.loads((cartella / "piano.json").read_text())     # e resta sistemato
+
+
+def test_senza_rete_il_piano_vecchio_si_serve_com_e(app, storage, monkeypatch):
+    import json
+    from tests.test_terreno import tegola_a_gradini
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_a_gradini(240.0, passo=6.0))
+    blocco = {"tipo": "griglia", "nome": "G", "area": AREA, "quota": 60, "inclinazione": -90,
+              "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "per_punto"}
+    piano = app.post("/api/piano/terreno/applica",
+                     json={"piano": {"nome": "offline", "camera": "mini4pro", "blocchi": [blocco]}, "blocco": 0}).json()["piano"]
+    app.put("/api/piani/offline", json=piano)
+    cartella = storage.root / "piani" / "offline"
+    salvato = json.loads((cartella / "piano.json").read_text())
+    salvato.pop("terreno", None)
+    (cartella / "piano.json").write_text(json.dumps(salvato))
+    terreno._cache.clear()
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: None)
+    r = app.get("/api/piani/offline/piano.kml")
+    assert r.status_code == 200 and "<kml" in r.text
