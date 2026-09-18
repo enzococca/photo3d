@@ -63,12 +63,19 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         temporanea.listFiles()?.forEach { it.delete() }
         val daQuando = if (soloQuestoVolo) drone.inizioVolo(idSessione) else null
         sceltaFoto.value = null
-        drone.scaricaFoto(temporanea, idSessione, daQuando, { sceltaFoto.value = it }) { quante ->
+        drone.scaricaFoto(temporanea, idSessione, daQuando, soloQuestoVolo, { sceltaFoto.value = it }) { quante ->
             var aggiunte = 0
+            val alSicuro = mutableListOf<String>()
             temporanea.listFiles()?.sortedBy { it.name }?.forEach { file ->
-                runCatching { archivio.aggiungiFoto(sessione, file.readBytes()); aggiunte++ }
+                // «già presa» solo se è davvero finita nell'archivio: altrimenti la prossima volta
+                // si riscarica, invece di sparire per sempre
+                if (runCatching { archivio.aggiungiFoto(sessione, file.readBytes()) }.isSuccess) {
+                    aggiunte++
+                    alSicuro += file.name
+                }
                 file.delete()
             }
+            drone.segnaFotoPrese(idSessione, alSicuro)
             if (aggiunte > 0) { sessione.stato = "captured"; archivio.salva(sessione) }
             ricarica()
             al(aggiunte)

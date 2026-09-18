@@ -79,6 +79,25 @@ fun segmentoDiVirata(punti: List<PuntoVolo>, da: Int, quota: Double = 0.6): Bool
     return lunghezze[da] < mediana * quota
 }
 
+/**
+ * La camera deve scattare a tempo, adesso? Tutta la decisione in un posto, e senza Android dentro,
+ * così si può provare.
+ *
+ * Questa funzione viene interrogata a ogni aggiornamento di telemetria, quindi dice anche quando
+ * NON scattare: basta dimenticare un caso e la camera si riaccende da sola un attimo dopo essere
+ * stata spenta. È quello che succedeva al rientro — «continua a scattare anche tornando a casa» —
+ * a missione finita e dopo un Ferma.
+ */
+fun deveScattare(fase: FaseMissione, inRientro: Boolean, raggiunto: Int, punti: List<PuntoVolo>,
+                 saltaVirate: Boolean): Boolean {
+    if (fase != FaseMissione.IN_VOLO) return false        // non si vola la rotta: niente foto
+    if (inRientro) return false                           // tornando a casa si fotografa il nulla
+    if (raggiunto < 0) return false                       // non è ancora arrivato al primo punto
+    if (raggiunto >= punti.lastIndex) return false        // la rotta è finita
+    if (saltaVirate && segmentoDiVirata(punti, raggiunto)) return false
+    return true
+}
+
 /** Velocità orizzontale dalle due componenti sul piano. */
 fun velocitaOrizzontale(x: Double?, y: Double?): Double? =
     if (x == null || y == null) null else sqrt(x * x + y * y)

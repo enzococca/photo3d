@@ -48,8 +48,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var soloQuestoVolo by remember { mutableStateOf(true) }
     var saltaVirate by remember { mutableStateOf(vm.drone.saltaVirate) }
     var sogliaRientro by remember { mutableStateOf(vm.drone.sogliaRientro) }
-    var contoRientro by remember { mutableStateOf<Int?>(null) }        // secondi che mancano
-    var rientroAnnullato by remember { mutableStateOf(false) }
+
     val missione by vm.drone.missione.collectAsState()
     val telemetria by vm.drone.telemetria.collectAsState()
     var vistaVolo by remember { mutableStateOf(false) }
@@ -317,32 +316,21 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         }
         statoDetto = adesso
     }
-    // Batteria agli sgoccioli: si torna a casa da soli, ma con qualche secondo di preavviso —
-    // il pilota può annullare se sta già rientrando a mano o se è a due passi dal decollo.
-    // Due effetti separati apposta: il conto alla rovescia NON deve dipendere dalla batteria, o
-    // ogni lettura nuova lo farebbe ripartire da quindici e non arriverebbe mai a zero.
+    // Batteria agli sgoccioli: il rientro automatico lo decide e lo esegue il gestore del drone, che
+    // vive quanto l'app. Qui si mostra il conto alla rovescia, lo si annuncia e si offre «Annulla»:
+    // se la schermata non c'è, il drone rientra lo stesso.
     val testoRientroFra = stringResource(R.string.voce_rientro_fra)
     val testoRientroAnnullato = stringResource(R.string.voce_rientro_annullato)
-    var rientroDaFare by remember { mutableStateOf(false) }
-    LaunchedEffect(telemetria.batteria, telemetria.inVolo, telemetria.rientro, missione.rientroChiesto,
-                   sogliaRientro, rientroAnnullato) {
-        if (rientroAutomaticoDaAvviare(telemetria.batteria, sogliaRientro, telemetria.inVolo,
-                                       telemetria.rientro || missione.rientroChiesto, rientroAnnullato)) {
-            rientroDaFare = true
-        } else if (!telemetria.inVolo || telemetria.rientro || missione.rientroChiesto) {
-            rientroDaFare = false
+    val testoRientroRifiutato = stringResource(R.string.voce_rientro_rifiutato)
+    val contoRientro by vm.drone.contoRientro.collectAsState()
+    val esitoRientro by vm.drone.esitoRientro.collectAsState()
+    LaunchedEffect(contoRientro == null) {
+        if (contoRientro != null) {
+            voce.parla(String.format(testoRientroFra, telemetria.batteria ?: 0, SECONDI_PREAVVISO), urgente = true)
         }
     }
-    LaunchedEffect(rientroDaFare) {
-        if (!rientroDaFare) { contoRientro = null; return@LaunchedEffect }
-        voce.parla(String.format(testoRientroFra, telemetria.batteria ?: 0, SECONDI_PREAVVISO), urgente = true)
-        for (k in SECONDI_PREAVVISO downTo 1) {
-            contoRientro = k
-            kotlinx.coroutines.delay(1000)
-        }
-        contoRientro = null
-        rientroDaFare = false
-        vm.drone.tornaACasa { _, testo -> messaggio = testo }
+    LaunchedEffect(esitoRientro) {
+        esitoRientro?.let { voce.parla(String.format(testoRientroRifiutato, it), urgente = true); messaggio = it }
     }
 
     // Scattando a tempo gli scatti non seguono i waypoint: il clic segue la cadenza della camera,
@@ -647,9 +635,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                          color = MaterialTheme.colorScheme.error,
                          style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     Button(onClick = {
-                        rientroAnnullato = true
-                        rientroDaFare = false
-                        contoRientro = null
+                        vm.drone.annullaRientroAutomatico()
                         voce.parla(testoRientroAnnullato)
                     }) { Text(stringResource(R.string.rientro_annulla)) }
                 }
@@ -663,7 +649,6 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                         val n = it.filter { c -> c.isDigit() }.take(2).toIntOrNull() ?: 0
                         sogliaRientro = n.coerceIn(0, 50)
                         vm.drone.sogliaRientro = sogliaRientro
-                        rientroAnnullato = false
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

@@ -37,8 +37,14 @@ import dji.v5.manager.datacenter.media.PullMediaFileListParam
 import dji.v5.manager.interfaces.ICameraStreamManager
 import dji.v5.manager.interfaces.SDKManagerCallback
 import dji.v5.network.DJINetworkManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.cos
@@ -547,6 +553,7 @@ class DroneManager(private val app: Application) {
         )
         if (qui != null) avanzamentoDallaPosizione(qui)
         if (inVolo) assicuraScatto()      // rete di sicurezza: lo scatto a intervallo parte comunque
+        controllaRientroAutomatico()
     }
 
     /** Gli scatti fatti: quanti posti sulla scheda si sono consumati dall'avvio del volo. */
@@ -554,7 +561,66 @@ class DroneManager(private val app: Application) {
         val ora = scattiDisponibili ?: return
         val inizio = scattiAllAvvio ?: return
         val fatti = (inizio - ora).coerceAtLeast(0)
-        if (fatti != _missione.value.scatti) _missione.value = _missione.value.copy(scatti = fatti)
+        if (fatti != _missione.value.scatti) {
+            _missione.value = _missione.value.copy(scatti = fatti)
+            idSessioneCorrente?.let { preferenze.edit().putInt("missione.$it.scatti", fatti).apply() }
+        }
+    }
+
+    private var soloVoloCorrente = true
+
+    /** Quanti scatti ha fatto l'ultimo volo di questa sessione, anche ad app riaperta. */
+    private fun scattiDelVolo(idSessione: String?): Int {
+        val vivi = _missione.value.scatti
+        if (vivi > 0 || idSessione == null) return vivi
+        return preferenze.getInt("missione.$idSessione.scatti", 0)
+    }
+
+    // ---- Il rientro automatico a batteria bassa.
+    // Sta QUI e non nella schermata: una funzione di sicurezza non può fermarsi perché l'utente ha
+    // cambiato schermata o l'app è finita in secondo piano. La schermata mostra e annuncia soltanto.
+    private val ambito = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var lavoroRientro: Job? = null
+    private var rientroAnnullato = false
+    private var batteriaDellUltimoTentativo: Int? = null
+    private val _contoRientro = MutableStateFlow<Int?>(null)
+    /** I secondi che mancano al rientro automatico, o null se non è in corso. */
+    val contoRientro: StateFlow<Int?> = _contoRientro
+    private val _esitoRientro = MutableStateFlow<String?>(null)
+    /** Com'è andato l'ultimo rientro automatico: se il drone lo rifiuta va detto forte. */
+    val esitoRientro: StateFlow<String?> = _esitoRientro
+
+    private fun controllaRientroAutomatico() {
+        val t = _telemetria.value
+        val m = _missione.value
+        if (!t.inVolo) {                       // a terra si riarma tutto per il volo dopo
+            rientroAnnullato = false
+            batteriaDellUltimoTentativo = null
+            return
+        }
+        if (lavoroRientro?.isActive == true) return
+        if (!rientroAutomaticoDaAvviare(t.batteria, sogliaRientro, t.inVolo,
+                                        t.rientro || m.rientroChiesto, rientroAnnullato)) return
+        // se il drone ha rifiutato, si riprova solo quando la batteria è scesa ancora
+        val ora = t.batteria ?: return
+        batteriaDellUltimoTentativo?.let { if (ora >= it) return }
+        batteriaDellUltimoTentativo = ora
+        lavoroRientro = ambito.launch {
+            for (k in SECONDI_PREAVVISO downTo 1) {
+                _contoRientro.value = k
+                delay(1000)
+                if (rientroAnnullato) { _contoRientro.value = null; return@launch }
+            }
+            _contoRientro.value = null
+            tornaACasa { riuscito, testo -> _esitoRientro.value = if (riuscito) null else testo }
+        }
+    }
+
+    /** L'utente ha detto di no: per questo volo non si insiste. */
+    fun annullaRientroAutomatico() {
+        rientroAnnullato = true
+        lavoroRientro?.cancel()
+        _contoRientro.value = null
     }
 
     /**
@@ -563,7 +629,11 @@ class DroneManager(private val app: Application) {
      */
     var sogliaRientro: Int
         get() = preferenze.getInt("volo.sogliaRientro", 20)
-        set(v) { preferenze.edit().putInt("volo.sogliaRientro", v.coerceIn(0, 50)).apply() }
+        set(v) {
+            preferenze.edit().putInt("volo.sogliaRientro", v.coerceIn(0, 50)).apply()
+            rientroAnnullato = false
+            batteriaDellUltimoTentativo = null
+        }
 
     /** Se salta le virate, l'utente vuole meno scatti e più batteria: lo decide assicuraScatto. */
     var saltaVirate: Boolean
@@ -819,10 +889,14 @@ class DroneManager(private val app: Application) {
     fun fotoGiaPrese(idSessione: String): Set<String> =
         preferenze.getStringSet("missione.$idSessione.foto", emptySet()) ?: emptySet()
 
-    private fun segnaFotoPresa(idSessione: String?, nome: String) {
-        val id = idSessione ?: return
-        val adesso = fotoGiaPrese(id).toMutableSet()
-        if (adesso.add(nome)) preferenze.edit().putStringSet("missione.$id.foto", adesso).apply()
+    /**
+     * Da chiamare quando la foto è AL SICURO nell'archivio, non quando è stata scaricata: se
+     * l'archiviazione fallisse (memoria piena) una foto segnata prima sparirebbe per sempre.
+     */
+    fun segnaFotoPrese(idSessione: String, nomi: Collection<String>) {
+        if (nomi.isEmpty()) return
+        val adesso = fotoGiaPrese(idSessione).toMutableSet()
+        if (adesso.addAll(nomi)) preferenze.edit().putStringSet("missione.$idSessione.foto", adesso).apply()
     }
 
     fun inizioVolo(idSessione: String): Long? =
@@ -834,8 +908,13 @@ class DroneManager(private val app: Application) {
         fermaScatto()
         WaypointMissionManager.getInstance().stopMission(nome, object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
-                _missione.value = _missione.value.copy(fase = FaseMissione.INTERROTTA,
-                                                       messaggio = app.getString(R.string.missione_fermata))
+                // Si ricorda DOVE si è fermato, non l'ultimo waypoint toccato: la ripresa riparte da
+                // venti metri prima di lì, invece di rifare tutta la strisciata dall'inizio.
+                val corrente = _missione.value
+                val qui = posizioneDrone() ?: corrente.fermatoA
+                _missione.value = corrente.copy(fase = FaseMissione.INTERROTTA, fermatoA = qui,
+                                                messaggio = app.getString(R.string.missione_fermata))
+                ricordaAvanzamento(corrente.raggiunto, qui)
                 al(true, app.getString(R.string.missione_fermata))
             }
             override fun onFailure(errore: IDJIError) { al(false, errore.description()) }
@@ -932,9 +1011,10 @@ class DroneManager(private val app: Application) {
         val corrente = _missione.value
         if (corrente.fase != FaseMissione.IN_VOLO) return
         fermaScatto()
-        _missione.value = corrente.copy(fase = FaseMissione.INTERROTTA,
+        val qui = posizioneDrone() ?: corrente.fermatoA
+        _missione.value = corrente.copy(fase = FaseMissione.INTERROTTA, fermatoA = qui,
                                         messaggio = app.getString(R.string.fase_interrotta))
-        ricordaAvanzamento(corrente.raggiunto, corrente.fermatoA)
+        ricordaAvanzamento(corrente.raggiunto, qui)
     }
 
     // ---------- scatto a intervallo
@@ -965,12 +1045,12 @@ class DroneManager(private val app: Application) {
     private fun assicuraScatto() {
         val p = percorsoCaricato ?: return
         if (p.modoScatto != ModoScatto.INTERVALLO) return
-        // Si comincia quando il drone è ARRIVATO al primo punto. Partendo dal decollo fotografava
-        // anche salita e trasferimento: decine di scatti buttati, e sulla scheda si ritrovavano
-        // insieme a quelli buoni.
-        val locale = _missione.value.raggiunto - scartiRipresa
-        if (locale < 0) return
-        if (saltaVirate && segmentoDiVirata(p.punti, locale)) { fermaScatto(); return }
+        val m = _missione.value
+        val locale = m.raggiunto - scartiRipresa
+        if (!deveScattare(m.fase, ultimoRientro || m.rientroChiesto, locale, p.punti, saltaVirate)) {
+            fermaScatto()
+            return
+        }
         if (scattoAcceso) return
         scattoAcceso = true
         KeyManager.getInstance().performAction(KeyTools.createKey(CameraKey.KeyStartShootPhoto), EmptyMsg(),
@@ -1052,7 +1132,9 @@ class DroneManager(private val app: Application) {
      * lasciate indietro e perché.
      */
     fun scaricaFoto(destinazione: File, idSessione: String? = null, daQuando: Long? = null,
+                    soloQuestoVolo: Boolean = true,
                     riepilogo: (SceltaFoto) -> Unit = {}, al: (Int) -> Unit) {
+        soloVoloCorrente = soloQuestoVolo
         scaricoAnnullato = false
         idSessioneCorrente = idSessione ?: idSessioneCorrente
         val gestore = MediaDataCenter.getInstance().mediaManager
@@ -1086,7 +1168,7 @@ class DroneManager(private val app: Application) {
                         // già presa in un giro precedente, o già scaricata qui dopo un'interruzione
                         foto.nome in prese ||
                             File(destinazione, foto.nome).let { it.isFile && it.length() == foto.byte }
-                    }, scattiDelVolo = _missione.value.scatti)
+                    }, scattiDelVolo = if (soloVoloCorrente) scattiDelVolo(idSessione) else 0)
                     riepilogo(scelta)
                     val nomi = scelta.daPrendere.map { it.nome }.toSet()
                     scarica(sulla.filter { it.fileName in nomi }, destinazione, idSessione, al)
@@ -1122,7 +1204,6 @@ class DroneManager(private val app: Application) {
                 override fun onFinish() {
                     runCatching { flusso.close() }
                     riuscite++
-                    segnaFotoPresa(idSessione, file.fileName)   // non la si riscarica mai più
                     prossima(i + 1)
                 }
                 override fun onFailure(errore: IDJIError?) {

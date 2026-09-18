@@ -270,6 +270,18 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
         raise ValueError("nessun blocco da far seguire al terreno")
     piano["seguiTerreno"] = any(b.get("seguiTerreno") for b in blocchi)
     piano["quotaDecollo"] = round(suolo_decollo, 1)
+    piano["puntoDecollo"] = [riferimento[0], riferimento[1]]
+    # Le quote del file sono riferite al punto da cui il drone decolla davvero. Con i decolli per
+    # tratta quel punto cambia: dalla cima del tell o dalla piana ci sono venti metri, e le stesse
+    # quote darebbero venti metri di errore sulla distanza dal suolo. Qui si misura il suolo sotto
+    # ogni decollo; la correzione si applica quando si generano le tratte.
+    suolo_decolli = {}
+    for chiave, d in (piano.get("decolli") or {}).items():
+        punto = (float(d[0]), float(d[1]))
+        q = quote_del_suolo([punto], dem, z, scarto)[0]
+        if q is not None:
+            suolo_decolli[chiave] = {"punto": [punto[0], punto[1]], "suolo": round(q, 1)}
+    piano["suoloDecolli"] = suolo_decolli
     esito = {"punti": punti, "blocchi": len(da_fare), "quotaDecollo": round(suolo_decollo, 1),
              "minima": round(min(tutte), 1), "massima": round(max(tutte), 1), "zoom": z,
              "magliaM": round(terreno.metri_per_pixel(z, riferimento[0]), 1)}
@@ -297,10 +309,29 @@ def blocchi_con_quote_vecchie(piano: dict) -> list[int]:
     return vecchi
 
 
+def decolli_da_rimisurare(piano: dict) -> bool:
+    """Un decollo per tratta aggiunto o spostato dopo il calcolo: il suo suolo va rimisurato."""
+    if not any(b.get("seguiTerreno") and b.get("quote") for b in piano.get("blocchi", [])):
+        return False
+    noti = piano.get("suoloDecolli") or {}
+    for chiave, d in (piano.get("decolli") or {}).items():
+        voce = noti.get(chiave)
+        if not voce or pv.distanza(tuple(voce["punto"]), (float(d[0]), float(d[1]))) > 2.0:
+            return True
+    generale = pv.decollo_del_piano(piano)
+    vecchio = piano.get("puntoDecollo")
+    if generale and vecchio and pv.distanza(tuple(vecchio), generale) > 2.0:
+        return True
+    return False
+
+
 def rinfresca_terreno(piano: dict, dem=None) -> dict:
     """Rifà le quote dei blocchi che le hanno vecchie: si chiama prima di salvare e di esportare,
     così un file che dice «segue il terreno» lo segue davvero."""
     vecchi = blocchi_con_quote_vecchie(piano)
+    if not vecchi and decolli_da_rimisurare(piano):
+        # il riferimento è cambiato: si rifanno tutti i blocchi che seguono il terreno
+        vecchi = [i for i, b in enumerate(piano.get("blocchi", [])) if b.get("seguiTerreno")]
     rifatti, falliti = [], []
     for i in vecchi:
         try:

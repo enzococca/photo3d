@@ -248,4 +248,5 @@
     <string name="tratta_sconosciuta">That leg is no longer in the plan: pick it again</string>
     <string name="terreno_quota_fissa">Fixed height: %1$d m (this block does not follow the terrain)</string>
     <string name="niente_da_riprendere">Nothing to resume: no interrupted flight for this session</string>
+    <string name="voce_rientro_rifiutato">Careful: the aircraft refused to return home. %1$s</string>
 </resources>

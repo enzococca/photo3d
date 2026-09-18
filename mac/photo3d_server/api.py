@@ -996,7 +996,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         """Prima di scrivere un file si rifanno le quote dei blocchi che le hanno vecchie: il
         blocco è cambiato dopo il calcolo, e senza questo il file volerebbe piatto mentre la
         pagina dice «segue il terreno»."""
-        if not progetta.blocchi_con_quote_vecchie(piano):
+        if not progetta.blocchi_con_quote_vecchie(piano) and not progetta.decolli_da_rimisurare(piano):
             return {"rifatti": [], "falliti": []}
         try:
             dem = _dem_del_piano(piano, {})

@@ -248,4 +248,5 @@
     <string name="tratta_sconosciuta">Quella tratta non è più nel piano: riscegliela</string>
     <string name="terreno_quota_fissa">Quota fissa: %1$d m (questo blocco non segue il terreno)</string>
     <string name="niente_da_riprendere">Niente da riprendere: per questa sessione non risulta un volo interrotto</string>
+    <string name="voce_rientro_rifiutato">Attenzione: il drone ha rifiutato il rientro. %1$s</string>
 </resources>

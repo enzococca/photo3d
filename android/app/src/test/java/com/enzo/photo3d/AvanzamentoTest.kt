@@ -156,3 +156,43 @@ class QuoteEPuntiTest {
         assertEquals(72.0, ripresa.quotaDelPunto(0), 1e-9)
     }
 }
+
+/** Quando la camera deve scattare a tempo: la funzione è chiamata di continuo, quindi deve dire anche quando NO. */
+class ScattoATempoTest {
+    private val rotta = (0 until 6).map { PuntoVolo(45.0 + it * 0.002, 9.0) }      // tratti tutti uguali
+
+    @Test
+    fun `si scatta solo volando la rotta`() {
+        assertTrue(deveScattare(FaseMissione.IN_VOLO, false, 2, rotta, true))
+        // il difetto del campo: dopo lo stop la telemetria riaccendeva la camera
+        assertEquals(false, deveScattare(FaseMissione.INTERROTTA, false, 2, rotta, true))
+        assertEquals(false, deveScattare(FaseMissione.FINITA, false, 5, rotta, true))
+        assertEquals(false, deveScattare(FaseMissione.PRONTA, false, 2, rotta, true))
+    }
+
+    @Test
+    fun `tornando a casa non si scatta`() {
+        assertEquals(false, deveScattare(FaseMissione.IN_VOLO, true, 2, rotta, false))
+    }
+
+    @Test
+    fun `prima del primo punto e dopo l'ultimo non si scatta`() {
+        assertEquals(false, deveScattare(FaseMissione.IN_VOLO, false, -1, rotta, false))   // salita e trasferimento
+        assertTrue(deveScattare(FaseMissione.IN_VOLO, false, 0, rotta, false))
+        assertTrue(deveScattare(FaseMissione.IN_VOLO, false, 4, rotta, false))
+        assertEquals(false, deveScattare(FaseMissione.IN_VOLO, false, 5, rotta, false))    // rotta finita
+    }
+
+    @Test
+    fun `nelle virate dipende dalla spunta`() {
+        // serpentina: strisciate lunghe, raccordi corti
+        val passo = 40.0 / 111_320.0
+        val lunga = 200.0 / 111_320.0
+        val p = listOf(PuntoVolo(45.0, 9.0), PuntoVolo(45.0 + lunga, 9.0),
+                       PuntoVolo(45.0 + lunga, 9.0 + passo), PuntoVolo(45.0, 9.0 + passo),
+                       PuntoVolo(45.0, 9.0 + 2 * passo), PuntoVolo(45.0 + lunga, 9.0 + 2 * passo))
+        assertEquals(false, deveScattare(FaseMissione.IN_VOLO, false, 1, p, saltaVirate = true))
+        assertTrue(deveScattare(FaseMissione.IN_VOLO, false, 1, p, saltaVirate = false))
+        assertTrue(deveScattare(FaseMissione.IN_VOLO, false, 2, p, saltaVirate = true))     // sulla strisciata
+    }
+}

@@ -134,3 +134,75 @@ def test_i_numeri_del_blocco_dicono_fin_dove_si_sale():
     dati = p.json(18.0, pv.camera("mini4pro"), alta=True)
     assert dati["seguiTerreno"] is True and dati["quotaMin"] == 60.0 and dati["quotaMax"] == 130.0
     assert "quota_oltre_120" in dati["avvisi"]          # il tetto guarda la quota più alta davvero volata
+
+
+# ---- i decolli per tratta e il terreno
+
+def _tegola_che_sale_a_nord(z, x, y):
+    """Più a nord, più alto: venti metri fra il fondo e la cima dell'area."""
+    from PIL import Image
+    img = Image.new("RGB", (256, 256))
+    pixel = img.load()
+    for riga in range(256):
+        q = 270.0 - riga * 0.2                      # la riga 0 è il nord
+        v = int(round((q + 32768.0) * 256))
+        for col in range(256):
+            pixel[col, riga] = ((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF)
+    return img
+
+
+def test_la_tratta_che_decolla_dalla_cima_vola_piu_bassa_rispetto_al_suo_decollo(monkeypatch):
+    """Le quote del file si misurano da dove il drone decolla davvero. Se una tratta parte dalla
+    cima del tell e il piano era riferito alla piana, le sue quote vanno abbassate del dislivello,
+    o volerebbe più alta del voluto — e dall'altra parte, più bassa."""
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    sud, nord = (35.8240, 36.9570), (35.8300, 36.9570)
+    piano = {"nome": "tell", "camera": "mini4pro", "alta": False, "minutiBatteria": 18,
+             "decollo": list(sud),
+             "blocchi": [{"tipo": "griglia", "nome": "A", "area": [list(p) for p in AREA], "quota": 60,
+                          "inclinazione": -90, "avanti": 80, "lato": 70, "orientamento": 0,
+                          "velocita": 5, "modo": "per_punto", "seguiTerreno": True}]}
+    progetta.applica_terreno(piano)
+    base = pv.tratte_del_piano(piano)[0]
+    # ora la stessa tratta decolla dalla cima, a nord
+    piano["decolli"] = {base.chiave: list(nord)}
+    assert progetta.decolli_da_rimisurare(piano) is True
+    progetta.rinfresca_terreno(piano)
+    assert progetta.decolli_da_rimisurare(piano) is False
+    dalla_cima = pv.tratte_del_piano(piano)[0]
+    dislivello = piano["suoloDecolli"][base.chiave]["suolo"] - piano["quotaDecollo"]
+    assert dislivello > 3.0                          # la cima sta più in alto
+    differenze = [a - b for a, b in zip(base.percorso.quote, dalla_cima.percorso.quote)]
+    dentro = [d for d, a, b in zip(differenze, base.percorso.quote, dalla_cima.percorso.quote)
+              if 10.0 < b < 120.0 and 10.0 < a < 120.0]
+    assert dentro and all(abs(d - dislivello) < 0.2 for d in dentro)
+
+
+def test_senza_decollo_suo_la_tratta_resta_com_e(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    piano = {"nome": "tell", "camera": "mini4pro", "alta": False, "minutiBatteria": 18,
+             "blocchi": [{"tipo": "griglia", "nome": "A", "area": [list(p) for p in AREA], "quota": 60,
+                          "inclinazione": -90, "avanti": 80, "lato": 70, "orientamento": 0,
+                          "velocita": 5, "modo": "per_punto", "seguiTerreno": True}]}
+    progetta.applica_terreno(piano)
+    t = pv.tratte_del_piano(piano)[0]
+    assert t.percorso.quote == piano["blocchi"][0]["quote"][:len(t.percorso.punti)]
+    assert progetta.decolli_da_rimisurare(piano) is False
+
+
+def test_un_decollo_spostato_dopo_non_si_usa_finche_non_e_rimisurato(monkeypatch):
+    """Se il punto salvato non è più quello, la correzione non si applica: meglio nessuna che una
+    sbagliata, e al salvataggio si rimisura."""
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    piano = {"nome": "tell", "camera": "mini4pro", "alta": False, "minutiBatteria": 18,
+             "decollo": [35.8240, 36.9570], "decolli": {"0-1": [35.8300, 36.9570]},
+             "blocchi": [{"tipo": "griglia", "nome": "A", "area": [list(p) for p in AREA], "quota": 60,
+                          "inclinazione": -90, "avanti": 80, "lato": 70, "orientamento": 0,
+                          "velocita": 5, "modo": "per_punto", "seguiTerreno": True}]}
+    progetta.applica_terreno(piano)
+    corretta = pv.tratte_del_piano(piano)[0].percorso.quote
+    piano["decolli"]["0-1"] = [35.8270, 36.9570]          # spostato a metà costa
+    non_toccata = pv.tratte_del_piano(piano)[0].percorso.quote
+    assert non_toccata == piano["blocchi"][0]["quote"][:len(non_toccata)]
+    assert non_toccata != corretta
+    assert progetta.decolli_da_rimisurare(piano) is True

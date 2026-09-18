@@ -1055,6 +1055,29 @@ def decollo_del_piano(piano: dict) -> Optional[Punto]:
     return (float(d[0]), float(d[1])) if d else None
 
 
+# I limiti dentro cui restano le quote di un volo che segue il terreno.
+QUOTA_MINIMA_VOLO = 10.0
+QUOTA_MASSIMA_VOLO = 120.0
+
+
+def _riferito_al_suo_decollo(p: Percorso, piano: dict, chiave: str, decollo: Optional[Punto]) -> Percorso:
+    """Le quote di una tratta che decolla da un punto suo, riportate a QUEL punto.
+
+    Le quote per punto sono calcolate rispetto al decollo generale; il drone però le misura da dove
+    decolla davvero. Se la tratta parte venti metri più in alto (la cima del tell) le sue quote
+    vanno abbassate di venti, o volerebbe venti metri più su del voluto — e viceversa, più giù.
+    """
+    if not p.quote or decollo is None:
+        return p
+    generale = piano.get("quotaDecollo")
+    voce = (piano.get("suoloDecolli") or {}).get(chiave)
+    if generale is None or not voce or distanza(tuple(voce["punto"]), decollo) > 2.0:
+        return p                       # suolo del decollo sconosciuto o spostato: meglio non toccare
+    scarto = float(generale) - float(voce["suolo"])
+    return replace(p, quote=[round(min(QUOTA_MASSIMA_VOLO, max(QUOTA_MINIMA_VOLO, q + scarto)), 1)
+                             for q in p.quote])
+
+
 def tratte_del_piano(piano: dict) -> list[TrattaDelPiano]:
     """Le tratte di ogni blocco acceso, nell'ordine di volo. La chiave è «indice del blocco-numero
     della tratta»; il decollo è quello scelto per la tratta in `decolli`, altrimenti quello del piano."""
@@ -1073,7 +1096,8 @@ def tratte_del_piano(piano: dict) -> list[TrattaDelPiano]:
             chiave = f"{i}-{t.numero}"
             d = decolli.get(chiave)
             decollo = (float(d[0]), float(d[1])) if d else generale
-            out.append(TrattaDelPiano(i, chiave, nome_file, t.numero, t.totale, t.percorso, decollo))
+            percorso = _riferito_al_suo_decollo(t.percorso, piano, chiave, decollo if d else None)
+            out.append(TrattaDelPiano(i, chiave, nome_file, t.numero, t.totale, percorso, decollo))
     return out
 
 
