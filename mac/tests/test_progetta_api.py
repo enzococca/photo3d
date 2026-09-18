@@ -200,3 +200,60 @@ def test_un_dem_che_non_ce_lo_dice_senza_far_danni(app, storage):
          "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "per_punto"}]}
     r = app.post("/api/piano/terreno/applica", json={"piano": piano, "demSessione": "S-VUOTA"})
     assert r.status_code == 400 and "non usabile" in r.json()["detail"]
+
+
+def test_un_piano_salvato_che_segue_il_terreno_lo_segue_davvero(app, storage, monkeypatch):
+    """Il difetto del campo (test6): quote calcolate su 20 punti, poi il blocco passa a «uno per
+    punto» e diventa di 96. Le quote vecchie venivano scartate in silenzio e il KML che scarica il
+    telefono volava piatto, mentre la pagina diceva «segue il terreno»."""
+    import re
+    from tests.test_terreno import tegola_a_gradini
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_a_gradini(240.0, passo=6.0))
+    blocco = {"tipo": "griglia", "nome": "Griglia 2", "area": AREA, "quota": 60, "inclinazione": -90,
+              "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "intervallo"}
+    piano = {"nome": "test6", "camera": "mini4pro", "alta": False, "minutiBatteria": 18, "blocchi": [blocco]}
+    acceso = app.post("/api/piano/terreno/applica", json={"piano": piano, "blocco": 0}).json()["piano"]
+    pochi = len(acceso["blocchi"][0]["quote"])
+    # l'utente cambia modo di scatto: i punti diventano molti di più, le quote restano quelle di prima
+    acceso["blocchi"][0]["modo"] = "per_punto"
+    r = app.put("/api/piani/test6", json=acceso)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["terreno"]["rifatti"] == [0]
+    assert len(d["piano"]["blocchi"][0]["quote"]) > pochi
+    # il KML che scarica il telefono ha una quota per punto, e lo dichiara
+    kml = app.get("/api/piani/test6/piano.kml").text
+    coord = re.search(r"<coordinates>(.*?)</coordinates>", kml, re.S).group(1).split()
+    quote = [float(c.split(",")[2]) for c in coord]
+    assert len(quote) == len(d["piano"]["blocchi"][0]["quote"])
+    assert max(quote) - min(quote) > 2.0
+    assert "segue il terreno" in kml
+
+
+def test_senza_rete_il_salvataggio_avvisa_invece_di_tacere(app, monkeypatch):
+    from tests.test_terreno import tegola_a_gradini
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_a_gradini(240.0, passo=6.0))
+    blocco = {"tipo": "griglia", "nome": "G", "area": AREA, "quota": 60, "inclinazione": -90,
+              "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "intervallo"}
+    piano = app.post("/api/piano/terreno/applica",
+                     json={"piano": {"nome": "p", "camera": "mini4pro", "blocchi": [blocco]}, "blocco": 0}).json()["piano"]
+    piano["blocchi"][0]["modo"] = "per_punto"
+    terreno._cache.clear()
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: None)      # la rete non c'è più
+    d = app.put("/api/piani/senza-rete", json=piano).json()
+    assert d["terreno"]["rifatti"] == [] and d["terreno"]["falliti"][0]["blocco"] == 0
+
+
+def test_le_quote_in_ordine_non_si_toccano(app, monkeypatch):
+    from tests.test_terreno import tegola_a_gradini
+    chieste = []
+    monkeypatch.setattr(terreno, "scarica_tegola",
+                        lambda z, x, y: chieste.append(1) or tegola_a_gradini(240.0, passo=6.0))
+    blocco = {"tipo": "griglia", "nome": "G", "area": AREA, "quota": 60, "inclinazione": -90,
+              "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "per_punto"}
+    piano = app.post("/api/piano/terreno/applica",
+                     json={"piano": {"nome": "ok", "camera": "mini4pro", "blocchi": [blocco]}, "blocco": 0}).json()["piano"]
+    prima = list(piano["blocchi"][0]["quote"])
+    d = app.put("/api/piani/ok", json=piano).json()
+    assert d["terreno"] == {"rifatti": [], "falliti": []}
+    assert d["piano"]["blocchi"][0]["quote"] == prima

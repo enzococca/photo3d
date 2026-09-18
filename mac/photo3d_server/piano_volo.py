@@ -730,13 +730,23 @@ def _mira(testo: str) -> Optional[Punto]:
     return (float(m.group(1)), float(m.group(2))) if m else None
 
 
-def _quote_per_punto(quote: list[Optional[float]], punti: list[Punto]) -> Optional[list[float]]:
-    """Le quote lette punto per punto valgono solo se ci sono tutte e cambiano davvero: un volo
-    piano non ha bisogno di portarsele dietro, e una quota sola per tutti è quella nominale."""
+# Il KML scritto da noi lo dice a parole quando il volo segue il terreno: è quel che distingue
+# «quote tutte uguali perché il terreno è piatto» da «quota unica perché il volo è piano».
+SEGNO_TERRENO = "segue il terreno"
+
+
+def _quote_per_punto(quote: list[Optional[float]], punti: list[Punto],
+                     dichiarato: bool = False) -> Optional[list[float]]:
+    """Le quote lette punto per punto: valgono se ci sono tutte, e se il file dice che il volo
+    segue il terreno oppure se cambiano abbastanza da non poter essere una quota unica.
+
+    Senza il «dichiarato», un volo che segue il terreno su una piana tornava indietro come volo a
+    quota fissa — vero nei numeri, ma sullo schermo diceva la cosa sbagliata (campo, 2026-09-18).
+    """
     if len(quote) != len(punti) or any(q is None or q <= 0.5 for q in quote):
         return None
     valori = [float(q) for q in quote]
-    return valori if max(valori) - min(valori) > 2.0 else None
+    return valori if dichiarato or max(valori) - min(valori) > 2.0 else None
 
 
 def _costruisci(nome: str, punti: list[Punto], quota: float, inclinazione: Optional[float],
@@ -783,7 +793,8 @@ def leggi_kml(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: boo
             if len(letti) < 2:
                 continue
             punti_letti = [p for p, _ in letti]
-            per_punto = _quote_per_punto([q for _, q in letti], punti_letti)
+            per_punto = _quote_per_punto([q for _, q in letti], punti_letti,
+                                         SEGNO_TERRENO in descrizione.lower())
             quote = sorted(q for _, q in letti if q is not None and q > 0.5)
             quota = _numero_dopo(descrizione, "quota") or (quote[len(quote) // 2] if quote else quota_se_manca)
             scatti = _numero_dopo(descrizione, "scatti", prima=True)

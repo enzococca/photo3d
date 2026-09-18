@@ -37,7 +37,11 @@
     piu_tratte: ['Non sta in una batteria: diviso in più tratte.', 'Does not fit one battery: split into legs.'],
     punti_pochi: ['Disegna l’area: servono almeno tre angoli.', 'Draw the area: at least three corners.'],
     totale: ['Totale: %1 scatti · %2 min · %3 batterie · %4 km · %5 tratte', 'Total: %1 shots · %2 min · %3 batteries · %4 km · %5 legs'],
-    salvato: ['Piano salvato: %1', 'Plan saved: %1'], eliminato: ['Piano eliminato', 'Plan deleted'],
+    salvato: ['Piano salvato: %1', 'Plan saved: %1'],
+    salvatoTerreno: ['Piano salvato: %1 — quote del terreno rifatte su %2 blocchi che erano cambiati',
+                     'Plan saved: %1 — terrain heights recomputed on %2 blocks that had changed'],
+    salvatoSenzaTerreno: ['Piano salvato: %1, ma le quote del terreno NON si sono potute rifare (%2): quel blocco vola a quota fissa',
+                          'Plan saved: %1, but terrain heights could NOT be recomputed (%2): that block flies at fixed height'], eliminato: ['Piano eliminato', 'Plan deleted'],
     importato: ['Letti %1 percorsi e %2 aree da %3', 'Read %1 routes and %2 areas from %3'],
     vuoto: ['Nel file non c’è nessuna traccia né area', 'No track or area in the file'],
     serveNome: ['Dai un nome al piano prima di salvarlo', 'Give the plan a name before saving'],
@@ -504,6 +508,7 @@
   }
 
   let attesa = null;
+  let rifaccioTerreno = false;     // evita di rincorrersi: rifare le quote ricalcola, e ricalcolare le rifà
   function ricalcola() {
     if (sim.attiva) fermaSim();
     localStorage.setItem('photo3d.piano.bozza', JSON.stringify(piano));
@@ -516,6 +521,18 @@
         mostraNumeri();
         disegna();
         document.dispatchEvent(new Event('piano-ricalcolato'));
+        // Se un blocco che segue il terreno è cambiato (modo di scatto, quota, sovrapposizioni) i
+        // suoi punti non sono più quelli su cui erano state calcolate le quote: si rifanno subito,
+        // altrimenti il file volerebbe piatto mentre qui c'è scritto «segue il terreno».
+        const vecchi = piano.blocchi.map((b, i) => {
+          const r = risultato.blocchi[i];
+          return b.seguiTerreno && r && (!b.quote || b.quote.length !== r.waypoint) ? i : -1;
+        }).filter(i => i >= 0);
+        if (vecchi.length && !rifaccioTerreno) {
+          rifaccioTerreno = true;
+          try { for (const i of vecchi) await progSeguiBlocco(i, true); }
+          finally { rifaccioTerreno = false; }
+        }
       } catch (e) { messaggio(t('errore', e.message), true); }
     }, 250);
   }
@@ -1428,7 +1445,11 @@
     if (!piano.nome.trim()) { messaggio(t('serveNome'), true); $('nome').focus(); return; }
     try {
       const r = await json('/api/piani/' + encodeURIComponent(piano.nome.trim()), piano, 'PUT');
-      messaggio(t('salvato', r.id));
+      if (r.piano) { piano = r.piano; rendi(); }
+      const rifatti = (r.terreno && r.terreno.rifatti || []).length;
+      const falliti = (r.terreno && r.terreno.falliti || []);
+      messaggio(falliti.length ? t('salvatoSenzaTerreno', r.id, falliti[0].motivo)
+                : rifatti ? t('salvatoTerreno', r.id, rifatti) : t('salvato', r.id), falliti.length > 0);
       await elencaSalvati();
       $('salvati').value = r.id;
     } catch (e) { messaggio(t('errore', e.message), true); }

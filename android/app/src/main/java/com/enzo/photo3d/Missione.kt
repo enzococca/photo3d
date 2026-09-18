@@ -169,14 +169,18 @@ data class Percorso(
      */
     val quote: List<Double>? = null,
 ) {
+    /** Le quote per punto valgono solo se sono tante quanti i punti: altrimenti sono di un'altra rotta. */
+    val quoteValide: List<Double>? get() = quote?.takeIf { it.size == punti.size }
+
     /** La quota di un waypoint: la sua, se il volo segue il terreno; altrimenti quella unica. */
-    fun quotaDelPunto(i: Int): Double = quote?.getOrNull(i) ?: quota
+    fun quotaDelPunto(i: Int): Double = quoteValide?.getOrNull(i) ?: quota
 
     /** La quota più alta davvero volata: seguendo il terreno non è quella nominale. */
-    val quotaMassima: Double get() = quote?.maxOrNull() ?: quota
+    val quotaMassima: Double get() = quoteValide?.maxOrNull() ?: quota
 
     /** Le quote di un pezzo di rotta: tagliate come i punti, o nessuna se il volo è piano. */
-    private fun quoteDa(da: Int, a: Int): List<Double>? = quote?.subList(da, a)
+    private fun quoteDa(da: Int, a: Int): List<Double>? =
+        quoteValide?.subList(da.coerceIn(0, punti.size), a.coerceIn(da.coerceIn(0, punti.size), punti.size))
 
     val lunghezzaMetri: Double get() = lunghezzaMetri(punti)
 
@@ -570,6 +574,9 @@ $extra              </wpml:actionActuatorFuncParam>
 
 // ------------------------------------------------------------------ KML per il GIS
 
+/** La frase che nel KML dichiara un volo che segue il terreno: la scrive il server e la scriviamo noi. */
+const val SEGNO_TERRENO = "segue il terreno"
+
 object Kml {
     /** Un KML con una traccia per percorso, apribile in Google Earth e in QGIS. */
     fun scrivi(percorsi: List<Percorso>, titolo: String): String = buildString {
@@ -700,7 +707,8 @@ object LettorePiani {
                                        velocita = numeroDopo(descrizione, "velocit"),
                                        scatti = numeroDopo(descrizione, "scatti", prima = true)?.roundToInt(),
                                        camera, sovrapposizioneAvanti, altaRisoluzione, mira = mira(descrizione),
-                                       quote = quotePerPunto(letti.map { it.second }, letti.map { it.first }))
+                                       quote = quotePerPunto(letti.map { it.second }, letti.map { it.first },
+                                                             descrizione.contains(SEGNO_TERRENO, ignoreCase = true)))
             }
             elementi(pm, "Polygon").forEach { poligono ->
                 val esterno = elementi(poligono, "outerBoundaryIs").firstOrNull() ?: poligono
@@ -782,10 +790,14 @@ object LettorePiani {
      * Le quote lette punto per punto valgono solo se ci sono tutte e cambiano davvero: un volo
      * piano non se le porta dietro, e una quota sola per tutti è già quella nominale.
      */
-    fun quotePerPunto(quote: List<Double?>, punti: List<PuntoVolo>): List<Double>? {
+    fun quotePerPunto(quote: List<Double?>, punti: List<PuntoVolo>,
+                      dichiarato: Boolean = false): List<Double>? {
         if (quote.size != punti.size || quote.any { it == null || it <= 0.5 }) return null
         val valori = quote.filterNotNull()
-        return if ((valori.max() - valori.min()) > 2.0) valori else null
+        // Col «dichiarato» (il file dice che il volo segue il terreno) si tengono anche se sono
+        // tutte uguali: sopra una piana è proprio quello che deve venire, e senza questa riga
+        // l'app diceva «quota fissa» su un piano che invece segue il terreno (campo, 2026-09-18).
+        return if (dichiarato || (valori.max() - valori.min()) > 2.0) valori else null
     }
 
     private fun costruisci(nome: String, punti: List<PuntoVolo>, quota: Double, inclinazione: Double?,

@@ -279,6 +279,38 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
     return esito
 
 
+def blocchi_con_quote_vecchie(piano: dict) -> list[int]:
+    """I blocchi che dicono di seguire il terreno ma hanno quote che non combaciano più coi punti.
+
+    Succede quando il blocco cambia dopo il calcolo (modo di scatto, quota, sovrapposizioni): i
+    punti diventano altri e le quote, rimaste quelle di prima, verrebbero scartate in silenzio —
+    il file volerebbe piatto mentre la pagina dice «segue il terreno» (campo, 2026-09-18).
+    """
+    vecchi = []
+    for i, b in enumerate(piano.get("blocchi", [])):
+        if not b.get("seguiTerreno"):
+            continue
+        p, _ = pv.percorso_da_blocco({k: v for k, v in b.items() if k != "quote"}, piano)
+        q = b.get("quote")
+        if not q or len(q) != len(p.punti):
+            vecchi.append(i)
+    return vecchi
+
+
+def rinfresca_terreno(piano: dict, dem=None) -> dict:
+    """Rifà le quote dei blocchi che le hanno vecchie: si chiama prima di salvare e di esportare,
+    così un file che dice «segue il terreno» lo segue davvero."""
+    vecchi = blocchi_con_quote_vecchie(piano)
+    rifatti, falliti = [], []
+    for i in vecchi:
+        try:
+            applica_terreno(piano, solo=i, dem=dem)
+            rifatti.append(i)
+        except (terreno.ErroreTerreno, OSError, ValueError) as e:
+            falliti.append({"blocco": i, "motivo": str(e)})
+    return {"rifatti": rifatti, "falliti": falliti}
+
+
 def togli_terreno(piano: dict, solo: Optional[int] = None) -> dict:
     """Torna al volo a quota costante, su tutto il piano o su un blocco solo."""
     blocchi = piano.get("blocchi", [])

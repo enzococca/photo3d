@@ -128,3 +128,31 @@ class VirateTest {
         assertEquals(false, segmentoDiVirata(emptyList(), 0))
     }
 }
+
+/** Le quote per punto e i punti devono restare insieme, o non valgono. */
+class QuoteEPuntiTest {
+    private val punti = (0 until 6).map { PuntoVolo(35.82 + it * 0.0004, 36.95) }
+
+    @Test
+    fun `quote di un'altra rotta non si usano e non fanno cadere l'app`() {
+        // il difetto del campo: 20 quote per una rotta di 96 punti
+        val stonato = Percorso(nome = "stonato", punti = punti, quota = 60.0, quote = listOf(80.0, 90.0),
+                               passoFoto = 20.0, modoScatto = ModoScatto.PER_PUNTO, velocita = 3.0)
+        assertEquals(60.0, stonato.quotaDelPunto(1), 1e-9)       // si torna alla quota unica
+        assertEquals(60.0, stonato.quotaMassima, 1e-9)
+        assertEquals(null, stonato.quoteValide)
+        stonato.tratte(1.0).forEach { assertEquals(null, it.percorso.quoteValide) }   // e non esplode
+        stonato.daRipresa(3)
+    }
+
+    @Test
+    fun `quote giuste restano valide anche tagliate`() {
+        val giusto = Percorso(nome = "giusto", punti = punti, quota = 60.0,
+                              quote = listOf(60.0, 66.0, 72.0, 78.0, 84.0, 90.0),
+                              passoFoto = 20.0, modoScatto = ModoScatto.PER_PUNTO, velocita = 3.0)
+        assertEquals(78.0, giusto.quotaDelPunto(3), 1e-9)
+        assertEquals(90.0, giusto.quotaMassima, 1e-9)
+        val ripresa = giusto.daRipresa(2)
+        assertEquals(72.0, ripresa.quotaDelPunto(0), 1e-9)
+    }
+}

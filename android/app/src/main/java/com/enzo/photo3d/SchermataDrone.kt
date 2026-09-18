@@ -219,6 +219,14 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 false -> null
                 null -> base.poi
             }
+            // Se il piano segue il terreno ogni punto ha la SUA quota: i punti non si toccano (né si
+            // infittiscono) e la quota nominale resta quella del piano, altrimenti le quote non
+            // combacerebbero più coi punti e il drone volerebbe piatto, o peggio alle quote sbagliate.
+            if (base.quote != null) {
+                return base.copy(inclinazione = inclinazione.toDouble(), velocita = numero(velocita, 5.0),
+                                 modoScatto = modo, intervalloMinimo = camera.intervalloMinimo(altaRisoluzione),
+                                 poi = poi)
+            }
             return base.copy(quota = quota, inclinazione = inclinazione.toDouble(), velocita = numero(velocita, 5.0),
                              passoFoto = passo, modoScatto = modo, intervalloMinimo = camera.intervalloMinimo(altaRisoluzione),
                              poi = poi, punti = if (modo == ModoScatto.PER_PUNTO) densifica(base.punti, passo) else base.punti)

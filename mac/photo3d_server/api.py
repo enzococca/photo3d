@@ -604,6 +604,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         riparte dall'ultimo waypoint raggiunto (la ripresa dopo il cambio batteria). La scheda
         delle tratte in `xlsx` e `html` (con le mappe, salvo `immagini=false`), e le sole mappe
         con `immagini`: uno zip di JPEG, o quella di una tratta."""
+        _quote_in_ordine(piano)      # un file che dice «segue il terreno» lo deve seguire davvero
         nome = piano_volo.slug(piano.get("nome", "piano"))
         cam = piano_volo.camera(piano.get("camera", "mini4pro"))
         if da >= 0 and tratta >= 0:
@@ -668,6 +669,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     def _tratte_kmz(piano: dict) -> list:
         try:
+            _quote_in_ordine(piano)
             return piano_volo.kmz_per_tratta(piano)
         except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
             raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
@@ -990,12 +992,25 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
     def elenca_piani() -> list:
         return piani.elenca()
 
+    def _quote_in_ordine(piano: dict) -> dict:
+        """Prima di scrivere un file si rifanno le quote dei blocchi che le hanno vecchie: il
+        blocco è cambiato dopo il calcolo, e senza questo il file volerebbe piatto mentre la
+        pagina dice «segue il terreno»."""
+        if not progetta.blocchi_con_quote_vecchie(piano):
+            return {"rifatti": [], "falliti": []}
+        try:
+            dem = _dem_del_piano(piano, {})
+        except HTTPException:
+            dem = None
+        return progetta.rinfresca_terreno(piano, dem)
+
     @app.put("/api/piani/{id_piano}")
     def salva_piano(id_piano: str, piano: dict) -> dict:
         piano = dict(piano)
         piano.setdefault("nome", id_piano)
         try:
-            return {"id": piani.salva(piano)}
+            terreno_rifatto = _quote_in_ordine(piano)
+            return {"id": piani.salva(piano), "terreno": terreno_rifatto, "piano": piano}
         except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
             raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
 
