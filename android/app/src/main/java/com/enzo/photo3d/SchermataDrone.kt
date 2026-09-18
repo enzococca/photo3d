@@ -47,6 +47,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val scelta by vm.sceltaFoto.collectAsState()
     var soloQuestoVolo by remember { mutableStateOf(true) }
     var saltaVirate by remember { mutableStateOf(vm.drone.saltaVirate) }
+    var sogliaRientro by remember { mutableStateOf(vm.drone.sogliaRientro) }
+    var contoRientro by remember { mutableStateOf<Int?>(null) }        // secondi che mancano
+    var rientroAnnullato by remember { mutableStateOf(false) }
     val missione by vm.drone.missione.collectAsState()
     val telemetria by vm.drone.telemetria.collectAsState()
     var vistaVolo by remember { mutableStateOf(false) }
@@ -293,7 +296,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         val adesso = StatoVolo(
             fase = missione.fase, raggiunto = missione.raggiunto, punti = missione.punti,
             messaggio = missione.messaggio, problema = missione.problema,
-            inVolo = telemetria.inVolo, rientro = telemetria.rientro,
+            inVolo = telemetria.inVolo, rientro = telemetria.rientro || missione.rientroChiesto,
             batteria = telemetria.batteria, satelliti = telemetria.satelliti,
             conCasa = telemetria.casa != null, conPosizione = telemetria.posizione != null,
             scattoPerPunto = percorso?.modoScatto == ModoScatto.PER_PUNTO,
@@ -304,14 +307,44 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         }
         statoDetto = adesso
     }
+    // Batteria agli sgoccioli: si torna a casa da soli, ma con qualche secondo di preavviso —
+    // il pilota può annullare se sta già rientrando a mano o se è a due passi dal decollo.
+    // Due effetti separati apposta: il conto alla rovescia NON deve dipendere dalla batteria, o
+    // ogni lettura nuova lo farebbe ripartire da quindici e non arriverebbe mai a zero.
+    val testoRientroFra = stringResource(R.string.voce_rientro_fra)
+    val testoRientroAnnullato = stringResource(R.string.voce_rientro_annullato)
+    var rientroDaFare by remember { mutableStateOf(false) }
+    LaunchedEffect(telemetria.batteria, telemetria.inVolo, telemetria.rientro, missione.rientroChiesto,
+                   sogliaRientro, rientroAnnullato) {
+        if (rientroAutomaticoDaAvviare(telemetria.batteria, sogliaRientro, telemetria.inVolo,
+                                       telemetria.rientro || missione.rientroChiesto, rientroAnnullato)) {
+            rientroDaFare = true
+        } else if (!telemetria.inVolo || telemetria.rientro || missione.rientroChiesto) {
+            rientroDaFare = false
+        }
+    }
+    LaunchedEffect(rientroDaFare) {
+        if (!rientroDaFare) { contoRientro = null; return@LaunchedEffect }
+        voce.parla(String.format(testoRientroFra, telemetria.batteria ?: 0, SECONDI_PREAVVISO), urgente = true)
+        for (k in SECONDI_PREAVVISO downTo 1) {
+            contoRientro = k
+            kotlinx.coroutines.delay(1000)
+        }
+        contoRientro = null
+        rientroDaFare = false
+        vm.drone.tornaACasa { _, testo -> messaggio = testo }
+    }
+
     // Scattando a tempo gli scatti non seguono i waypoint: il clic segue la cadenza della camera,
     // così si sente che sta lavorando anche quando il drone vola dritto per minuti.
-    LaunchedEffect(missione.fase, telemetria.inVolo, telemetria.rientro, percorso?.intervallo, voceAttiva) {
+    LaunchedEffect(missione.fase, telemetria.inVolo, telemetria.rientro, missione.rientroChiesto,
+                   percorso?.intervallo, voceAttiva) {
         val ogni = percorso?.takeIf { it.modoScatto == ModoScatto.INTERVALLO }?.intervallo ?: return@LaunchedEffect
         // durante il rientro la camera non scatta più (l'app ferma lo scatto): non deve nemmeno
         // sentirsi. Sul campo continuava a fare clic mentre il drone tornava a casa.
         if (missione.scatti > 0) return@LaunchedEffect      // li conta la camera: suonano quelli veri
-        while (missione.fase == FaseMissione.IN_VOLO && telemetria.inVolo && !telemetria.rientro) {
+        while (missione.fase == FaseMissione.IN_VOLO && telemetria.inVolo &&
+               !telemetria.rientro && !missione.rientroChiesto) {
             kotlinx.coroutines.delay((ogni * 1000).toLong().coerceAtLeast(500))
             voce.scatto()
         }
@@ -359,6 +392,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                   rotta = percorso?.punti ?: emptyList(), tratta = tratta?.let { it.da..it.a },
                   poi = percorso?.poi, posDrone = posizioneViva,
                   scattiTratta = tratta?.percorso?.scatti() ?: percorso?.scatti() ?: 0,
+                  inclinazioneCamera = percorso?.inclinazione,
                   riprendi = if (missione.fase == FaseMissione.INTERROTTA && !occupato && tratte.isNotEmpty())
                                  { { riprendiOra() } } else null,
                   chiudi = { vistaVolo = false }, esito = { messaggio = it })
@@ -576,12 +610,51 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                  style = MaterialTheme.typography.bodySmall)
             Slider(value = inclinazione, onValueChange = { inclinazione = it }, valueRange = -90f..0f)
 
+            contoRientro?.let { quanti ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.rientro_fra, quanti),
+                         color = MaterialTheme.colorScheme.error,
+                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Button(onClick = {
+                        rientroAnnullato = true
+                        rientroDaFare = false
+                        contoRientro = null
+                        voce.parla(testoRientroAnnullato)
+                    }) { Text(stringResource(R.string.rientro_annulla)) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.rientro_soglia), style = MaterialTheme.typography.bodySmall,
+                     modifier = Modifier.weight(1f))
+                OutlinedTextField(
+                    value = sogliaRientro.toString(),
+                    onValueChange = {
+                        val n = it.filter { c -> c.isDigit() }.take(2).toIntOrNull() ?: 0
+                        sogliaRientro = n.coerceIn(0, 50)
+                        vm.drone.sogliaRientro = sogliaRientro
+                        rientroAnnullato = false
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(90.dp),
+                )
+            }
+            // Una spunta per riga: in orizzontale la colonna dei comandi è stretta e tre spunte in
+            // fila schiacciavano le scritte a una lettera per riga (visto sul campo il 2026-09-18).
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = saltaVirate, onCheckedChange = { saltaVirate = it; vm.drone.saltaVirate = it })
-                Text(stringResource(R.string.salta_virate), style = MaterialTheme.typography.bodySmall)
-                Spacer(Modifier.width(12.dp))
+                Text(stringResource(R.string.salta_virate), style = MaterialTheme.typography.bodySmall,
+                     modifier = Modifier.weight(1f))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = seguiDrone, onCheckedChange = { seguiDrone = it })
+                Text(stringResource(R.string.segui_drone), style = MaterialTheme.typography.bodySmall,
+                     modifier = Modifier.weight(1f))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = voceAttiva, onCheckedChange = { voceAttiva = it; voce.attiva = it })
-                Text(stringResource(R.string.voce_etichetta), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.voce_etichetta), style = MaterialTheme.typography.bodySmall,
+                     modifier = Modifier.weight(1f))
                 if (voceAttiva) {
                     TextButton(onClick = {
                         voce.avvia { statoVoce = it }
@@ -589,9 +662,6 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                         statoVoce = voce.stato
                     }) { Text(stringResource(R.string.voce_prova)) }
                 }
-                Spacer(Modifier.width(12.dp))
-                Checkbox(checked = seguiDrone, onCheckedChange = { seguiDrone = it })
-                Text(stringResource(R.string.segui_drone), style = MaterialTheme.typography.bodySmall)
             }
             // se la voce non è pronta si dice perché: sul campo taceva e non si capiva se fosse
             // spenta, senza sintetizzatore o col volume multimediale a zero
@@ -781,6 +851,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                         if (s.piuVecchie > 0) add(stringResource(R.string.foto_piu_vecchie, s.piuVecchie))
                         if (s.giaPrese > 0) add(stringResource(R.string.foto_gia_prese, s.giaPrese))
                         if (s.senzaData > 0) add(stringResource(R.string.foto_senza_data, s.senzaData))
+                        if (s.preseTutte) add(stringResource(R.string.foto_prese_tutte))
                     }
                     if (parti.isNotEmpty()) {
                         Text(parti.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
@@ -884,7 +955,8 @@ private fun VideoDrone(drone: DroneManager, modifier: Modifier = Modifier) {
 @Composable
 private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMissione, t: Telemetria,
                       rotta: List<PuntoVolo>, tratta: IntRange?, poi: PuntoVolo?, posDrone: PuntoVolo?,
-                      scattiTratta: Int, riprendi: (() -> Unit)?, chiudi: () -> Unit, esito: (String) -> Unit) {
+                      scattiTratta: Int, inclinazioneCamera: Double?, riprendi: (() -> Unit)?,
+                      chiudi: () -> Unit, esito: (String) -> Unit) {
     var mappa by remember { mutableStateOf(false) }
     // l'esito dei comandi va letto QUI: prima finiva nella schermata sotto, e premendo «Torna a casa»
     // non si vedeva né il sì né il no del drone (prova sul campo del 2026-09-16)
@@ -901,6 +973,11 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
         Triple(stringResource(R.string.vv_gps), t.satelliti?.toString() ?: nd,
                t.satelliti != null && t.satelliti < 8),
         Triple(stringResource(R.string.vv_tempo), tempoVolo(t.tempoVolo), false),
+        // quanti scatti ha fatto e quanti ne prevede la tratta: si vede a colpo d'occhio se scatta
+        Triple(stringResource(R.string.vv_scatti),
+               if (scattiTratta > 0) "${missione.scatti} / $scattiTratta" else "${missione.scatti}", false),
+        Triple(stringResource(R.string.vv_camera),
+               inclinazioneCamera?.let { "${it.roundToInt()}°" } ?: nd, false),
     )
     val visuale: @Composable (Modifier) -> Unit = { mod ->
         Box(mod.clip(RoundedCornerShape(8.dp))) {

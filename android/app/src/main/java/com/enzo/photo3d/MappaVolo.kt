@@ -114,7 +114,7 @@ fun MappaVolo(
     // Il marcatore del drone vive quanto la mappa e si limita a spostarsi: rifare tutti gli
     // overlay a ogni posizione (che arriva più volte al secondo) su una rotta di mille punti
     // ingolfava la mappa. Il resto del piano si ridisegna solo quando cambia davvero.
-    val marcatoreDrone = remember { mutableStateOf<Marker?>(null) }
+    val marcatoreDrone = remember { mutableStateOf<Polygon?>(null) }
     val firmaPiano = remember { mutableStateOf<List<Any?>?>(null) }
 
     AndroidView(factory = { mappa }, modifier = modifier, update = { vista ->
@@ -212,18 +212,22 @@ fun MappaVolo(
             })
         }
         }
-        // il drone, dove sta adesso: un pallino verde che si sposta, senza rifare il resto
-        val dove = posizioneDrone
-        if (dove == null) {
-            marcatoreDrone.value?.let { vista.overlays.remove(it) }
-            marcatoreDrone.value = null
-        } else {
-            val m = marcatoreDrone.value ?: Marker(vista).apply {
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                icon = PallinoScatto(vista.context, Color.argb(255, 76, 175, 80), grande = true)
+        // Il drone, dove sta adesso. Disegnato come un cerchio geografico (la stessa macchina che
+        // disegna le rotte, che si vede di sicuro) invece che come marcatore con icona: sul campo
+        // il marcatore non compariva mai, mentre le rotte sì (prova del 2026-09-18).
+        marcatoreDrone.value?.let { vista.overlays.remove(it) }
+        marcatoreDrone.value = null
+        posizioneDrone?.let { dove ->
+            val centro = GeoPoint(dove.lat, dove.lon)
+            val cerchio = Polygon(vista).apply {
+                points = Polygon.pointsAsCircle(centro, 6.0)     // sei metri: si vede senza coprire la rotta
+                fillPaint.color = Color.argb(200, 76, 175, 80)
+                outlinePaint.color = Color.WHITE
+                outlinePaint.strokeWidth = 3f
                 setInfoWindow(null)
-            }.also { vista.overlays.add(it); marcatoreDrone.value = it }
-            m.position = GeoPoint(dove.lat, dove.lon)
+            }
+            vista.overlays.add(cerchio)
+            marcatoreDrone.value = cerchio
         }
         vista.invalidate()
     })

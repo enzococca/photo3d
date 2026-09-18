@@ -81,3 +81,41 @@ class FotoTest {
         assertEquals(2, m.piuVecchie)
     }
 }
+
+/** La rete di sicurezza: meglio scaricare troppo che tornare a casa senza foto. */
+class FotoOrologioSfasatoTest {
+    @Test
+    fun `se il filtro lascerebbe zero foto si prendono tutte`() {
+        // l'orologio della camera indietro di un giorno: senza rete di sicurezza il volo sparirebbe
+        val decollo = quandoInMillisecondi(2026, 9, 18, 10, 0, 0)!!
+        val scattate = listOf(
+            FotoDrone("DJI_0001.JPG", 1000, quandoInMillisecondi(2026, 9, 17, 10, 2, 0)),
+            FotoDrone("DJI_0002.JPG", 1000, quandoInMillisecondi(2026, 9, 17, 10, 3, 0)),
+        )
+        val s = scegliFoto(scattate, decollo, { false })
+        assertEquals(2, s.daPrendere.size)
+        assertTrue(s.preseTutte)
+        assertEquals(0, s.piuVecchie)
+    }
+
+    @Test
+    fun `se qualcosa resta, la rete non scatta`() {
+        val decollo = quandoInMillisecondi(2026, 9, 18, 10, 0, 0)!!
+        val miste = listOf(
+            FotoDrone("VECCHIA.JPG", 1000, quandoInMillisecondi(2026, 9, 17, 10, 0, 0)),
+            FotoDrone("NUOVA.JPG", 1000, quandoInMillisecondi(2026, 9, 18, 10, 1, 0)),
+        )
+        val s = scegliFoto(miste, decollo, { false })
+        assertEquals(listOf("NUOVA.JPG"), s.daPrendere.map { it.nome })
+        assertEquals(false, s.preseTutte)
+    }
+
+    @Test
+    fun `senza foto nuove non si inventa niente`() {
+        val decollo = quandoInMillisecondi(2026, 9, 18, 10, 0, 0)!!
+        val s = scegliFoto(listOf(FotoDrone("A.JPG", 10, decollo)), decollo, { true })
+        assertTrue(s.daPrendere.isEmpty())
+        assertEquals(false, s.preseTutte)
+        assertEquals(1, s.giaPrese)
+    }
+}

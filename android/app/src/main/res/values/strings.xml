@@ -233,4 +233,12 @@
     <string name="foto_senza_data">%1$d without a date, taken anyway</string>
     <string name="scatti_fatti"> · %1$d taken</string>
     <string name="salta_virate">no shots while turning</string>
+    <string name="vv_scatti">Shots</string>
+    <string name="vv_camera">Camera</string>
+    <string name="voce_rientro_fra">Battery at %1$d per cent. Returning home in %2$d seconds.</string>
+    <string name="voce_rientro_annullato">Automatic return cancelled.</string>
+    <string name="rientro_fra">Returning home in %1$d s</string>
+    <string name="rientro_annulla">Cancel</string>
+    <string name="rientro_soglia">Return home below this battery %</string>
+    <string name="foto_prese_tutte">none after take-off: all taken (the camera clock may be off)</string>
 </resources>

@@ -101,3 +101,30 @@ class AnnunciTest {
         assertEquals(emptyList<Annuncio>(), annunci(aTerra, aTerra.copy(raggiunto = 4)))
     }
 }
+
+/** Il rientro automatico quando la batteria scende: deve scattare, ma non di soprassalto. */
+class RientroAutomaticoTest {
+    @Test
+    fun `sotto la soglia, in volo, si rientra`() {
+        assertTrue(rientroAutomaticoDaAvviare(19, 20, inVolo = true, giaInRientro = false, annullatoDallUtente = false))
+        assertTrue(rientroAutomaticoDaAvviare(20, 20, inVolo = true, giaInRientro = false, annullatoDallUtente = false))
+    }
+
+    @Test
+    fun `sopra la soglia non si fa niente`() {
+        assertEquals(false, rientroAutomaticoDaAvviare(21, 20, true, giaInRientro = false, annullatoDallUtente = false))
+        assertEquals(false, rientroAutomaticoDaAvviare(null, 20, true, giaInRientro = false, annullatoDallUtente = false))
+    }
+
+    @Test
+    fun `a terra, gia in rientro o annullato dall'utente non si insiste`() {
+        assertEquals(false, rientroAutomaticoDaAvviare(10, 20, inVolo = false, giaInRientro = false, annullatoDallUtente = false))
+        assertEquals(false, rientroAutomaticoDaAvviare(10, 20, inVolo = true, giaInRientro = true, annullatoDallUtente = false))
+        assertEquals(false, rientroAutomaticoDaAvviare(10, 20, inVolo = true, giaInRientro = false, annullatoDallUtente = true))
+    }
+
+    @Test
+    fun `con la soglia a zero il rientro automatico e spento`() {
+        assertEquals(false, rientroAutomaticoDaAvviare(5, 0, inVolo = true, giaInRientro = false, annullatoDallUtente = false))
+    }
+}

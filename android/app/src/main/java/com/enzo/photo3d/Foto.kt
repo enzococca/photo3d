@@ -23,7 +23,8 @@ fun quandoInMillisecondi(anno: Int?, mese: Int?, giorno: Int?, ora: Int?, minuto
 }
 
 /** Quante foto restano fuori e perché: la schermata lo dice, invece di far contare all'utente. */
-data class SceltaFoto(val daPrendere: List<FotoDrone>, val giaPrese: Int, val piuVecchie: Int, val senzaData: Int)
+data class SceltaFoto(val daPrendere: List<FotoDrone>, val giaPrese: Int, val piuVecchie: Int,
+                      val senzaData: Int, val preseTutte: Boolean = false)
 
 /**
  * Quali foto scaricare davvero.
@@ -43,5 +44,8 @@ fun scegliFoto(tutte: List<FotoDrone>, daQuando: Long?, giaPresa: (FotoDrone) ->
     val conData = nuove.filter { it.quando != null }
     if (conData.isEmpty()) return SceltaFoto(nuove, giaPrese, 0, nuove.size)
     val tenute = nuove.filter { it.quando == null || it.quando >= limite }
+    // Se il filtro non lascerebbe NIENTE mentre sulla scheda ci sono foto nuove, quasi certamente
+    // l'orologio della camera è sfasato: meglio scaricarle tutte che tornare a casa a mani vuote.
+    if (tenute.isEmpty()) return SceltaFoto(nuove, giaPrese, 0, nuove.count { it.quando == null }, preseTutte = true)
     return SceltaFoto(tenute, giaPrese, nuove.size - tenute.size, tenute.count { it.quando == null })
 }

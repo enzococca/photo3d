@@ -74,6 +74,8 @@ data class StatoMissione(
     val problema: Boolean = false,
     /** Gli scatti fatti da quando il volo è partito, contati dalla camera (non stimati). */
     val scatti: Int = 0,
+    /** Il rientro l'abbiamo chiesto noi: vale come «sta tornando» anche se l'SDK non lo dice. */
+    val rientroChiesto: Boolean = false,
 )
 
 /** L'avanzamento ricordato su disco per una sessione: sopravvive alla chiusura dell'app. */
@@ -458,12 +460,7 @@ class DroneManager(private val app: Application) {
             km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftVelocity), this) { _, nuovo ->
                 nuovo?.let { ultimaVelocita = velocitaOrizzontale(it.x, it.y) }; aggiornaTelemetria() }
             km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation), this) { _, nuovo ->
-                nuovo?.let { p ->
-                    valida(PuntoVolo(p.latitude, p.longitude))?.let {
-                        ultimaPosizione = it
-                        ultimaPosizioneMs = System.currentTimeMillis()
-                    }
-                }
+                nuovo?.let { p -> valida(PuntoVolo(p.latitude, p.longitude))?.let { segnaPosizione(it) } }
                 aggiornaTelemetria()
             }
             km.listen(KeyTools.createKey(FlightControllerKey.KeyHomeLocation), this) { _, nuovo ->
@@ -497,6 +494,8 @@ class DroneManager(private val app: Application) {
     // L'ultimo valore buono di ogni dato, come l'ha consegnato l'ascoltatore: la telemetria si
     // compone da qui, e `getValue` resta solo come ripiego per il primo giro.
     @Volatile private var ultimaPosizione: PuntoVolo? = null
+    // Quando la posizione è CAMBIATA l'ultima volta. Segnare l'ora a ogni lettura diceva sempre
+    // «0:00 fa» anche col drone fermo o coi dati bloccati: così invece si vede se si muove davvero.
     @Volatile private var ultimaPosizioneMs: Long? = null
     @Volatile private var ultimaCasa: PuntoVolo? = null
     @Volatile private var ultimaQuota: Double? = null
@@ -513,11 +512,23 @@ class DroneManager(private val app: Application) {
     private fun <T> valore(chiave: dji.sdk.keyvalue.key.DJIKeyInfo<T>): T? =
         runCatching { KeyManager.getInstance().getValue(KeyTools.createKey(chiave)) }.getOrNull()
 
+    /** Ricorda la posizione, e l'ora solo se è diversa da prima: è quella che dice se si muove. */
+    private fun segnaPosizione(p: PuntoVolo) {
+        if (p != ultimaPosizione) {
+            ultimaPosizione = p
+            ultimaPosizioneMs = System.currentTimeMillis()
+        }
+    }
+
     private fun aggiornaTelemetria() {
         if (pilotaParrot) return
         val velocita = valore(FlightControllerKey.KeyAircraftVelocity)
+        // anche letta da getValue, la posizione passa da segnaPosizione: così l'ora è quella del
+        // cambiamento, e non finge che sia sempre appena arrivata
+        valore(FlightControllerKey.KeyAircraftLocation)?.let { p ->
+            valida(PuntoVolo(p.latitude, p.longitude))?.let { segnaPosizione(it) }
+        }
         val qui = ultimaPosizione
-            ?: valore(FlightControllerKey.KeyAircraftLocation)?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
         val casa = ultimaCasa
             ?: valore(FlightControllerKey.KeyHomeLocation)?.let { valida(PuntoVolo(it.latitude, it.longitude)) }
         val inVolo = ultimoInVolo ?: (valore(FlightControllerKey.KeyIsFlying) == true)
@@ -531,7 +542,7 @@ class DroneManager(private val app: Application) {
             inVolo = inVolo,
             rientro = ultimoRientro || rientroInCorso(valore(FlightControllerKey.KeyGoHomeState)?.name),
             posizione = qui,
-            posizioneMs = if (qui != null) (ultimaPosizioneMs ?: System.currentTimeMillis()) else null,
+            posizioneMs = ultimaPosizioneMs.takeIf { qui != null },
             casa = casa,
         )
         if (qui != null) avanzamentoDallaPosizione(qui)
@@ -546,24 +557,18 @@ class DroneManager(private val app: Application) {
         if (fatti != _missione.value.scatti) _missione.value = _missione.value.copy(scatti = fatti)
     }
 
-    /** Se salta le virate, l'utente vuole meno scatti e più batteria: si decide qui, tratto per tratto. */
+    /**
+     * Sotto questa percentuale di batteria il drone torna a casa da solo (0 = mai). Venti per cento
+     * è il minimo prudente col Mini 4 Pro: il rientro da mezzo chilometro ne chiede una decina.
+     */
+    var sogliaRientro: Int
+        get() = preferenze.getInt("volo.sogliaRientro", 20)
+        set(v) { preferenze.edit().putInt("volo.sogliaRientro", v.coerceIn(0, 50)).apply() }
+
+    /** Se salta le virate, l'utente vuole meno scatti e più batteria: lo decide assicuraScatto. */
     var saltaVirate: Boolean
         get() = preferenze.getBoolean("volo.saltaVirate", true)
-        set(v) { preferenze.edit().putBoolean("volo.saltaVirate", v).apply(); regolaScattoInVirata() }
-
-    /**
-     * Scattando a tempo, nei raccordi fra una strisciata e l'altra si fotografa il nulla: lì la
-     * camera si spegne e si riaccende all'inizio della strisciata dopo (chiesto sul campo il
-     * 2026-09-18: «gli scatti li fa anche mentre gira?»).
-     */
-    private fun regolaScattoInVirata() {
-        val p = percorsoCaricato ?: return
-        if (p.modoScatto != ModoScatto.INTERVALLO) return
-        if (_missione.value.fase != FaseMissione.IN_VOLO) return
-        val locale = _missione.value.raggiunto - scartiRipresa
-        if (locale < 0) return
-        if (saltaVirate && segmentoDiVirata(p.punti, locale)) fermaScatto() else assicuraScatto()
-    }
+        set(v) { preferenze.edit().putBoolean("volo.saltaVirate", v).apply(); assicuraScatto() }
 
     /** L'avanzamento letto dalla posizione: l'indice dell'SDK sul Mini 4 Pro può non arrivare mai. */
     private fun avanzamentoDallaPosizione(dove: PuntoVolo) {
@@ -576,7 +581,7 @@ class DroneManager(private val app: Application) {
         if (raggiunto != corrente.raggiunto) {
             _missione.value = corrente.copy(raggiunto = raggiunto, fermatoA = dove)
             ricordaAvanzamento(raggiunto, dove)
-            regolaScattoInVirata()
+            assicuraScatto()
         }
     }
 
@@ -586,7 +591,12 @@ class DroneManager(private val app: Application) {
         fermaScatto()
         KeyManager.getInstance().performAction(KeyTools.createKey(FlightControllerKey.KeyStartGoHome), EmptyMsg(),
             object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
-                override fun onSuccess(esito: EmptyMsg?) { al(true, app.getString(R.string.vv_rientro_avviato)) }
+                override fun onSuccess(esito: EmptyMsg?) {
+                    // lo stato di rientro dell'SDK a volte non arriva: questo basta a far parlare
+                    // la voce e a spegnere l'otturatore
+                    _missione.value = _missione.value.copy(rientroChiesto = true)
+                    al(true, app.getString(R.string.vv_rientro_avviato))
+                }
                 override fun onFailure(errore: IDJIError) { al(false, errore.description()) }
             })
     }
@@ -751,7 +761,7 @@ class DroneManager(private val app: Application) {
                 // riprendendo, i punti già volati restano fatti: il contatore continua da lì
                 _missione.value = _missione.value.copy(fase = FaseMissione.IN_VOLO,
                                                        raggiunto = scartiRipresa - 1, fermatoA = null,
-                                                       scatti = 0, problema = false,
+                                                       scatti = 0, problema = false, rientroChiesto = false,
                                                        messaggio = app.getString(R.string.missione_corso))
                 al(true, app.getString(R.string.missione_avviata))
             }
@@ -931,12 +941,21 @@ class DroneManager(private val app: Application) {
     }
 
     /** Fa partire lo scatto a tempo, una volta sola per volo. */
+    /**
+     * Accende o spegne lo scatto a tempo secondo dove si trova il drone. È l'unico posto che decide:
+     * prima la virata lo spegneva e il giro dopo della telemetria lo riaccendeva, così la spunta
+     * «niente scatti nelle virate» non si vedeva mai funzionare (prova sul campo del 2026-09-18).
+     */
     private fun assicuraScatto() {
-        if (scattoAcceso || percorsoCaricato?.modoScatto != ModoScatto.INTERVALLO) return
+        val p = percorsoCaricato ?: return
+        if (p.modoScatto != ModoScatto.INTERVALLO) return
         // Si comincia quando il drone è ARRIVATO al primo punto. Partendo dal decollo fotografava
         // anche salita e trasferimento: decine di scatti buttati, e sulla scheda si ritrovavano
-        // insieme a quelli buoni (prova sul campo del 2026-09-18).
-        if (_missione.value.raggiunto < 0) return
+        // insieme a quelli buoni.
+        val locale = _missione.value.raggiunto - scartiRipresa
+        if (locale < 0) return
+        if (saltaVirate && segmentoDiVirata(p.punti, locale)) { fermaScatto(); return }
+        if (scattoAcceso) return
         scattoAcceso = true
         KeyManager.getInstance().performAction(KeyTools.createKey(CameraKey.KeyStartShootPhoto), EmptyMsg(),
             object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {

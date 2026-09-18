@@ -47,6 +47,22 @@ data class StatoVolo(
     val scattiFatti: Int = 0,
 )
 
+/**
+ * È ora di tornare a casa da soli?
+ *
+ * Sotto la soglia il drone deve rientrare senza aspettare che qualcuno guardi lo schermo, ma non di
+ * soprassalto: si annuncia e si lascia qualche secondo per annullare, perché a volte il pilota sta
+ * già rientrando a mano o è a due passi dal punto di decollo.
+ */
+fun rientroAutomaticoDaAvviare(batteria: Int?, soglia: Int, inVolo: Boolean,
+                               giaInRientro: Boolean, annullatoDallUtente: Boolean): Boolean {
+    if (soglia <= 0 || !inVolo || giaInRientro || annullatoDallUtente) return false
+    return batteria != null && batteria <= soglia
+}
+
+/** Quanti secondi di preavviso prima che il drone torni a casa da solo. */
+const val SECONDI_PREAVVISO = 15
+
 /** Le soglie di batteria da annunciare: sotto il 30% si dice ogni cinque punti percentuali. */
 val SOGLIE_BATTERIA = listOf(50, 30, 25, 20, 15, 10, 5)
 

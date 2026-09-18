@@ -233,4 +233,12 @@
     <string name="foto_senza_data">%1$d senza data, prese comunque</string>
     <string name="scatti_fatti"> · %1$d fatti</string>
     <string name="salta_virate">niente scatti nelle virate</string>
+    <string name="vv_scatti">Scatti</string>
+    <string name="vv_camera">Camera</string>
+    <string name="voce_rientro_fra">Batteria al %1$d per cento. Rientro automatico fra %2$d secondi.</string>
+    <string name="voce_rientro_annullato">Rientro automatico annullato.</string>
+    <string name="rientro_fra">Rientro automatico fra %1$d s</string>
+    <string name="rientro_annulla">Annulla</string>
+    <string name="rientro_soglia">Rientro automatico sotto batteria %</string>
+    <string name="foto_prese_tutte">nessuna dopo il decollo: prese tutte (l’orologio della camera può essere sfasato)</string>
 </resources>
