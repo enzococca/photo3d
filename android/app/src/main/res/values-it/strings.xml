@@ -245,4 +245,7 @@
     <string name="vv_terreno">Terreno</string>
     <string name="vv_terreno_si">piano %1$d m</string>
     <string name="vv_terreno_no">quota fissa</string>
+    <string name="tratta_sconosciuta">Quella tratta non è più nel piano: riscegliela</string>
+    <string name="terreno_quota_fissa">Quota fissa: %1$d m (questo blocco non segue il terreno)</string>
+    <string name="niente_da_riprendere">Niente da riprendere: per questa sessione non risulta un volo interrotto</string>
 </resources>

@@ -90,6 +90,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     // i testi mostrati dentro i callback vanno letti qui: stringResource vive solo nelle viste
     val testoServePosizione = stringResource(R.string.serve_pos_breve)
     val provaVoceTesto = stringResource(R.string.voce_prova_detta)
+    val testoTrattaSconosciuta = stringResource(R.string.tratta_sconosciuta)
+    val testoNienteDaRiprendere = stringResource(R.string.niente_da_riprendere)
     val testoNessunaFoto = stringResource(R.string.nessuna_foto)
     val testoFotoAggiunte = stringResource(R.string.foto_aggiunte)
     val testoPianoImportato = stringResource(R.string.piano_importato)
@@ -368,19 +370,25 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
     // «Riprendi» dopo un rientro o un Ferma. Se il punto raggiunto non si conosce (l'indice del drone
     // può non arrivare mai) riparte dall'inizio della tratta, invece di lasciare il pulsante inutile.
-    fun riprendiOra() {
-        val salvata = ripresa
-        val numero: Int; val raggiunto: Int; val dove: PuntoVolo?
-        if (missione.fase == FaseMissione.INTERROTTA) {
-            numero = trattaScelta; raggiunto = missione.raggiunto; dove = missione.fermatoA
-        } else if (salvata != null) {
-            numero = salvata.tratta; raggiunto = salvata.raggiunto; dove = salvata.fermatoA
-        } else return
-        val t = tratte.getOrNull(numero - 1) ?: return
+    fun riprendiOra(riferisci: (String) -> Unit = { messaggio = it }) {
+        // L'avanzamento salvato su disco si rilegge ADESSO, non quello letto all'apertura della
+        // schermata: caricare una missione azzera il conteggio in memoria, e così un primo
+        // tentativo andato male faceva ripartire il volo da capo invece che da dove era rimasto
+        // (prova sul campo del 2026-09-18: «riprende a fare le foto da 0»).
+        val salvata = vm.drone.avanzamentoSalvato(idSessione)
+        val numero = when {
+            missione.fase == FaseMissione.INTERROTTA -> trattaScelta
+            salvata != null -> salvata.tratta
+            // prima usciva in silenzio: si premeva «Riprendi» e non succedeva niente
+            else -> { riferisci(testoNienteDaRiprendere); return }
+        }
+        val raggiunto = maxOf(missione.raggiunto, salvata?.raggiunto ?: -1)
+        val dove = missione.fermatoA ?: salvata?.fermatoA
+        val t = tratte.getOrNull(numero - 1) ?: run { riferisci(testoTrattaSconosciuta); return }
         trattaScelta = numero
         occupato = true
         vm.drone.riprendiMissione(idSessione, t.numero, t.percorso, raggiunto.coerceAtLeast(0), dove,
-                                  camera.codici) { _, testo -> occupato = false; messaggio = testo }
+                                  camera.codici) { _, testo -> occupato = false; riferisci(testo) }
     }
 
     // al decollo la vista di volo si apre da sola: video, dati e comandi di stop senza scorrere
@@ -398,7 +406,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                       else p.quotaDelPunto((missione.raggiunto + 1).coerceIn(0, p.punti.lastIndex))
                   },
                   riprendi = if (missione.fase == FaseMissione.INTERROTTA && !occupato && tratte.isNotEmpty())
-                                 { { riprendiOra() } } else null,
+                                 { { esito: (String) -> Unit -> riprendiOra(esito) } } else null,
                   chiudi = { vistaVolo = false }, esito = { messaggio = it })
     }
 
@@ -531,13 +539,24 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     FilterChip(selected = scelto < 0, onClick = { scelto = -1; trattaScelta = 1 },
                                label = { Text(stringResource(R.string.griglia_disegnata)) })
                     importati.forEachIndexed { i, p ->
-                        FilterChip(selected = scelto == i, onClick = { scelto = i }, label = { Text(p.nome) })
+                        // «⛰» sul blocco che segue il terreno: le quote per punto arrivano dal piano
+                        FilterChip(selected = scelto == i, onClick = { scelto = i },
+                                   label = { Text(p.nome + if (p.quote != null) " ⛰" else "") })
                     }
                     TextButton(onClick = {
                         PianiSalvati.dimentica(contesto)
                         importati = emptyList(); scelto = -1; vertici = emptyList(); ripresa = null
                         messaggio = testoPianoDimenticato
                     }) { Text(stringResource(R.string.dimentica_piano)) }
+                }
+                // Lo stato del terreno si dice SEMPRE: quando il piano non lo seguiva non compariva
+                // niente, e non si capiva se l'app non lo sapesse o il piano non lo volesse.
+                percorso?.let { p ->
+                    val q = p.quote
+                    Text(if (q != null)
+                             stringResource(R.string.segue_terreno_da_a, q.min().roundToInt(), q.max().roundToInt())
+                         else stringResource(R.string.terreno_quota_fissa, p.quota.roundToInt()),
+                         style = MaterialTheme.typography.bodySmall)
                 }
                 if (scelto >= 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -960,7 +979,7 @@ private fun VideoDrone(drone: DroneManager, modifier: Modifier = Modifier) {
 private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMissione, t: Telemetria,
                       rotta: List<PuntoVolo>, tratta: IntRange?, poi: PuntoVolo?, posDrone: PuntoVolo?,
                       scattiTratta: Int, inclinazioneCamera: Double?, quotaPiano: Double?,
-                      riprendi: (() -> Unit)?,
+                      riprendi: (((String) -> Unit) -> Unit)?,
                       chiudi: () -> Unit, esito: (String) -> Unit) {
     var mappa by remember { mutableStateOf(false) }
     // l'esito dei comandi va letto QUI: prima finiva nella schermata sotto, e premendo «Torna a casa»
@@ -1056,7 +1075,7 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
     }
     val riprendiTasto: @Composable (Modifier) -> Unit = { mod ->
         if (riprendi != null) {
-            Button(enabled = collegato, onClick = riprendi, modifier = mod) {
+            Button(enabled = collegato, onClick = { riprendi(riferisci) }, modifier = mod) {
                 Text(stringResource(R.string.riprendi_volo))
             }
         }

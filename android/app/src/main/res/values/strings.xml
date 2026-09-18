@@ -245,4 +245,7 @@
     <string name="vv_terreno">Terrain</string>
     <string name="vv_terreno_si">plan %1$d m</string>
     <string name="vv_terreno_no">fixed height</string>
+    <string name="tratta_sconosciuta">That leg is no longer in the plan: pick it again</string>
+    <string name="terreno_quota_fissa">Fixed height: %1$d m (this block does not follow the terrain)</string>
+    <string name="niente_da_riprendere">Nothing to resume: no interrupted flight for this session</string>
 </resources>

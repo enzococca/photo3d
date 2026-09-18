@@ -494,7 +494,14 @@ punti 9–17 · 14 min», con le frecce per scegliere quale caricare.
    di quanti secondi fa è: se manca, la mappa non può né mostrarlo né seguirlo, e lì si vede subito. La mappa **insegue il drone** finché la spunta «Segui il drone» è accesa, e i comandi
    della vista di volo dicono lì stesso com'è andata: se il drone rifiuta il rientro, leggi il motivo.
    Dopo un **Ferma**, «Riprendi da dove ha lasciato» compare sempre; se il punto raggiunto non si
-   conosce, riparte dall'inizio della tratta.
+   conosce, riparte dall'inizio della tratta. L'esito si legge **nella vista di volo** e il punto da
+   cui riprendere si rilegge dal disco a ogni tentativo: se il primo non va a buon fine, il secondo
+   riparte comunque da dove eri rimasto, non da capo.
+
+   **Sul telefono si vede se il blocco segue il terreno**: sul pulsante del blocco compare **⛰**, e
+   sotto c'è scritto fra quali quote va oppure «Quota fissa: N m». Se leggi «quota fissa» e invece
+   volevi il terreno, accendi la spunta **nel blocco** dentro il pianificatore, **salva di nuovo il
+   piano** sul server e riscaricalo col telefono: le quote per punto viaggiano dentro il file.
 
    **La voce e i suoni** (spunta «voce e suoni», accesa di serie; accanto c'è **Prova**, che la fa
    parlare subito, a terra): mentre guardi il drone, il
