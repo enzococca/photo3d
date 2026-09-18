@@ -809,6 +809,22 @@ class DroneManager(private val app: Application) {
         preferenze.edit().putLong("missione.$id.decollo", System.currentTimeMillis()).apply()
     }
 
+    /**
+     * I nomi delle foto già prese dalla scheda per questa sessione.
+     *
+     * Serve perché l'archivio rinomina le foto in IMG_0001, IMG_0002…: guardando lì dentro non si
+     * può sapere quali file della scheda siano già stati presi, e sul campo il drone si ritrovava
+     * a riscaricare le stesse 103 foto (2026-09-18).
+     */
+    fun fotoGiaPrese(idSessione: String): Set<String> =
+        preferenze.getStringSet("missione.$idSessione.foto", emptySet()) ?: emptySet()
+
+    private fun segnaFotoPresa(idSessione: String?, nome: String) {
+        val id = idSessione ?: return
+        val adesso = fotoGiaPrese(id).toMutableSet()
+        if (adesso.add(nome)) preferenze.edit().putStringSet("missione.$id.foto", adesso).apply()
+    }
+
     fun inizioVolo(idSessione: String): Long? =
         preferenze.getLong("missione.$idSessione.decollo", 0L).takeIf { it > 0 }
 
@@ -1035,20 +1051,22 @@ class DroneManager(private val app: Application) {
      * tratta da 18 scatti (prova sul campo del 2026-09-18). `riepilogo` dice quante se ne sono
      * lasciate indietro e perché.
      */
-    fun scaricaFoto(destinazione: File, daQuando: Long? = null, riepilogo: (SceltaFoto) -> Unit = {},
-                    al: (Int) -> Unit) {
+    fun scaricaFoto(destinazione: File, idSessione: String? = null, daQuando: Long? = null,
+                    riepilogo: (SceltaFoto) -> Unit = {}, al: (Int) -> Unit) {
         scaricoAnnullato = false
+        idSessioneCorrente = idSessione ?: idSessioneCorrente
         val gestore = MediaDataCenter.getInstance().mediaManager
         // enable() prima di leggere la scheda: senza, la lettura a volte torna vuota. Se fallisce si
         // prosegue lo stesso, perché fallisce spesso anche nell'esempio di DJI (issue #377).
         gestore.enable(object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() { elencaFoto(gestore, destinazione, daQuando, riepilogo, al) }
-            override fun onFailure(errore: IDJIError) { elencaFoto(gestore, destinazione, daQuando, riepilogo, al) }
+            override fun onSuccess() { elencaFoto(gestore, destinazione, idSessione, daQuando, riepilogo, al) }
+            override fun onFailure(errore: IDJIError) { elencaFoto(gestore, destinazione, idSessione, daQuando, riepilogo, al) }
         })
     }
 
     private fun elencaFoto(gestore: dji.v5.manager.interfaces.IMediaManager, destinazione: File,
-                           daQuando: Long?, riepilogo: (SceltaFoto) -> Unit, al: (Int) -> Unit) {
+                           idSessione: String?, daQuando: Long?, riepilogo: (SceltaFoto) -> Unit,
+                           al: (Int) -> Unit) {
         gestore.pullMediaFileListFromCamera(
             PullMediaFileListParam.Builder()
                 .mediaFileIndex(-1).count(-1)
@@ -1063,13 +1081,15 @@ class DroneManager(private val app: Application) {
                         FotoDrone(f.fileName, f.fileSize,
                                   quandoInMillisecondi(d?.year, d?.month, d?.day, d?.hour, d?.minute, d?.second))
                     }
+                    val prese = idSessione?.let { fotoGiaPrese(it) } ?: emptySet()
                     val scelta = scegliFoto(descritte, daQuando, { foto ->
-                        // quelle già scaricate si saltano: dopo un'interruzione si riprende da lì
-                        File(destinazione, foto.nome).let { it.isFile && it.length() == foto.byte }
-                    })
+                        // già presa in un giro precedente, o già scaricata qui dopo un'interruzione
+                        foto.nome in prese ||
+                            File(destinazione, foto.nome).let { it.isFile && it.length() == foto.byte }
+                    }, scattiDelVolo = _missione.value.scatti)
                     riepilogo(scelta)
                     val nomi = scelta.daPrendere.map { it.nome }.toSet()
-                    scarica(sulla.filter { it.fileName in nomi }, destinazione, al)
+                    scarica(sulla.filter { it.fileName in nomi }, destinazione, idSessione, al)
                 }
                 override fun onFailure(errore: IDJIError) {
                     _stato.value = StatoDrone.Errore(app.getString(R.string.lettura_scheda_fallita, errore.description()))
@@ -1083,7 +1103,7 @@ class DroneManager(private val app: Application) {
      * ostacolano a vicenda, e DJI collega proprio questo a un crash per troppi file aperti
      * (issue #747). Il collegamento resta lento di suo: per centinaia di foto conviene la scheda.
      */
-    private fun scarica(elenco: List<MediaFile>, destinazione: File, al: (Int) -> Unit) {
+    private fun scarica(elenco: List<MediaFile>, destinazione: File, idSessione: String?, al: (Int) -> Unit) {
         destinazione.mkdirs()
         if (elenco.isEmpty()) { _scarico.value = null; al(0); return }
         var riuscite = 0
@@ -1102,6 +1122,7 @@ class DroneManager(private val app: Application) {
                 override fun onFinish() {
                     runCatching { flusso.close() }
                     riuscite++
+                    segnaFotoPresa(idSessione, file.fileName)   // non la si riscarica mai più
                     prossima(i + 1)
                 }
                 override fun onFailure(errore: IDJIError?) {

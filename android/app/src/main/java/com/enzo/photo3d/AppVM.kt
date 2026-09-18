@@ -63,7 +63,7 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         temporanea.listFiles()?.forEach { it.delete() }
         val daQuando = if (soloQuestoVolo) drone.inizioVolo(idSessione) else null
         sceltaFoto.value = null
-        drone.scaricaFoto(temporanea, daQuando, { sceltaFoto.value = it }) { quante ->
+        drone.scaricaFoto(temporanea, idSessione, daQuando, { sceltaFoto.value = it }) { quante ->
             var aggiunte = 0
             temporanea.listFiles()?.sortedBy { it.name }?.forEach { file ->
                 runCatching { archivio.aggiungiFoto(sessione, file.readBytes()); aggiunte++ }

@@ -29,23 +29,35 @@ data class SceltaFoto(val daPrendere: List<FotoDrone>, val giaPrese: Int, val pi
 /**
  * Quali foto scaricare davvero.
  *
- * Sulla scheda ci sono anche i voli dei giorni prima: la prova sul campo del 2026-09-18 ne ha
- * scaricate 103 per una tratta da 18 scatti. Con `daQuando` (l'ora del decollo) si prendono solo
- * quelle del volo appena fatto, arretrando di qualche minuto per sicurezza. Le foto già su disco
- * si saltano sempre. Se nessuna foto porta la data — certe camere non la danno — non si butta via
- * niente: si scaricano tutte e lo si dice.
+ * Tre regole, in ordine, imparate sul campo (18 settembre 2026):
+ * 1. quelle già prese non si riprendono mai — l'archivio le rinomina, quindi le ricorda l'app;
+ * 2. se si sa a che ora si è decollato, si prendono quelle scattate da lì in poi: sulla scheda ci
+ *    sono anche i voli dei giorni prima, e per una tratta da 18 scatti ne arrivavano 103;
+ * 3. se il filtro dell'ora non lascia niente — l'orologio della camera può essere sfasato — si
+ *    prendono le ULTIME `scattiDelVolo` per numero di file, che è quanto ha contato la camera;
+ *    e se non si sa nemmeno quello, si prende tutto: meglio qualche foto di troppo che nessuna.
  */
 fun scegliFoto(tutte: List<FotoDrone>, daQuando: Long?, giaPresa: (FotoDrone) -> Boolean,
-               margineMinuti: Int = 5): SceltaFoto {
+               margineMinuti: Int = 5, scattiDelVolo: Int = 0): SceltaFoto {
     val nuove = tutte.filterNot { giaPresa(it) }
     val giaPrese = tutte.size - nuove.size
-    if (daQuando == null) return SceltaFoto(nuove, giaPrese, 0, nuove.count { it.quando == null })
+    fun ripiego(): SceltaFoto {
+        if (scattiDelVolo > 0 && nuove.size > scattiDelVolo) {
+            val ultime = nuove.sortedBy { it.nome }.takeLast(scattiDelVolo)
+            return SceltaFoto(ultime, giaPrese, nuove.size - ultime.size,
+                              ultime.count { it.quando == null }, preseTutte = true)
+        }
+        return SceltaFoto(nuove, giaPrese, 0, nuove.count { it.quando == null }, preseTutte = true)
+    }
+    if (daQuando == null) {
+        return if (nuove.isEmpty()) SceltaFoto(emptyList(), giaPrese, 0, 0) else ripiego()
+    }
     val limite = daQuando - margineMinuti * 60_000L
     val conData = nuove.filter { it.quando != null }
-    if (conData.isEmpty()) return SceltaFoto(nuove, giaPrese, 0, nuove.size)
+    if (conData.isEmpty()) {
+        return if (nuove.isEmpty()) SceltaFoto(emptyList(), giaPrese, 0, 0) else ripiego()
+    }
     val tenute = nuove.filter { it.quando == null || it.quando >= limite }
-    // Se il filtro non lascerebbe NIENTE mentre sulla scheda ci sono foto nuove, quasi certamente
-    // l'orologio della camera è sfasato: meglio scaricarle tutte che tornare a casa a mani vuote.
-    if (tenute.isEmpty()) return SceltaFoto(nuove, giaPrese, 0, nuove.count { it.quando == null }, preseTutte = true)
+    if (tenute.isEmpty()) return ripiego()
     return SceltaFoto(tenute, giaPrese, nuove.size - tenute.size, tenute.count { it.quando == null })
 }

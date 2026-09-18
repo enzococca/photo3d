@@ -119,3 +119,50 @@ class FotoOrologioSfasatoTest {
         assertEquals(1, s.giaPrese)
     }
 }
+
+/** La scheda con dentro anche i voli vecchi, e i nomi che l'archivio non conserva. */
+class FotoGiaPreseTest {
+    private val decollo = quandoInMillisecondi(2026, 9, 18, 10, 0, 0)!!
+
+    @Test
+    fun `quelle gia prese in un giro precedente non tornano mai`() {
+        // il caso del campo: 103 foto vecchie già importate, e l'archivio le ha rinominate
+        val scheda = (1..103).map { FotoDrone("DJI_%04d.JPG".format(it), 1000, null) } +
+                     (104..106).map { FotoDrone("DJI_%04d.JPG".format(it), 1000, null) }
+        val prese = (1..103).map { "DJI_%04d.JPG".format(it) }.toSet()
+        val s = scegliFoto(scheda, decollo, { it.nome in prese })
+        assertEquals(listOf("DJI_0104.JPG", "DJI_0105.JPG", "DJI_0106.JPG"), s.daPrendere.map { it.nome })
+        assertEquals(103, s.giaPrese)
+    }
+
+    @Test
+    fun `con l'orologio sfasato si prendono le ultime quante ne ha contate la camera`() {
+        // tutte datate ieri (camera sfasata): il filtro dell'ora lascerebbe zero
+        val scheda = (1..50).map { k ->
+            FotoDrone("DJI_%04d.JPG".format(k), 1000, quandoInMillisecondi(2026, 9, 17, 9, 0, k % 60))
+        }
+        val s = scegliFoto(scheda, decollo, { false }, scattiDelVolo = 6)
+        assertEquals(6, s.daPrendere.size)
+        assertEquals(listOf("DJI_0045.JPG", "DJI_0050.JPG"), listOf(s.daPrendere.first().nome, s.daPrendere.last().nome))
+        assertTrue(s.preseTutte)
+        assertEquals(44, s.piuVecchie)
+    }
+
+    @Test
+    fun `senza conteggio della camera si torna a prendere tutto`() {
+        val scheda = (1..5).map { FotoDrone("DJI_%04d.JPG".format(it), 1000, quandoInMillisecondi(2026, 9, 17, 9, 0, it)) }
+        val s = scegliFoto(scheda, decollo, { false }, scattiDelVolo = 0)
+        assertEquals(5, s.daPrendere.size)
+        assertTrue(s.preseTutte)
+    }
+
+    @Test
+    fun `se il volo e gia tutto scaricato non si dice «prese tutte»`() {
+        val scheda = listOf(FotoDrone("DJI_0001.JPG", 1000, decollo))
+        val s = scegliFoto(scheda, decollo, { true })
+        assertTrue(s.daPrendere.isEmpty())
+        assertEquals(false, s.preseTutte)
+        assertEquals(1, s.giaPrese)
+    }
+}
+
