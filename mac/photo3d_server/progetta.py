@@ -166,7 +166,44 @@ def progetta(area: list[pv.Punto], id_obiettivo: str, valore: float, camera: str
     return {"piano": piano, "motivi": motivi, "conti": conti, "gsd": round(gsd_reale, 2), "quota": quota}
 
 
-def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = None) -> dict:
+def scarto_fra_sorgenti(punti: list[pv.Punto], dem, z: int, quanti: int = 12) -> Optional[float]:
+    """Di quanto il DEM tuo e le tegole libere raccontano quote diverse, dove si sovrappongono.
+
+    Non è un difetto di nessuno dei due: le tegole danno quote sul livello del mare (geoide), il
+    DEM di un volo le prende dal GPS delle foto (ellissoide), e fra i due in Siria ci sono una
+    ventina di metri. Misurando lo scarto dove si vedono entrambi, i punti che cadono fuori dal
+    DEM si possono ancora usare senza un gradino in mezzo al volo.
+    """
+    passo = max(1, len(punti) // max(quanti, 1))
+    scarti = []
+    for p in punti[::passo]:
+        mio = dem.quota(p[0], p[1])
+        libero = terreno.quota(p[0], p[1], z)
+        if mio is not None and libero is not None:
+            scarti.append(mio - libero)
+    if not scarti:
+        return None
+    scarti.sort()
+    return scarti[len(scarti) // 2]        # la mediana: un pixel sbagliato non sposta il risultato
+
+
+def quote_del_suolo(punti: list[pv.Punto], dem, z: int, scarto: Optional[float]) -> list[Optional[float]]:
+    """Le quote del terreno sotto i punti: dal DEM tuo dove arriva, dalle tegole libere altrove."""
+    if dem is None:
+        return terreno.quote_dei_punti(punti, z)
+    fuori: list[Optional[float]] = []
+    for p in punti:
+        mio = dem.quota(p[0], p[1])
+        if mio is not None:
+            fuori.append(mio)
+            continue
+        libero = terreno.quota(p[0], p[1], z)
+        fuori.append(None if libero is None else libero + (scarto or 0.0))
+    return fuori
+
+
+def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = None,
+                    dem=None) -> dict:
     """Dà a ogni waypoint la sua quota, per restare alla stessa distanza dal suolo.
 
     Le quote del terreno arrivano dalle tegole aperte; il punto di decollo fa da riferimento, perché
@@ -191,7 +228,22 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
                     break
     if riferimento is None:
         raise ValueError("il piano non ha punti su cui misurare il terreno")
-    suolo_decollo = terreno.quota(riferimento[0], riferimento[1], z)
+    # Il decollo si misura con la stessa sorgente dei waypoint, o le quote partirebbero sfasate.
+    scarto = None
+    suolo_decollo = None
+    if dem is not None:
+        punti_saggio = []
+        for b in blocchi:
+            if pv.attivo(b):
+                p, _ = pv.percorso_da_blocco(b, piano)
+                punti_saggio += p.punti
+        scarto = scarto_fra_sorgenti(punti_saggio, dem, z) if punti_saggio else None
+        suolo_decollo = dem.quota(riferimento[0], riferimento[1])
+        if suolo_decollo is None:
+            libero = terreno.quota(riferimento[0], riferimento[1], z)
+            suolo_decollo = None if libero is None else libero + (scarto or 0.0)
+    if suolo_decollo is None:
+        suolo_decollo = terreno.quota(riferimento[0], riferimento[1], z)
     if suolo_decollo is None:
         raise terreno.ErroreTerreno("quota del decollo non disponibile")
     chiesti = [i for i, b in enumerate(blocchi) if pv.attivo(b) and b.get("seguiTerreno")]
@@ -208,7 +260,7 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
         p, _ = pv.percorso_da_blocco(b, piano)
         if not p.punti:
             continue
-        suolo = terreno.quote_dei_punti(p.punti, z)
+        suolo = quote_del_suolo(p.punti, dem, z, scarto)
         quote = quote_che_seguono_il_terreno(p.punti, float(b.get("quota", p.quota)), suolo_decollo, suolo)
         b["quote"] = quote
         b["seguiTerreno"] = True
@@ -218,9 +270,13 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
         raise ValueError("nessun blocco da far seguire al terreno")
     piano["seguiTerreno"] = any(b.get("seguiTerreno") for b in blocchi)
     piano["quotaDecollo"] = round(suolo_decollo, 1)
-    return {"punti": punti, "blocchi": len(da_fare), "quotaDecollo": round(suolo_decollo, 1),
-            "minima": round(min(tutte), 1), "massima": round(max(tutte), 1), "zoom": z,
-            "magliaM": round(terreno.metri_per_pixel(z, riferimento[0]), 1)}
+    esito = {"punti": punti, "blocchi": len(da_fare), "quotaDecollo": round(suolo_decollo, 1),
+             "minima": round(min(tutte), 1), "massima": round(max(tutte), 1), "zoom": z,
+             "magliaM": round(terreno.metri_per_pixel(z, riferimento[0]), 1)}
+    if dem is not None:
+        esito["dem"] = dem.json()
+        esito["scartoM"] = None if scarto is None else round(scarto, 1)
+    return esito
 
 
 def togli_terreno(piano: dict, solo: Optional[int] = None) -> dict:

@@ -20,7 +20,7 @@ from .engines import registry as engine_registry
 import shutil
 import subprocess
 import tempfile
-from . import consiglio, dji_fly, formati_volo, mappa_tratta, piano_volo, progetta, scheda_volo, terreno
+from . import consiglio, dem_locale, dji_fly, formati_volo, mappa_tratta, piano_volo, progetta, scheda_volo, terreno
 from .storage import MASK_NAME_RE, PHOTO_NAME_RE, InvalidPhotoName, SessionNotFound, SessionStorage
 
 PROGRESS_INSTALL_RE = re.compile(r"PROGRESS install ([0-9.]+)")
@@ -821,6 +821,39 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     # ---- il progettista: dall'obiettivo al volo, con le quote del terreno e, se si vuole, con l'AI
 
+    def _dem_del_piano(piano: dict, corpo: dict):
+        """Il DEM da usare: quello di una sessione già elaborata, se è stato scelto."""
+        scelta = corpo.get("demSessione")
+        if scelta is None:
+            scelta = piano.get("demSessione")
+        if not scelta:
+            piano.pop("demSessione", None)
+            return None
+        piano["demSessione"] = str(scelta)
+        f = storage.metashape_dir(str(scelta)) / "dem.tif"
+        try:
+            return dem_locale.DemLocale(f)
+        except dem_locale.ErroreDem as e:
+            raise HTTPException(status_code=400, detail=f"DEM di «{scelta}» non usabile: {e}")
+
+    @app.get("/api/piano/terreno/dem")
+    def dem_disponibili() -> list:
+        """I DEM già prodotti dalle elaborazioni: sono le quote vere del sito, alla risoluzione del
+        rilievo, e il volo dopo può seguirle invece di seguire il modello mondiale a 30 m."""
+        fuori = []
+        for voce in storage.list():
+            f = storage.metashape_dir(voce["id"]) / "dem.tif"
+            if not f.is_file():
+                continue
+            riga = {"id": voce["id"], "nome": voce.get("name") or voce["id"],
+                    "quando": voce.get("createdAt"), "byte": f.stat().st_size}
+            try:
+                riga.update(dem_locale.DemLocale(f).json())
+            except dem_locale.ErroreDem as e:
+                riga["problema"] = str(e)
+            fuori.append(riga)
+        return fuori
+
     @app.get("/api/piano/terreno/dettagli")
     def dettagli_del_terreno() -> list:
         """Quanto fitto leggere le quote. Più fitto non inventa terreno dove il dato non ce l'ha
@@ -906,8 +939,9 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             progetta.togli_terreno(piano, solo)
             return {"piano": piano, "seguiTerreno": bool(piano.get("seguiTerreno")),
                     "conti": piano_volo.calcola(piano)}
+        dem = _dem_del_piano(piano, corpo)
         try:
-            esito = progetta.applica_terreno(piano, solo=solo)
+            esito = progetta.applica_terreno(piano, solo=solo, dem=dem)
             return {"piano": piano, "seguiTerreno": True, "terreno": esito,
                     "conti": piano_volo.calcola(piano)}
         except terreno.ErroreTerreno as e:

@@ -165,6 +165,13 @@
     progObiettivo: ['Che cosa vuoi ottenere', 'What you want to obtain'], progValore: ['Risoluzione', 'Resolution'],
     progSegui: ['segui il terreno', 'follow the terrain'],
     progDettaglio: ['Dettaglio delle quote', 'Elevation detail'],
+    progDem: ['Quote da', 'Elevations from'],
+    demLibero: ['quote libere (AWS, ~30 m)', 'open elevations (AWS, ~30 m)'],
+    demVolo: ['%1 — il tuo DEM (%2 m)', '%1 — your own DEM (%2 m)'],
+    s_progDem: ['Da dove prendere le quote del terreno: le tegole libere coprono il mondo a ~30 m, mentre il DEM di un tuo volo copre il sito alla risoluzione del rilievo. Fuori dal DEM si torna alle tegole, allineate allo scarto misurato dove le due sorgenti si sovrappongono',
+                'Where ground elevations come from: the open tiles cover the world at ~30 m, while a DEM from one of your flights covers the site at survey resolution. Outside the DEM the tiles are used again, shifted by the offset measured where the two overlap'],
+    demScarto: ['DEM «%1»: fuori dal suo riquadro le quote libere sono state allineate di %2 m',
+                'DEM “%1”: outside its box the open elevations were shifted by %2 m'],
     dettaglio_normale: ['normale (%1 m)', 'normal (%1 m)'],
     dettaglio_fine: ['fine (%1 m)', 'fine (%1 m)'],
     dettaglio_finissimo: ['finissimo (%1 m)', 'finest (%1 m)'],
@@ -1322,11 +1329,15 @@
   async function progSeguiBlocco(i, acceso) {
     progLavora(true);
     try {
-      const r = await json('/api/piano/terreno/applica', { piano, blocco: i, attivo: acceso, dettaglio: piano.dettaglioTerreno });
+      const r = await json('/api/piano/terreno/applica', { piano, blocco: i, attivo: acceso, dettaglio: piano.dettaglioTerreno, demSessione: piano.demSessione });
       piano = r.piano;
-      messaggio(acceso ? t('progSeguiOk', num(r.terreno.minima, 0), num(r.terreno.massima, 0),
-                          num(r.terreno.quotaDecollo, 0))
-                       : t('progSeguiVia'));
+      if (!acceso) messaggio(t('progSeguiVia'));
+      else {
+        const base = t('progSeguiOk', num(r.terreno.minima, 0), num(r.terreno.massima, 0),
+                       num(r.terreno.quotaDecollo, 0));
+        messaggio(r.terreno.dem && r.terreno.scartoM != null
+          ? `${base} · ${t('demScarto', piano.demSessione, num(r.terreno.scartoM, 1))}` : base);
+      }
       rendi(); ricalcola();
     } catch (e) {
       piano.blocchi[i].seguiTerreno = !acceso;
@@ -1339,7 +1350,7 @@
     if (!piano.blocchi.length) return;           // senza blocchi vale solo come scelta per il prossimo piano
     progLavora(true);
     try {
-      const r = await json('/api/piano/terreno/applica', { piano, attivo: acceso, dettaglio: piano.dettaglioTerreno });
+      const r = await json('/api/piano/terreno/applica', { piano, attivo: acceso, dettaglio: piano.dettaglioTerreno, demSessione: piano.demSessione });
       piano = r.piano;
       if (!acceso) { delete piano.seguiTerreno; delete piano.quotaDecollo; }
       messaggio(acceso ? t('progSeguiOk', num(r.terreno.minima, 0), num(r.terreno.massima, 0), num(r.terreno.quotaDecollo, 0))
@@ -1361,6 +1372,12 @@
     } catch (e) { $('progChiaveStato').textContent = t('errore', e.message); }
   }
 
+  $('progDem').onchange = e => {
+    piano.demSessione = e.target.value || undefined;
+    const daRifare = piano.blocchi.map((b, i) => (b.seguiTerreno ? i : -1)).filter(i => i >= 0);
+    ricalcola();
+    daRifare.forEach(i => progSeguiBlocco(i, true));
+  };
   $('progDettaglio').onchange = e => {
     piano.dettaglioTerreno = e.target.value;
     // le quote già calcolate sono a un'altra maglia: si rifanno i blocchi che seguono il terreno
@@ -1448,6 +1465,10 @@
       aggiornaCamera();
     } catch (e) { messaggio(t('errore', e.message), true); }
     try {
+      const dem = await (await api('/api/piano/terreno/dem')).json();
+      $('progDem').innerHTML = `<option value="">${t('demLibero')}</option>` + dem.map(d =>
+        `<option value="${d.id}" ${d.id === piano.demSessione ? 'selected' : ''}>` +
+        `${t('demVolo', d.nome, num(d.magliaM ?? 0, 2))}</option>`).join('');
       const dettagli = await (await api('/api/piano/terreno/dettagli')).json();
       $('progDettaglio').innerHTML = dettagli.map(d =>
         `<option value="${d.id}" ${d.id === (piano.dettaglioTerreno || 'normale') ? 'selected' : ''}>` +

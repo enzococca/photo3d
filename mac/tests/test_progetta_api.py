@@ -167,3 +167,36 @@ def test_il_dettaglio_delle_quote_si_sceglie(app, monkeypatch):
     assert esito["terreno"]["zoom"] == 15
     assert esito["piano"]["dettaglioTerreno"] == "finissimo"      # resta nel piano, anche salvandolo
     assert 15 in chieste
+
+
+def test_i_dem_dei_voli_si_elencano_e_si_usano(app, storage, monkeypatch, tmp_path):
+    """Il DEM di un volo già elaborato diventa la sorgente delle quote per il volo dopo."""
+    from tests.test_dem_locale import scrivi_dem
+    from tests.test_terreno import tegola_finta
+    assert app.get("/api/piano/terreno/dem").json() == []          # niente voli elaborati: niente DEM
+    storage.create("S-DEM", name="Tell", created_at="2026-09-18T08:00:00Z", preset="medium", device="t")
+    cartella = storage.metashape_dir("S-DEM")
+    cartella.mkdir(parents=True, exist_ok=True)
+    scrivi_dem(cartella / "dem.tif", [[250.0 + r for _ in range(30)] for r in range(30)],
+               x0=36.9530, y0=35.8320, passo=0.0002)
+    elenco = app.get("/api/piano/terreno/dem").json()
+    assert len(elenco) == 1 and elenco[0]["id"] == "S-DEM" and elenco[0]["nome"] == "Tell"
+    assert elenco[0]["inGradi"] is True and elenco[0]["magliaM"] > 0
+
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_finta(200.0))
+    piano = app.post("/api/piano/progetta", json={"area": AREA, "obiettivo": "orto", "valore": 3}).json()["piano"]
+    r = app.post("/api/piano/terreno/applica", json={"piano": piano, "demSessione": "S-DEM"})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["terreno"]["dem"]["file"].endswith("dem.tif")
+    assert d["piano"]["demSessione"] == "S-DEM"                    # resta nel piano, anche salvandolo
+    assert d["piano"]["blocchi"][0]["quote"]
+
+
+def test_un_dem_che_non_ce_lo_dice_senza_far_danni(app, storage):
+    storage.create("S-VUOTA", name="Vuota", created_at="2026-09-18T08:00:00Z", preset="medium", device="t")
+    piano = {"nome": "x", "camera": "mini4pro", "minutiBatteria": 18, "blocchi": [
+        {"tipo": "griglia", "nome": "A", "area": AREA, "quota": 50, "inclinazione": -90,
+         "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "per_punto"}]}
+    r = app.post("/api/piano/terreno/applica", json={"piano": piano, "demSessione": "S-VUOTA"})
+    assert r.status_code == 400 and "non usabile" in r.json()["detail"]

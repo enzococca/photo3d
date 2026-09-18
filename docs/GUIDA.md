@@ -321,6 +321,15 @@ non ha — in Siria la sorgente è a 30 m — ma toglie i gradini fra un waypoin
 si sentono; dove il dato è migliore (10 m negli Stati Uniti, 10–25 m in buona parte d'Europa) si
 guadagna davvero. Cambiando dettaglio i blocchi che seguono il terreno si rifanno da soli.
 
+**Il DEM dei tuoi voli.** Il menu **«Quote da»** sceglie la sorgente: le *quote libere* coprono il
+mondo a circa 30 m, ma appena hai elaborato un volo del sito compare anche **il tuo DEM**, alla
+risoluzione del rilievo — a Tell Tuqan qualche centimetro invece di trenta metri. Il primo volo lo
+fai con le quote libere; dal secondo in poi il drone può seguire il terreno **com'è fatto davvero**.
+Dove il tuo DEM non arriva si torna alle quote libere, **allineate** allo scarto misurato dove le
+due sorgenti si sovrappongono (le tegole danno quote sul livello del mare, il DEM di un volo le
+prende dal GPS delle foto: in Siria ballano una ventina di metri, e senza quell'allineamento il
+volo avrebbe un gradino a metà). Lo scarto usato viene scritto nel messaggio.
+
 **Ogni blocco decide da sé.** Dentro ogni blocco c'è la spunta **«segui il terreno»**: in un piano
 capita di volerla sulla griglia che sale sul tell e non sull'anello, che gira a quota fissa attorno
 al rilievo. Spuntandola si calcolano le quote di quel blocco soltanto, e accanto alla spunta
