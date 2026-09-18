@@ -249,4 +249,14 @@
     <string name="terreno_quota_fissa">Fixed height: %1$d m (this block does not follow the terrain)</string>
     <string name="niente_da_riprendere">Nothing to resume: no interrupted flight for this session</string>
     <string name="voce_rientro_rifiutato">Careful: the aircraft refused to return home. %1$s</string>
+    <string name="passo_collega">Connect the drone</string>
+    <string name="passo_piano">Choose the plan</string>
+    <string name="passo_piano_spiega">Fetch it from the server, import a file, or draw the area here.</string>
+    <string name="passo_regola">Adjust and check</string>
+    <string name="passo_regola_spiega">Camera angle, altitude and overlaps; below, how many shots, minutes and legs come out.</string>
+    <string name="passo_regola_riassunto">%1$d shots · %2$d min · %3$d legs</string>
+    <string name="passo_vola">Fly</string>
+    <string name="passo_vola_spiega">First “Prepare” the leg, then “Take off”. “Stop” interrupts; “Resume” restarts from where you were.</string>
+    <string name="passo_vola_opzioni">While flying</string>
+    <string name="passo_foto">Download the photos</string>
 </resources>

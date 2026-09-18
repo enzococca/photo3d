@@ -246,6 +246,20 @@ Google Earth e in QGIS.
 
 ### Pianificare dal computer
 
+**La pagina è una procedura a passi.** Si lavora dall'alto in basso, e ogni passo dice da solo a
+che punto è: una spunta verde quando è fatto, a destra il riassunto di quel che contiene, e quello
+da fare adesso è aperto ed evidenziato.
+
+1. **Dove si vola** — coordinate, «Dove sono», oppure apri un piano salvato o un file;
+2. **Con che drone** — camera, minuti per batteria, alta risoluzione;
+3. **Progetta il volo** — disegni l'area e dici che cosa vuoi ottenere (anche con l'AI);
+4. **Blocchi** — ritocchi quota, sovrapposizioni e direzione, o aggiungi blocchi a mano;
+5. **Il terreno** — guardi le quote, scegli da dove prenderle e se seguirle;
+6. **Decollo e prova** — metti il punto di decollo, i decolli per tratta, e simuli il volo;
+7. **Salva ed esporta** — il piano va sul server (da lì lo scarica il telefono) e nei file;
+8. **Copia in DJI Fly** — per volare dal telecomando con lo schermo.
+
+
 Sullo schermo grande si lavora meglio: l'app del server ha il bottone **Pianifica il volo…** (su
 Mac nella sezione «Volo del drone», su Windows e Linux nella finestra) che apre il pianificatore nel
 browser, all'indirizzo `http://127.0.0.1:8765/piano`. Sulla mappa satellitare si aggiungono
@@ -471,6 +485,14 @@ scavo **30–40 m di quota** bastano; per un tell si sale a 90–110 m, sempre s
 e l'app avvisa se si sfora.
 
 ### Far volare, una batteria alla volta
+
+**Anche sul telefono la schermata Drone è una procedura**, con cinque passi numerati che si
+spuntano man mano: **1 Collega il drone** (a destra modello e batteria), **2 Scegli il piano** (dal
+server, da file o disegnato lì; col ⛰ se segue il terreno), **3 Regola e controlla** (camera, quota,
+sovrapposizioni, e quanti scatti, minuti e tratte ne escono), **4 Vola** (Prepara → Decolla; Ferma e
+Riprendi; sotto «Mentre vola» stanno virate, segui il drone, voce e rientro automatico), **5 Scarica
+le foto**. Poi si torna alla sessione per **Invia al Mac**.
+
 
 Un volo lungo non sta in una batteria. Con **Minuti per batteria** (18 per il Mini 4 Pro: 34
 nominali, ma serve margine per andata, rientro e vento) l'app spezza il percorso in **tratte** al

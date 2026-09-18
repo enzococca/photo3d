@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -479,6 +480,12 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         TopAppBar(title = { Text(stringResource(R.string.drone)) }, actions = { TextButton(onClick = chiudi) { Text(stringResource(R.string.chiudi)) } })
     }) { pad ->
         val comandi: @Composable ColumnScope.() -> Unit = {
+            // La schermata è una procedura: cinque passi nell'ordine in cui si lavora sul campo, ognuno
+            // con la sua spunta quando è fatto. Prima era un elenco di comandi senza un prima e un dopo.
+            val collegato = stato is StatoDrone.Collegato
+            TitoloPasso(1, stringResource(R.string.passo_collega), fatto = collegato, attivo = !collegato,
+                        riassunto = (stato as? StatoDrone.Collegato)?.let { c ->
+                            c.batteria?.let { b -> "${c.modello} · $b%" } ?: c.modello } ?: "")
 
             when (val s = stato) {
                 is StatoDrone.NonConfigurato ->
@@ -497,8 +504,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     else stringResource(R.string.collegato, s.modello))
             }
 
-            HorizontalDivider()
-            Text(stringResource(R.string.piano_volo), style = MaterialTheme.typography.titleMedium)
+            TitoloPasso(2, stringResource(R.string.passo_piano), fatto = percorso != null,
+                        attivo = collegato && percorso == null,
+                        riassunto = percorso?.let { p -> p.nome + if (p.quote != null) " ⛰" else "" } ?: "")
+            Text(stringResource(R.string.passo_piano_spiega), style = MaterialTheme.typography.bodySmall)
 
             // ---- il piano: da file o disegnato qui
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -625,66 +634,16 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 Slider(value = orientamento, onValueChange = { orientamento = it }, valueRange = 0f..179f)
             }
 
+            TitoloPasso(3, stringResource(R.string.passo_regola), fatto = percorso != null && tratte.isNotEmpty(),
+                        attivo = false,
+                        riassunto = percorso?.let { p ->
+                            stringResource(R.string.passo_regola_riassunto, p.scatti(),
+                                           p.minuti().roundToInt().coerceAtLeast(1), tratte.size) } ?: "")
+            Text(stringResource(R.string.passo_regola_spiega), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.inclinazione_camera, inclinazione.toInt()),
                  style = MaterialTheme.typography.bodySmall)
             Slider(value = inclinazione, onValueChange = { inclinazione = it }, valueRange = -90f..0f)
 
-            contoRientro?.let { quanti ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.rientro_fra, quanti),
-                         color = MaterialTheme.colorScheme.error,
-                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Button(onClick = {
-                        vm.drone.annullaRientroAutomatico()
-                        voce.parla(testoRientroAnnullato)
-                    }) { Text(stringResource(R.string.rientro_annulla)) }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.rientro_soglia), style = MaterialTheme.typography.bodySmall,
-                     modifier = Modifier.weight(1f))
-                OutlinedTextField(
-                    value = sogliaRientro.toString(),
-                    onValueChange = {
-                        val n = it.filter { c -> c.isDigit() }.take(2).toIntOrNull() ?: 0
-                        sogliaRientro = n.coerceIn(0, 50)
-                        vm.drone.sogliaRientro = sogliaRientro
-                    },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.width(90.dp),
-                )
-            }
-            // Una spunta per riga: in orizzontale la colonna dei comandi è stretta e tre spunte in
-            // fila schiacciavano le scritte a una lettera per riga (visto sul campo il 2026-09-18).
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = saltaVirate, onCheckedChange = { saltaVirate = it; vm.drone.saltaVirate = it })
-                Text(stringResource(R.string.salta_virate), style = MaterialTheme.typography.bodySmall,
-                     modifier = Modifier.weight(1f))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = seguiDrone, onCheckedChange = { seguiDrone = it })
-                Text(stringResource(R.string.segui_drone), style = MaterialTheme.typography.bodySmall,
-                     modifier = Modifier.weight(1f))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = voceAttiva, onCheckedChange = { voceAttiva = it; voce.attiva = it })
-                Text(stringResource(R.string.voce_etichetta), style = MaterialTheme.typography.bodySmall,
-                     modifier = Modifier.weight(1f))
-                if (voceAttiva) {
-                    TextButton(onClick = {
-                        voce.avvia { statoVoce = it }
-                        voce.parla(provaVoceTesto)
-                        statoVoce = voce.stato
-                    }) { Text(stringResource(R.string.voce_prova)) }
-                }
-            }
-            // se la voce non è pronta si dice perché: sul campo taceva e non si capiva se fosse
-            // spenta, senza sintetizzatore o col volume multimediale a zero
-            if (voceAttiva && statoVoce != StatoVoce.PRONTA) {
-                Text(spiegaVoce(contesto, statoVoce), style = MaterialTheme.typography.bodySmall,
-                     color = MaterialTheme.colorScheme.error)
-            }
             if (stato is StatoDrone.Collegato && vm.drone.haVideo) {
                 Row(verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -775,8 +734,12 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                       style = MaterialTheme.typography.bodySmall)
 
             // ---- il volo, tratta per tratta
-            HorizontalDivider()
-            Text(stringResource(R.string.volo), style = MaterialTheme.typography.titleMedium)
+            TitoloPasso(4, stringResource(R.string.passo_vola), fatto = missione.fase == FaseMissione.FINITA,
+                        attivo = collegato && percorso != null && missione.fase != FaseMissione.FINITA,
+                        riassunto = if (missione.fase != FaseMissione.NESSUNA)
+                            stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti)
+                        else "")
+            Text(stringResource(R.string.passo_vola_spiega), style = MaterialTheme.typography.bodySmall)
             tratta?.let { t ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(enabled = trattaScelta > 1, onClick = { trattaScelta -= 1 }) { Text("◀") }
@@ -836,8 +799,67 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                        onClick = { riprendiOra() }) { Text(stringResource(R.string.riprendi_volo)) }
             }
 
-            HorizontalDivider()
-            Text(stringResource(R.string.foto), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.passo_vola_opzioni), style = MaterialTheme.typography.labelLarge)
+            contoRientro?.let { quanti ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.rientro_fra, quanti),
+                         color = MaterialTheme.colorScheme.error,
+                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Button(onClick = {
+                        vm.drone.annullaRientroAutomatico()
+                        voce.parla(testoRientroAnnullato)
+                    }) { Text(stringResource(R.string.rientro_annulla)) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.rientro_soglia), style = MaterialTheme.typography.bodySmall,
+                     modifier = Modifier.weight(1f))
+                OutlinedTextField(
+                    value = sogliaRientro.toString(),
+                    onValueChange = {
+                        val n = it.filter { c -> c.isDigit() }.take(2).toIntOrNull() ?: 0
+                        sogliaRientro = n.coerceIn(0, 50)
+                        vm.drone.sogliaRientro = sogliaRientro
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(90.dp),
+                )
+            }
+            // Una spunta per riga: in orizzontale la colonna dei comandi è stretta e tre spunte in
+            // fila schiacciavano le scritte a una lettera per riga (visto sul campo il 2026-09-18).
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = saltaVirate, onCheckedChange = { saltaVirate = it; vm.drone.saltaVirate = it })
+                Text(stringResource(R.string.salta_virate), style = MaterialTheme.typography.bodySmall,
+                     modifier = Modifier.weight(1f))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = seguiDrone, onCheckedChange = { seguiDrone = it })
+                Text(stringResource(R.string.segui_drone), style = MaterialTheme.typography.bodySmall,
+                     modifier = Modifier.weight(1f))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = voceAttiva, onCheckedChange = { voceAttiva = it; voce.attiva = it })
+                Text(stringResource(R.string.voce_etichetta), style = MaterialTheme.typography.bodySmall,
+                     modifier = Modifier.weight(1f))
+                if (voceAttiva) {
+                    TextButton(onClick = {
+                        voce.avvia { statoVoce = it }
+                        voce.parla(provaVoceTesto)
+                        statoVoce = voce.stato
+                    }) { Text(stringResource(R.string.voce_prova)) }
+                }
+            }
+            // se la voce non è pronta si dice perché: sul campo taceva e non si capiva se fosse
+            // spenta, senza sintetizzatore o col volume multimediale a zero
+            if (voceAttiva && statoVoce != StatoVoce.PRONTA) {
+                Text(spiegaVoce(contesto, statoVoce), style = MaterialTheme.typography.bodySmall,
+                     color = MaterialTheme.colorScheme.error)
+            }
+
+            TitoloPasso(5, stringResource(R.string.passo_foto), fatto = false,
+                        attivo = missione.fase == FaseMissione.FINITA || missione.fase == FaseMissione.INTERROTTA,
+                        riassunto = scarico?.let { (fatte, totali) -> "$fatte / $totali" } ?: "")
             Text(stringResource(R.string.piano_facoltativo),
                  style = MaterialTheme.typography.bodySmall)
             scarico?.let { (fatte, totali) ->
@@ -1130,3 +1152,33 @@ private fun DatoVolo(etichetta: String, valore: String, allarme: Boolean = false
         Text(valore, style = MaterialTheme.typography.titleMedium, color = if (allarme) Color(0xFFFF6E6E) else Color.White)
     }
 }
+
+/**
+ * Il titolo di un passo della procedura: il numero in un cerchio, il nome, a destra che cosa c'è
+ * dentro e la spunta quando è fatto. Il passo da fare adesso ha il numero acceso.
+ */
+@Composable
+private fun TitoloPasso(numero: Int, titolo: String, fatto: Boolean, attivo: Boolean, riassunto: String) {
+    val sfondo = when {
+        fatto -> Color(0xFF2E7D32)
+        attivo -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
+    Column {
+        HorizontalDivider()
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(26.dp).clip(androidx.compose.foundation.shape.CircleShape).background(sfondo),
+                contentAlignment = Alignment.Center) {
+                Text(if (fatto) "✓" else numero.toString(), color = Color.White,
+                     style = MaterialTheme.typography.labelLarge)
+            }
+            Text(titolo, style = MaterialTheme.typography.titleMedium)
+            Text(riassunto, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                 textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        }
+    }
+}
+

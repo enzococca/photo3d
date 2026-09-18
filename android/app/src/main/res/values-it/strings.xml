@@ -249,4 +249,14 @@
     <string name="terreno_quota_fissa">Quota fissa: %1$d m (questo blocco non segue il terreno)</string>
     <string name="niente_da_riprendere">Niente da riprendere: per questa sessione non risulta un volo interrotto</string>
     <string name="voce_rientro_rifiutato">Attenzione: il drone ha rifiutato il rientro. %1$s</string>
+    <string name="passo_collega">Collega il drone</string>
+    <string name="passo_piano">Scegli il piano</string>
+    <string name="passo_piano_spiega">Scaricalo dal server, importa un file, oppure disegna qui l’area.</string>
+    <string name="passo_regola">Regola e controlla</string>
+    <string name="passo_regola_spiega">Inclinazione della camera, quota e sovrapposizioni; sotto, quanti scatti, minuti e tratte ne escono.</string>
+    <string name="passo_regola_riassunto">%1$d scatti · %2$d min · %3$d tratte</string>
+    <string name="passo_vola">Vola</string>
+    <string name="passo_vola_spiega">Prima «Prepara» la tratta, poi «Decolla». «Ferma» interrompe; «Riprendi» riparte da dove eri.</string>
+    <string name="passo_vola_opzioni">Mentre vola</string>
+    <string name="passo_foto">Scarica le foto</string>
 </resources>
