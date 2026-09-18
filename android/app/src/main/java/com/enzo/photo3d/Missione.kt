@@ -139,7 +139,7 @@ private const val SECONDI_PER_SVOLTA = 4.0
 const val MAX_PUNTI_PER_TRATTA = 100
 
 /** Cose che possono rovinare il volo e vanno dette prima di decollare. */
-enum class Avviso { QUOTA_OLTRE_120, VELOCITA_RIDOTTA, PIU_TRATTE, PUNTI_POCHI }
+enum class Avviso { QUOTA_OLTRE_120, TERRENO_OLTRE_120, VELOCITA_RIDOTTA, PIU_TRATTE, PUNTI_POCHI }
 
 /**
  * Un percorso da volare: i punti, la quota sul decollo, l'inclinazione della camera, la velocità
@@ -222,7 +222,13 @@ data class Percorso(
     fun batterie(minutiBatteria: Double): Double = minuti() / max(minutiBatteria, 1.0)
 
     fun avvisi(minutiBatteria: Double): List<Avviso> = buildList {
-        if (quotaMassima > 120.0) add(Avviso.QUOTA_OLTRE_120)
+        // Seguendo il terreno la distanza dal suolo resta quella voluta: il limite di legge (dal
+        // suolo) è rispettato, ma un DJI di serie non sale oltre 120 m SOPRA IL DECOLLO. Va detto
+        // in un altro modo, perché il rimedio è un altro: alzare il limite nel drone.
+        if (quoteValide != null) {
+            if (quotaMassima > 120.0) add(Avviso.TERRENO_OLTRE_120)
+            if (quota > 120.0) add(Avviso.QUOTA_OLTRE_120)
+        } else if (quota > 120.0) add(Avviso.QUOTA_OLTRE_120)
         if (velocitaEffettiva < velocita - 0.05) add(Avviso.VELOCITA_RIDOTTA)
         if (tratte(minutiBatteria).size > 1) add(Avviso.PIU_TRATTE)
         if (punti.size < 2) add(Avviso.PUNTI_POCHI)

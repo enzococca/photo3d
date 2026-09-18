@@ -259,4 +259,5 @@
     <string name="passo_vola_spiega">First “Prepare” the leg, then “Take off”. “Stop” interrupts; “Resume” restarts from where you were.</string>
     <string name="passo_vola_opzioni">While flying</string>
     <string name="passo_foto">Download the photos</string>
+    <string name="avviso_terreno_120">Following the terrain this leg climbs to %1$d m above take-off: a stock drone stops at 120. Raise the max altitude in DJI Fly (Safety), or take off from higher up.</string>
 </resources>

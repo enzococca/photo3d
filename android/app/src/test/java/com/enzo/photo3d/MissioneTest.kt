@@ -409,9 +409,15 @@ class MissioneTest {
         val meta = aTempo.daRipresa(10, doveEra = interpola(punti[10], punti[11], 0.9), margineMetri = 20.0)
         assertEquals(meta.punti.size, meta.quote!!.size)
         assertTrue(meta.quote!!.first() > 70.0 && meta.quote!!.first() < 71.0)
-        // sopra i 120 m l'avviso scatta sulla quota più alta, non su quella nominale
-        assertTrue(Percorso(nome = "alta", punti = punti.take(3), quota = 60.0, quote = listOf(60.0, 90.0, 130.0),
-                            passoFoto = 20.0).avvisi(18.0).contains(Avviso.QUOTA_OLTRE_120))
+        // seguendo il terreno oltre i 120 m SOPRA IL DECOLLO l'avviso è un altro: la legge (dal suolo)
+        // è rispettata, ma il drone di serie lì non sale, e il rimedio è alzare il suo limite
+        val salita = Percorso(nome = "alta", punti = punti.take(3), quota = 60.0, quote = listOf(60.0, 90.0, 130.0),
+                              passoFoto = 20.0).avvisi(18.0)
+        assertTrue(salita.contains(Avviso.TERRENO_OLTRE_120))
+        assertTrue(!salita.contains(Avviso.QUOTA_OLTRE_120))
+        // un volo piano a 130 m invece è proprio oltre la legge
+        assertTrue(Percorso(nome = "piano", punti = punti.take(3), quota = 130.0, passoFoto = 20.0)
+                       .avvisi(18.0).contains(Avviso.QUOTA_OLTRE_120))
     }
 
     @Test

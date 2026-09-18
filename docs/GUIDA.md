@@ -344,6 +344,15 @@ due sorgenti si sovrappongono (le tegole danno quote sul livello del mare, il DE
 prende dal GPS delle foto: in Siria ballano una ventina di metri, e senza quell'allineamento il
 volo avrebbe un gradino a metà). Lo scarto usato viene scritto nel messaggio.
 
+**Il limite dei 120 m e il terreno che sale.** I 120 m di legge sono **dal suolo**, e seguendo il
+terreno la distanza dal suolo resta quella che hai chiesto. Ma le quote del file si contano **dal
+decollo**: su un terreno che sale di 80 m, per stare a 60 m dal suolo servono 140 m sopra il
+decollo. Un DJI di serie però **non sale oltre 120 m sopra il decollo**, e se quel limite resta
+com'è il drone si ferma lì — cioè lassù passa più vicino al suolo del previsto. Il pianificatore te
+lo dice coi numeri («sale fino a 136 m; col limite di serie passerebbe a 44 m dal suolo») e in rosso
+se la distanza scenderebbe sotto i 20 m. I rimedi sono due: alzare l'**altezza massima** in DJI Fly
+(Sicurezza), oppure **decollare da più in alto**, così tutte le quote si abbassano.
+
 **Ogni blocco decide da sé.** Dentro ogni blocco c'è la spunta **«segui il terreno»**: in un piano
 capita di volerla sulla griglia che sale sul tell e non sull'anello, che gira a quota fissa attorno
 al rilievo. Spuntandola si calcolano le quote di quel blocco soltanto, e accanto alla spunta

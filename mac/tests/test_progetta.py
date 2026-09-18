@@ -83,9 +83,14 @@ def test_la_quota_di_ogni_punto_tiene_la_distanza_dal_suolo(monkeypatch):
     assert quote == [80.0, 95.0, 110.0]
     # senza dato del terreno si resta alla quota nominale, non si inventa
     assert progetta.quote_che_seguono_il_terreno([(0, 0)], 80.0, 250.0, [None]) == [80.0]
-    # e non si sfora mai il tetto né si scende troppo
+    # Il terreno sale di 50 m: per restare a 100 m DAL SUOLO servono 150 m sopra il decollo, e si
+    # danno. Tagliare a 120 vorrebbe dire volare a 70 m dal suolo invece di 100 — e su una salita
+    # più forte finire sotto il livello del terreno. In basso invece si resta sopra il minimo:
+    # volare più alti del voluto non fa danni.
     alte = progetta.quote_che_seguono_il_terreno([(0, 0), (0, 0)], 100.0, 250.0, [300.0, 100.0])
-    assert alte == [progetta.QUOTA_MASSIMA, progetta.QUOTA_MINIMA]
+    assert alte == [150.0, progetta.QUOTA_MINIMA]
+    # il solo tetto è quello tecnico del drone
+    assert progetta.quote_che_seguono_il_terreno([(0, 0)], 100.0, 0.0, [900.0]) == [progetta.TETTO_SUL_DECOLLO]
 
 
 def test_il_piano_che_segue_il_terreno_da_una_quota_a_ogni_waypoint(monkeypatch):
@@ -133,7 +138,9 @@ def test_i_numeri_del_blocco_dicono_fin_dove_si_sale():
     p = pv.Percorso(nome="salita", punti=[(35.82, 36.95), (35.83, 36.95)], quota=60.0, quote=[60.0, 130.0])
     dati = p.json(18.0, pv.camera("mini4pro"), alta=True)
     assert dati["seguiTerreno"] is True and dati["quotaMin"] == 60.0 and dati["quotaMax"] == 130.0
-    assert "quota_oltre_120" in dati["avvisi"]          # il tetto guarda la quota più alta davvero volata
+    # seguendo il terreno la distanza dal suolo è quella voluta: l'avviso non è «oltre la legge»
+    # ma «il drone di serie non sale così»
+    assert "terreno_oltre_120" in dati["avvisi"] and "quota_oltre_120" not in dati["avvisi"]
 
 
 # ---- i decolli per tratta e il terreno
@@ -206,3 +213,21 @@ def test_un_decollo_spostato_dopo_non_si_usa_finche_non_e_rimisurato(monkeypatch
     assert non_toccata == piano["blocchi"][0]["quote"][:len(non_toccata)]
     assert non_toccata != corretta
     assert progetta.decolli_da_rimisurare(piano) is True
+
+
+def test_se_il_piano_sale_oltre_il_limite_di_serie_lo_si_dice_coi_numeri():
+    """Un DJI di serie si ferma a 120 m sopra il decollo. Se il piano chiede di più va detto, e va
+    detto quanto resterebbe dal suolo lasciando il limite com'è."""
+    # terreno che sale di 80 m, distanza voluta 60: servono 140 m sul decollo
+    avvisi = progetta.avvisi_di_quota([60.0, 100.0, 140.0], [250.0, 290.0, 330.0], 250.0)
+    assert len(avvisi) == 1
+    a = avvisi[0]
+    assert a["tipo"] == "oltre_limite_di_serie" and a["quotaMassima"] == 140.0
+    assert a["dalSuoloSeNonAlzi"] == 40.0          # a 120 m sul decollo, lassù resterebbero 40 m dal suolo
+    assert a["pericolo"] is False
+    # una salita di 130 m: a 120 sul decollo si sarebbe SOTTO il terreno
+    grave = progetta.avvisi_di_quota([60.0, 190.0], [250.0, 380.0], 250.0)[0]
+    assert grave["dalSuoloSeNonAlzi"] == -10.0 and grave["pericolo"] is True
+    # sotto il limite non si dice niente
+    assert progetta.avvisi_di_quota([60.0, 95.0], [250.0, 285.0], 250.0) == []
+    assert progetta.avvisi_di_quota([], [], 250.0) == []

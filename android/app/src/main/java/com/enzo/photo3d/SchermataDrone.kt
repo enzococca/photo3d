@@ -720,13 +720,16 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 p.avvisi(minutiPerBatteria).forEach { avviso ->
                     Text(when (avviso) {
                             Avviso.QUOTA_OLTRE_120 -> stringResource(R.string.avviso_quota)
+                            Avviso.TERRENO_OLTRE_120 -> stringResource(R.string.avviso_terreno_120,
+                                                                       p.quotaMassima.roundToInt())
                             Avviso.VELOCITA_RIDOTTA -> stringResource(R.string.avviso_velocita,
                                 Wpml.num(p.intervallo ?: p.intervalloMinimo),
                                 String.format(Locale.getDefault(), "%.1f", p.velocitaEffettiva))
                             Avviso.PIU_TRATTE -> stringResource(R.string.avviso_tratte, tratte.size)
                             Avviso.PUNTI_POCHI -> stringResource(R.string.avviso_punti)
                          },
-                         color = if (avviso == Avviso.QUOTA_OLTRE_120) MaterialTheme.colorScheme.error
+                         color = if (avviso == Avviso.QUOTA_OLTRE_120 || avviso == Avviso.TERRENO_OLTRE_120)
+                                     MaterialTheme.colorScheme.error
                                  else MaterialTheme.colorScheme.tertiary,
                          style = MaterialTheme.typography.bodySmall)
                 }

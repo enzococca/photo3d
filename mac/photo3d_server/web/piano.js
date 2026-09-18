@@ -33,6 +33,12 @@
     waypoint: ['waypoint', 'waypoints'], ogni: ['Scatto ogni %1 s a %2 m/s, una foto ogni %3 m', 'A shot every %1 s at %2 m/s, one photo every %3 m'],
     unoPerPunto: ['Uno scatto per punto a %1 m/s', 'One shot per point at %1 m/s'],
     quota_oltre_120: ['Quota sopra i 120 m dal terreno: oltre il limite normativo.', 'Altitude above 120 m AGL: over the legal ceiling.'],
+    terreno_oltre_120: ['Seguendo il terreno si sale oltre 120 m sopra il decollo: il drone di serie si ferma lì. Alza l’altezza massima in DJI Fly (Sicurezza) o decolla da più in alto.',
+                        'Following the terrain climbs past 120 m above take-off: a stock drone stops there. Raise the max altitude in DJI Fly (Safety) or take off from higher up.'],
+    terrenoLimite: ['⚠ Il piano sale fino a %1 m sopra il decollo; il drone di serie si ferma a 120. Se non alzi il limite, lassù passerebbe a %2 m dal suolo.',
+                    '⚠ The plan climbs to %1 m above take-off; a stock drone stops at 120. If you leave the limit, up there it would pass %2 m above ground.'],
+    terrenoPericolo: ['⛔ PERICOLO: il piano sale fino a %1 m sopra il decollo. Col limite di serie a 120 m il drone passerebbe a %2 m dal suolo: alza l’altezza massima in DJI Fly o decolla da più in alto, prima di volare.',
+                      '⛔ DANGER: the plan climbs to %1 m above take-off. With the stock 120 m limit the drone would pass %2 m above ground: raise the max altitude in DJI Fly or take off from higher up before flying.'],
     velocita_ridotta: ['La camera non scatta più spesso: velocità ridotta.', 'The camera cannot shoot faster: speed reduced.'],
     piu_tratte: ['Non sta in una batteria: diviso in più tratte.', 'Does not fit one battery: split into legs.'],
     punti_pochi: ['Disegna l’area: servono almeno tre angoli.', 'Draw the area: at least three corners.'],
@@ -1379,8 +1385,15 @@
       else {
         const base = t('progSeguiOk', num(r.terreno.minima, 0), num(r.terreno.massima, 0),
                        num(r.terreno.quotaDecollo, 0));
-        messaggio(r.terreno.dem && r.terreno.scartoM != null
-          ? `${base} · ${t('demScarto', piano.demSessione, num(r.terreno.scartoM, 1))}` : base);
+        const limite = (r.terreno.avvisi || []).find(a => a.tipo === 'oltre_limite_di_serie');
+        if (limite) {
+          // la sicurezza passa davanti a tutto il resto: si dice coi numeri, e in rosso
+          messaggio(t(limite.pericolo ? 'terrenoPericolo' : 'terrenoLimite', num(limite.quotaMassima, 0),
+                      limite.dalSuoloSeNonAlzi == null ? '?' : num(limite.dalSuoloSeNonAlzi, 0)), true);
+        } else {
+          messaggio(r.terreno.dem && r.terreno.scartoM != null
+            ? `${base} · ${t('demScarto', piano.demSessione, num(r.terreno.scartoM, 1))}` : base);
+        }
       }
       rendi(); ricalcola();
     } catch (e) {

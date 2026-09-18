@@ -346,7 +346,14 @@ class Percorso:
 
     def avvisi(self, minuti_batteria: float) -> list[str]:
         a = []
-        if self.quota_massima > 120:
+        if self.quote:
+            # seguendo il terreno la distanza dal suolo resta quella voluta: il problema non è la
+            # legge, è che un DJI di serie non sale oltre 120 m sopra il decollo
+            if self.quota_massima > 120:
+                a.append("terreno_oltre_120")
+            if self.quota > 120:
+                a.append("quota_oltre_120")
+        elif self.quota > 120:
             a.append("quota_oltre_120")
         if self.velocita_effettiva < self.velocita - 0.05:
             a.append("velocita_ridotta")
@@ -1057,7 +1064,7 @@ def decollo_del_piano(piano: dict) -> Optional[Punto]:
 
 # I limiti dentro cui restano le quote di un volo che segue il terreno.
 QUOTA_MINIMA_VOLO = 10.0
-QUOTA_MASSIMA_VOLO = 120.0
+QUOTA_MASSIMA_VOLO = 500.0      # il tetto tecnico: i 120 m di legge sono dal suolo, non dal decollo
 
 
 def _riferito_al_suo_decollo(p: Percorso, piano: dict, chiave: str, decollo: Optional[Punto]) -> Percorso:

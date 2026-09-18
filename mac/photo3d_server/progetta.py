@@ -16,6 +16,13 @@ from . import terreno
 # La quota massima consentita in Europa senza autorizzazioni, e quella sotto cui non si progetta.
 QUOTA_MASSIMA = 120.0
 QUOTA_MINIMA = 10.0
+# Il limite dei 120 m è DAL SUOLO, non dal decollo. Seguendo un terreno che sale, la quota sopra il
+# decollo può e deve superarli: tagliarla lì vorrebbe dire volare più vicino al suolo del voluto, e
+# su una salita forte perfino sotto il livello del terreno. Il tetto qui è quello tecnico dei DJI.
+TETTO_SUL_DECOLLO = 500.0
+# Di serie però un DJI non sale oltre 120 m sopra il decollo: va detto, e va detto quanto resterebbe
+# dal suolo se quel limite non venisse alzato.
+LIMITE_DI_SERIE = 120.0
 
 OBIETTIVI = [
     {"id": "orto", "nome": "Ortofoto", "descrizione": "Una foto piana e georiferita: la risoluzione è il GSD.",
@@ -92,7 +99,7 @@ def quote_che_seguono_il_terreno(punti: list[pv.Punto], agl: float, quota_decoll
             fuori.append(agl)
             continue
         h = agl + (suolo - quota_decollo)
-        fuori.append(round(min(QUOTA_MASSIMA, max(QUOTA_MINIMA, h)), 1))
+        fuori.append(round(min(TETTO_SUL_DECOLLO, max(QUOTA_MINIMA, h)), 1))
     return fuori
 
 
@@ -164,6 +171,27 @@ def progetta(area: list[pv.Punto], id_obiettivo: str, valore: float, camera: str
         motivi.append("Sono tante batterie: conviene restringere l'area, accettare un GSD più grosso "
                       "o dividere il lavoro in più giornate.")
     return {"piano": piano, "motivi": motivi, "conti": conti, "gsd": round(gsd_reale, 2), "quota": quota}
+
+
+def avvisi_di_quota(quote: list[float], suoli: list[Optional[float]], suolo_decollo: float) -> list[dict]:
+    """Che cosa va detto prima di volare un piano che segue il terreno.
+
+    Un DJI di serie non sale oltre 120 m sopra il decollo. Se il piano chiede di più e quel limite
+    non viene alzato, il drone si ferma lì — e su una salita vuol dire passare più vicino al suolo,
+    o non passare affatto. Qui si dice quanto sale il piano e quanto resterebbe dal suolo.
+    """
+    if not quote:
+        return []
+    massima = max(quote)
+    if massima <= LIMITE_DI_SERIE:
+        return []
+    distanze = [min(q, LIMITE_DI_SERIE) - (s - suolo_decollo)
+                for q, s in zip(quote, suoli) if s is not None]
+    minima = min(distanze) if distanze else None
+    avviso = {"tipo": "oltre_limite_di_serie", "quotaMassima": round(massima, 1),
+              "limite": LIMITE_DI_SERIE, "dalSuoloSeNonAlzi": None if minima is None else round(minima, 1)}
+    avviso["pericolo"] = minima is not None and minima < 20.0
+    return [avviso]
 
 
 def scarto_fra_sorgenti(punti: list[pv.Punto], dem, z: int, quanti: int = 12) -> Optional[float]:
@@ -254,6 +282,7 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
     else:
         da_fare = [i for i, b in enumerate(blocchi) if pv.attivo(b)]
     tutte: list[float] = []
+    suoli_visti: list[Optional[float]] = []
     punti = 0
     for i in da_fare:
         b = blocchi[i]
@@ -265,6 +294,7 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
         b["quote"] = quote
         b["seguiTerreno"] = True
         tutte += quote
+        suoli_visti += suolo
         punti += len(p.punti)
     if not tutte:
         raise ValueError("nessun blocco da far seguire al terreno")
@@ -282,7 +312,8 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
         if q is not None:
             suolo_decolli[chiave] = {"punto": [punto[0], punto[1]], "suolo": round(q, 1)}
     piano["suoloDecolli"] = suolo_decolli
-    esito = {"punti": punti, "blocchi": len(da_fare), "quotaDecollo": round(suolo_decollo, 1),
+    avvisi = avvisi_di_quota(tutte, suoli_visti, suolo_decollo)
+    esito = {"avvisi": avvisi, "punti": punti, "blocchi": len(da_fare), "quotaDecollo": round(suolo_decollo, 1),
              "minima": round(min(tutte), 1), "massima": round(max(tutte), 1), "zoom": z,
              "magliaM": round(terreno.metri_per_pixel(z, riferimento[0]), 1)}
     if dem is not None:
