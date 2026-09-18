@@ -1010,7 +1010,12 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         piano.setdefault("nome", id_piano)
         try:
             terreno_rifatto = _quote_in_ordine(piano)
-            return {"id": piani.salva(piano), "terreno": terreno_rifatto, "piano": piano}
+            risposta = {"id": piani.salva(piano)}
+            # solo se c'era qualcosa da rifare: la risposta di sempre resta quella che i telefoni
+            # conoscono, e la pagina riceve il piano sistemato quando serve
+            if terreno_rifatto["rifatti"] or terreno_rifatto["falliti"]:
+                risposta.update({"terreno": terreno_rifatto, "piano": piano})
+            return risposta
         except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
             raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
 

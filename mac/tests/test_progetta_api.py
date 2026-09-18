@@ -255,5 +255,5 @@ def test_le_quote_in_ordine_non_si_toccano(app, monkeypatch):
                      json={"piano": {"nome": "ok", "camera": "mini4pro", "blocchi": [blocco]}, "blocco": 0}).json()["piano"]
     prima = list(piano["blocchi"][0]["quote"])
     d = app.put("/api/piani/ok", json=piano).json()
-    assert d["terreno"] == {"rifatti": [], "falliti": []}
-    assert d["piano"]["blocchi"][0]["quote"] == prima
+    assert d == {"id": "ok"}                       # niente da rifare: la risposta di sempre
+    assert app.get("/api/piani/ok").json()["blocchi"][0]["quote"] == prima
