@@ -162,6 +162,32 @@
     s_duplica: ['Copia il blocco con gli stessi parametri: comodo per la stessa area a un’altra quota o inclinazione', 'Copies the block with the same parameters: handy for the same area at another altitude or pitch'],
     s_togli: ['Elimina il blocco dal piano', 'Removes the block from the plan'],
     s_stats: ['Scatti, minuti e batterie di questo blocco; le tratte sono i pezzi che stanno in una batteria', 'Shots, minutes and batteries of this block; legs are the pieces that fit one battery'],
+    // la procedura a passi
+    passiSpiega: ['Segui i passi dall’alto in basso: quello da fare adesso è aperto, quelli fatti hanno la spunta.',
+                  'Follow the steps top to bottom: the one to do now is open, the done ones are ticked.'],
+    passo1: ['Dove si vola', 'Where to fly'],
+    passo1Spiega: ['Porta la mappa sul sito: scrivi le coordinate, usa la tua posizione, oppure apri un piano o un file che hai già.',
+                   'Bring the map to the site: type the coordinates, use your position, or open a plan or a file you already have.'],
+    passo2: ['Con che drone', 'Which drone'],
+    passo2Spiega: ['Il drone decide impronta a terra, dettaglio e quanto dura una batteria.',
+                   'The drone sets the ground footprint, the detail and how long a battery lasts.'],
+    passo4Spiega: ['Ogni blocco è un pezzo di volo: ritocca quota, sovrapposizioni e direzione, o aggiungine a mano.',
+                   'Each block is a piece of flight: adjust altitude, overlaps and direction, or add more by hand.'],
+    passo5: ['Il terreno', 'The terrain'],
+    passo5Spiega: ['Se il terreno sale e scende, il drone può seguirlo per tenere lo stesso dettaglio. Guarda le quote prima di fidartene.',
+                   'If the ground rises and falls, the drone can follow it to keep the same detail. Look at the elevations before trusting them.'],
+    progSeguiTutto: ['segui il terreno su tutti i blocchi', 'follow the terrain on every block'],
+    passo6: ['Decollo e prova', 'Take-off and rehearsal'],
+    passo6Spiega: ['Metti il punto di decollo e guarda il volo prima di farlo: tratta per tratta, con scatti e cambi batteria.',
+                   'Set the take-off point and watch the flight before flying it: leg by leg, with shots and battery swaps.'],
+    passo7: ['Salva ed esporta', 'Save and export'],
+    passo7Spiega: ['Salvato sul server, il piano lo scarica il telefono con «Piano dal server». I file servono per DJI Fly, Google Earth, QGIS e per la scheda da stampare.',
+                   'Once saved on the server the phone fetches the plan with “Plan from the server”. The files are for DJI Fly, Google Earth, QGIS and the printable sheet.'],
+    r_dove: ['%1, %2', '%1, %2'], r_blocchi: ['%1 blocchi · %2 scatti · %3 batterie', '%1 blocks · %2 shots · %3 batteries'],
+    r_terrenoSi: ['%1 blocchi lo seguono', '%1 blocks follow it'], r_terrenoNo: ['quota fissa', 'fixed height'],
+    r_decolloSi: ['decollo messo · %1 tratte', 'take-off set · %1 legs'], r_decolloNo: ['manca il decollo', 'no take-off yet'],
+    r_salvato: ['salvato', 'saved'], r_daSalvare: ['da salvare', 'not saved'], r_area: ['area disegnata', 'area drawn'],
+    r_niente: ['da fare', 'to do'],
     // progettista: dagli obiettivi al volo, col terreno e con l'AI
     progTitolo: ['Progetta il volo', 'Design the flight'], progArea: ['Disegna l’area', 'Draw the area'],
     progSpiega: ['Dì che cosa vuoi ottenere: quota, sovrapposizioni e passate le sceglie il programma, e ti dice perché.',
@@ -510,6 +536,7 @@
   let attesa = null;
   let rifaccioTerreno = false;     // evita di rincorrersi: rifare le quote ricalcola, e ricalcolare le rifà
   function ricalcola() {
+    if (typeof pianoSalvato !== 'undefined') pianoSalvato = false;
     if (sim.attiva) fermaSim();
     localStorage.setItem('photo3d.piano.bozza', JSON.stringify(piano));
     disegna();
@@ -1420,6 +1447,47 @@
     catch (e) { $('progChiaveStato').textContent = t('errore', e.message); }
   };
 
+  // ---------------------------------------------------------------- la procedura a passi
+  // Ogni passo dice da solo a che punto è: una spunta quando è fatto, una riga che riassume che
+  // cosa c'è dentro, e all'apertura si spalanca il primo che resta da fare.
+  let pianoSalvato = false;
+  function statoPassi() {
+    const conGeometria = piano.blocchi.filter(b => (b.area || []).length >= 3 || b.centro || (b.punti || []).length >= 2);
+    const tot = risultato && risultato.totale;
+    const c = mappa.getCenter();
+    const seguono = piano.blocchi.filter(b => b.seguiTerreno && b.quote).length;
+    const cam = camere.find(x => x.id === piano.camera);
+    return [
+      { id: 'passo1', fatto: mappa.getZoom() >= 12 || conGeometria.length > 0,
+        riassunto: mappa.getZoom() >= 12 ? t('r_dove', num(c.lat, 4), num(c.lng, 4)) : t('r_niente') },
+      { id: 'passo2', fatto: true, riassunto: cam ? `${cam.nome} · ${piano.minutiBatteria} min` : '' },
+      { id: 'progetto', fatto: conGeometria.length > 0, riassunto: conGeometria.length ? t('r_area') : t('r_niente') },
+      { id: 'passo4', fatto: !!tot && tot.scatti > 0,
+        riassunto: tot && tot.scatti > 0 ? t('r_blocchi', tot.blocchi, tot.scatti, num(tot.batterie)) : t('r_niente') },
+      { id: 'passo5', fatto: seguono > 0, facoltativo: true,
+        riassunto: seguono ? t('r_terrenoSi', seguono) : t('r_terrenoNo') },
+      { id: 'simulazione', fatto: !!piano.decollo,
+        riassunto: piano.decollo ? t('r_decolloSi', tot ? tot.tratte : 0) : t('r_decolloNo') },
+      { id: 'passo7', fatto: pianoSalvato, riassunto: pianoSalvato ? t('r_salvato') : t('r_daSalvare') },
+      { id: 'djifly', fatto: false, facoltativo: true, riassunto: '' },
+    ];
+  }
+  function aggiornaPassi(apriIlPrimo = false) {
+    const passi = statoPassi();
+    const primoDaFare = passi.find(p => !p.fatto && !p.facoltativo);
+    passi.forEach((p, k) => {
+      const el = $(p.id);
+      if (!el) return;
+      el.classList.toggle('fatto', p.fatto);
+      el.classList.toggle('daFare', primoDaFare === p);
+      const r = $('riassunto' + (k + 1));
+      if (r) r.textContent = p.riassunto;
+      if (apriIlPrimo) el.open = primoDaFare ? primoDaFare === p : p.id === 'passo7';
+    });
+  }
+  document.addEventListener('piano-ricalcolato', () => aggiornaPassi());
+  mappa.on('moveend', () => aggiornaPassi());
+
   // ---------------------------------------------------------------- piani sul server
   async function elencaSalvati() {
     try {
@@ -1446,6 +1514,7 @@
     try {
       const r = await json('/api/piani/' + encodeURIComponent(piano.nome.trim()), piano, 'PUT');
       if (r.piano) { piano = r.piano; rendi(); }
+      pianoSalvato = true; aggiornaPassi();
       const rifatti = (r.terreno && r.terreno.rifatti || []).length;
       const falliti = (r.terreno && r.terreno.falliti || []);
       messaggio(falliti.length ? t('salvatoSenzaTerreno', r.id, falliti[0].motivo)
@@ -1464,6 +1533,7 @@
       $('alta').checked = !!piano.alta; $('camera').value = piano.camera || 'mini4pro'; aggiornaCamera();
       scelto = piano.blocchi.length ? 0 : -1; modoMappa = null; istruzione();
       rendi(); ricalcola(); inquadra();
+      setTimeout(() => { pianoSalvato = true; aggiornaPassi(true); }, 600);
     } catch (e) { messaggio(t('errore', e.message), true); }
   };
   $('elimina').onclick = async () => {
@@ -1504,5 +1574,6 @@
     rendi();
     ricalcola();
     if (piano.blocchi.length) inquadra();
+    setTimeout(() => aggiornaPassi(true), 600);      // dopo il primo calcolo: si apre il passo da fare
   })();
 })();

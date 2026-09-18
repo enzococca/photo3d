@@ -91,3 +91,25 @@ h3 { font-size: 13px; margin: 8px 0 0; }
 .isoipsa-etichetta { background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 3px;
   font-size: 10px; padding: 0 3px; box-shadow: none; }
 .isoipsa-etichetta::before { display: none; }
+
+/* ---- la procedura a passi: si lavora dall'alto in basso, il passo da fare è aperto */
+#pannello > header p { margin: 0 0 4px; }
+.passo { border: 1px solid var(--bordo); border-radius: 10px; background: var(--scheda); padding: 0 10px; }
+.passo[open] { padding-bottom: 8px; border-color: var(--accento); box-shadow: 0 0 0 1px var(--accento); }
+.passo > summary { display: flex; align-items: center; gap: 8px; padding: 8px 0; cursor: pointer; list-style: none; user-select: none; }
+.passo > summary::-webkit-details-marker { display: none; }
+.passo .numero { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 50%; background: var(--bordo); color: var(--testo);
+                 font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+.passo[open] .numero { background: var(--accento); color: #fff; }
+.passo .titolo { font-weight: 600; font-size: 14px; white-space: nowrap; }
+.passo .riassunto { flex: 1; min-width: 0; font-size: 12px; color: var(--muto); text-align: right;
+                    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.passo .fatto { flex: 0 0 auto; color: #2e7d32; font-weight: 700; visibility: hidden; }
+.passo.fatto .fatto { visibility: visible; }
+.passo.fatto .numero { background: #2e7d32; color: #fff; }
+.passo.daFare:not([open]) .numero { background: var(--avviso); color: #fff; }
+.passo > .messaggio:first-of-type { margin-bottom: 6px; }
+/* gli avvisi restano in vista anche con la colonna lunga */
+#avvisi { position: sticky; bottom: 0; background: var(--sfondo); padding: 6px 0 2px; z-index: 5; }
+#avvisi:empty { display: none; }
+#simulazione progress { height: 8px; accent-color: var(--accento); }

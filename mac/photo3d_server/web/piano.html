@@ -12,67 +12,54 @@
 <aside id="pannello">
   <header>
     <h1 data-t="titolo">Piano di volo</h1>
+    <p class="messaggio" data-t="passiSpiega">Segui i passi dall’alto in basso: quello da fare adesso è aperto, quelli fatti hanno la spunta.</p>
+  </header>
+
+  <!-- 1 · DOVE -->
+  <details class="passo" id="passo1" open>
+    <summary><span class="numero">1</span><span class="titolo" data-t="passo1">Dove si vola</span><span class="riassunto" id="riassunto1"></span><span class="fatto">✓</span></summary>
+    <p class="messaggio" data-t="passo1Spiega">Porta la mappa sul sito: scrivi le coordinate, usa la tua posizione, oppure apri un piano o un file che hai già.</p>
     <div class="riga">
-      <input id="nome" type="text" data-ph="nomePiano" placeholder="Nome del piano (es. Tell Tuqan)">
-      <button id="salva" class="primario" data-t="salva">Salva sul server</button>
-      <button id="nuovo" data-t="nuovo" title="">Nuovo</button>
+      <input id="vai" type="text" data-ph="vai" placeholder="Vai a: lat, lon">
+      <button id="doveSono" title="">📍 <span data-t="doveSono">Dove sono</span></button>
     </div>
     <div class="riga">
       <select id="salvati"><option value="" data-t="pianiSalvati">Piani salvati sul server…</option></select>
       <button id="apri" data-t="apri">Apri</button>
       <button id="elimina" class="pericolo" data-t="elimina">Elimina</button>
     </div>
-  </header>
+    <div class="riga">
+      <button id="importa" data-t="importa">Importa KML / KMZ / GeoJSON</button>
+      <input id="file" type="file" accept=".kml,.kmz,.geojson,.json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/geo+json" hidden>
+      <button id="nuovo" data-t="nuovo" title="">Nuovo</button>
+    </div>
+  </details>
 
-  <section class="scheda">
+  <!-- 2 · DRONE -->
+  <details class="passo" id="passo2">
+    <summary><span class="numero">2</span><span class="titolo" data-t="passo2">Con che drone</span><span class="riassunto" id="riassunto2"></span><span class="fatto">✓</span></summary>
+    <p class="messaggio" data-t="passo2Spiega">Il drone decide impronta a terra, dettaglio e quanto dura una batteria.</p>
     <div class="riga tre">
       <label><span data-t="camera">Drone / camera</span><select id="camera"></select></label>
       <label><span data-t="minutiBatteria">Minuti per batteria</span><input id="minuti" type="number" min="3" max="60" step="1" value="18"></label>
       <label class="spunta"><input id="alta" type="checkbox"><span id="altaNome">48 MP</span></label>
     </div>
-    <div class="riga">
-      <button id="importa" data-t="importa">Importa KML / KMZ / GeoJSON</button>
-      <input id="file" type="file" accept=".kml,.kmz,.geojson,.json,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz,application/geo+json" hidden>
-      <input id="vai" type="text" data-ph="vai" placeholder="Vai a: lat, lon">
-      <button id="doveSono" title="">📍 <span data-t="doveSono">Dove sono</span></button>
-    </div>
-    <div class="riga">
-      <span data-t="esporta">Esporta:</span>
-      <button data-esporta="kml">KML</button>
-      <button data-esporta="geojson">GeoJSON</button>
-      <button data-esporta="kmz" data-t="kmzZip">KMZ per DJI (zip)</button>
-      <button data-esporta="plan" data-t="planZip">QGroundControl (.plan)</button>
-      <button data-esporta="mavlink" data-t="mavlinkZip">Parrot (.mavlink)</button>
-      <button data-esporta="litchi" data-t="litchiZip">Litchi (.csv)</button>
-      <button data-esporta="xlsx" data-t="xlsxTratte">Excel delle tratte</button>
-      <button data-esporta="html" data-t="htmlScheda">Scheda HTML</button>
-      <button data-esporta="immagini" data-t="immaginiTratte">Mappe delle tratte (zip)</button>
-    </div>
-  </section>
+  </details>
 
-  <section class="scheda" id="progetto">
-    <div class="riga fra">
-      <h2 data-t="progTitolo">Progetta il volo</h2>
-      <button id="progArea" title="">✏️ <span data-t="progArea">Disegna l’area</span></button>
-    </div>
+  <!-- 3 · COSA SI VUOLE OTTENERE -->
+  <details class="passo" id="progetto">
+    <summary><span class="numero">3</span><span class="titolo" data-t="progTitolo">Progetta il volo</span><span class="riassunto" id="riassunto3"></span><span class="fatto">✓</span></summary>
     <p class="messaggio" data-t="progSpiega">Dì che cosa vuoi ottenere: quota, sovrapposizioni e passate le sceglie il programma, e ti dice perché.</p>
+    <div class="riga">
+      <button id="progArea" class="primario" title="">✏️ <span data-t="progArea">Disegna l’area</span></button>
+    </div>
     <div class="riga tre">
       <label title=""><span data-t="progObiettivo">Che cosa vuoi ottenere</span><select id="progObiettivo"></select></label>
       <label title=""><span id="progUnita">Risoluzione</span><input id="progValore" type="number" min="0.1" max="50" step="0.1" value="2"></label>
-      <label class="spunta" title=""><input id="progSegui" type="checkbox"><span data-t="progSegui">segui il terreno</span></label>
-      <label title=""><span data-t="progDettaglio">Dettaglio delle quote</span><select id="progDettaglio"></select></label>
-    </div>
-    <div class="riga">
-      <label style="flex:1" title=""><span data-t="progDem">Quote da</span><select id="progDem"></select></label>
     </div>
     <p class="messaggio" id="progNota"></p>
-    <div id="progLegenda" hidden>
-      <div class="scala"></div>
-      <div class="riga fra scala-numeri"><span id="progScalaMin"></span><span id="progScalaIso"></span><span id="progScalaMax"></span></div>
-    </div>
     <div class="riga">
       <button id="progFai" class="primario" title="">✨ <span data-t="progFai">Progetta il volo</span></button>
-      <button id="progTerreno" title="">⛰ <span data-t="progTerreno">Quote del terreno</span></button>
       <label class="spunta" style="margin:0" id="progAiEtichetta" title=""><input id="progAi" type="checkbox"><span data-t="progAi">con l’AI</span></label>
     </div>
     <div id="progAiRiquadro" hidden>
@@ -88,61 +75,56 @@
       </div>
     </div>
     <ul id="progMotivi" class="fly-esiti"></ul>
-  </section>
+  </details>
 
-  <section class="scheda" id="djifly">
-    <div class="riga fra">
-      <h2 data-t="flyTitolo">Copia in DJI Fly</h2>
-      <button id="flyCerca" title="">🔄 <span data-t="flyCerca">Cerca il dispositivo</span></button>
-    </div>
-    <p class="messaggio" id="flySpiega" data-t="flySpiega">Telecomando con lo schermo o telefono collegato via USB: ogni tratta va al posto di una missione fittizia salvata in DJI Fly.</p>
+  <!-- 4 · I BLOCCHI -->
+  <details class="passo" id="passo4">
+    <summary><span class="numero">4</span><span class="titolo" data-t="blocchi">Blocchi</span><span class="riassunto" id="riassunto4"></span><span class="fatto">✓</span></summary>
+    <p class="messaggio" data-t="passo4Spiega">Ogni blocco è un pezzo di volo: ritocca quota, sovrapposizioni e direzione, o aggiungine a mano.</p>
     <div class="riga">
-      <label style="flex:1"><span data-t="flyCartella">Cartella dei waypoint del dispositivo</span><select id="flyCartella"></select></label>
-    </div>
-    <div class="riga">
-      <input id="flyPercorso" type="text" data-ph="flyPercorso" placeholder="…oppure incolla un percorso" title="">
-      <button id="flyApri" data-t="flyApri">Guarda</button>
-    </div>
-    <label class="fly-nomi"><span data-t="flyNomi">Nomi delle cartelle create da DJI Fly, uno per riga (sul Mac li leggi in iDroid o OpenMTP)</span>
-      <textarea id="flyNomi" rows="3" spellcheck="false" data-ph="flyNomiPh" placeholder="550E8400-E29B-41D4-A716-446655440000&#10;…"></textarea></label>
-    <datalist id="flyMissioni"></datalist>
-    <div id="flyTratte"></div>
-    <div class="riga">
-      <button id="flyCopia" class="primario" title="">📲 <span data-t="flyCopia">Copia nel dispositivo</span></button>
-      <button id="flyZip" title="">🗂 <span data-t="flyZip">Scarica le cartelle pronte</span></button>
-    </div>
-    <div id="flyAvanzamento" hidden><progress id="flyBarra" value="0" max="1"></progress><span id="flyStato" class="messaggio"></span></div>
-    <ul id="flyEsiti" class="fly-esiti"></ul>
-  </section>
-
-  <section>
-    <div class="riga fra">
-      <h2 data-t="blocchi">Blocchi</h2>
-      <span>
-        <button id="piuGriglia" data-t="piuGriglia">+ Griglia</button>
-        <button id="piuAnello" data-t="piuAnello">+ Anello</button>
-        <button id="piuPercorso" data-t="piuPercorso">+ Percorso a mano</button>
-      </span>
+      <button id="piuGriglia" data-t="piuGriglia">+ Griglia</button>
+      <button id="piuAnello" data-t="piuAnello">+ Anello</button>
+      <button id="piuPercorso" data-t="piuPercorso">+ Percorso a mano</button>
     </div>
     <div id="blocchi"></div>
     <p id="totale" class="totale"></p>
-  </section>
+  </details>
 
-  <section class="scheda" id="simulazione">
-    <div class="riga fra">
-      <h2 data-t="simula">Simulazione del volo</h2>
-      <span>
-        <button id="decollo" data-t="decollo">Decollo sulla mappa</button>
-      </span>
+  <!-- 5 · IL TERRENO -->
+  <details class="passo" id="passo5">
+    <summary><span class="numero">5</span><span class="titolo" data-t="passo5">Il terreno</span><span class="riassunto" id="riassunto5"></span><span class="fatto">✓</span></summary>
+    <p class="messaggio" data-t="passo5Spiega">Se il terreno sale e scende, il drone può seguirlo per tenere lo stesso dettaglio. Guarda le quote prima di fidartene.</p>
+    <div class="riga">
+      <button id="progTerreno" title="">⛰ <span data-t="progTerreno">Quote del terreno</span></button>
+      <label class="spunta" style="margin:0" title=""><input id="progSegui" type="checkbox"><span data-t="progSeguiTutto">segui il terreno su tutti i blocchi</span></label>
+    </div>
+    <div id="progLegenda" hidden>
+      <div class="scala"></div>
+      <div class="riga fra scala-numeri"><span id="progScalaMin"></span><span id="progScalaIso"></span><span id="progScalaMax"></span></div>
+    </div>
+    <div class="riga tre">
+      <label title=""><span data-t="progDem">Quote da</span><select id="progDem"></select></label>
+      <label title=""><span data-t="progDettaglio">Dettaglio delle quote</span><select id="progDettaglio"></select></label>
+    </div>
+  </details>
+
+  <!-- 6 · DECOLLO E PROVA -->
+  <details class="passo" id="simulazione">
+    <summary><span class="numero">6</span><span class="titolo" data-t="passo6">Decollo e prova</span><span class="riassunto" id="riassunto6"></span><span class="fatto">✓</span></summary>
+    <p class="messaggio" data-t="passo6Spiega">Metti il punto di decollo e guarda il volo prima di farlo: tratta per tratta, con scatti e cambi batteria.</p>
+    <div class="riga">
+      <button id="decollo" class="primario" data-t="decollo">Decollo sulla mappa</button>
     </div>
     <div class="riga">
-      <button id="simAvvia" class="primario">▶ <span data-t="simAvvia">Simula</span></button>
+      <button id="simAvvia">▶ <span data-t="simAvvia">Simula</span></button>
       <button id="simPausa">⏸ <span data-t="simPausa">Pausa</span></button>
       <button id="simFerma">■ <span data-t="simFerma">Ferma</span></button>
       <select id="simVelocita">
         <option value="1">1×</option><option value="10">10×</option><option value="30" selected>30×</option>
         <option value="100">100×</option><option value="300">300×</option>
       </select>
+    </div>
+    <div class="riga">
       <label class="spunta" style="margin:0"><input id="simSegui" type="checkbox" checked><span data-t="simSegui">segui il drone</span></label>
       <label class="spunta" style="margin:0" id="simRegistraEtichetta" title=""><input id="simRegistra" type="checkbox"><span data-t="simRegistra">🎥 registra il video</span></label>
     </div>
@@ -162,10 +144,60 @@
     </div>
     <p class="messaggio" data-t="decolliSpiega">Se fra una batteria e l'altra ti sposti, dai alla tratta il suo punto di decollo.</p>
     <div id="decolli"></div>
-  </section>
+  </details>
 
-  <p id="istruzione" class="istruzione" hidden></p>
-  <p id="messaggio" class="messaggio"></p>
+  <!-- 7 · SALVA ED ESPORTA -->
+  <details class="passo" id="passo7">
+    <summary><span class="numero">7</span><span class="titolo" data-t="passo7">Salva ed esporta</span><span class="riassunto" id="riassunto7"></span><span class="fatto">✓</span></summary>
+    <p class="messaggio" data-t="passo7Spiega">Salvato sul server, il piano lo scarica il telefono con «Piano dal server». I file servono per DJI Fly, Google Earth, QGIS e per la scheda da stampare.</p>
+    <div class="riga">
+      <input id="nome" type="text" data-ph="nomePiano" placeholder="Nome del piano (es. Tell Tuqan)">
+      <button id="salva" class="primario" data-t="salva">Salva sul server</button>
+    </div>
+    <div class="riga">
+      <span data-t="esporta">Esporta:</span>
+      <button data-esporta="kml">KML</button>
+      <button data-esporta="geojson">GeoJSON</button>
+      <button data-esporta="kmz" data-t="kmzZip">KMZ per DJI (zip)</button>
+      <button data-esporta="plan" data-t="planZip">QGroundControl (.plan)</button>
+      <button data-esporta="mavlink" data-t="mavlinkZip">Parrot (.mavlink)</button>
+      <button data-esporta="litchi" data-t="litchiZip">Litchi (.csv)</button>
+      <button data-esporta="xlsx" data-t="xlsxTratte">Excel delle tratte</button>
+      <button data-esporta="html" data-t="htmlScheda">Scheda HTML</button>
+      <button data-esporta="immagini" data-t="immaginiTratte">Mappe delle tratte (zip)</button>
+    </div>
+  </details>
+
+  <!-- 8 · SUL DRONE -->
+  <details class="passo" id="djifly">
+    <summary><span class="numero">8</span><span class="titolo" data-t="flyTitolo">Copia in DJI Fly</span><span class="riassunto" id="riassunto8"></span><span class="fatto">✓</span></summary>
+    <p class="messaggio" id="flySpiega" data-t="flySpiega">Telecomando con lo schermo o telefono collegato via USB: ogni tratta va al posto di una missione fittizia salvata in DJI Fly.</p>
+    <div class="riga">
+      <button id="flyCerca" title="">🔄 <span data-t="flyCerca">Cerca il dispositivo</span></button>
+    </div>
+    <div class="riga">
+      <label style="flex:1"><span data-t="flyCartella">Cartella dei waypoint del dispositivo</span><select id="flyCartella"></select></label>
+    </div>
+    <div class="riga">
+      <input id="flyPercorso" type="text" data-ph="flyPercorso" placeholder="…oppure incolla un percorso" title="">
+      <button id="flyApri" data-t="flyApri">Guarda</button>
+    </div>
+    <label class="fly-nomi"><span data-t="flyNomi">Nomi delle cartelle create da DJI Fly, uno per riga (sul Mac li leggi in iDroid o OpenMTP)</span>
+      <textarea id="flyNomi" rows="3" spellcheck="false" data-ph="flyNomiPh" placeholder="550E8400-E29B-41D4-A716-446655440000&#10;…"></textarea></label>
+    <datalist id="flyMissioni"></datalist>
+    <div id="flyTratte"></div>
+    <div class="riga">
+      <button id="flyCopia" class="primario" title="">📲 <span data-t="flyCopia">Copia nel dispositivo</span></button>
+      <button id="flyZip" title="">🗂 <span data-t="flyZip">Scarica le cartelle pronte</span></button>
+    </div>
+    <div id="flyAvanzamento" hidden><progress id="flyBarra" value="0" max="1"></progress><span id="flyStato" class="messaggio"></span></div>
+    <ul id="flyEsiti" class="fly-esiti"></ul>
+  </details>
+
+  <div id="avvisi">
+    <p id="istruzione" class="istruzione" hidden></p>
+    <p id="messaggio" class="messaggio"></p>
+  </div>
   <footer data-t="pie">I file KMZ sono scritti come li scrive DJI Fly per il Mini 4 Pro. Sul telefono: Photo3D → Drone → Importa piano, oppure scaricali dal server.</footer>
 </aside>
 <main id="mappa"></main>
