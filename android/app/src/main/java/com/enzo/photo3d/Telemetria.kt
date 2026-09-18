@@ -62,6 +62,23 @@ fun indiceDallSdk(indice: Int, raggiunto: Int, punti: List<PuntoVolo>, saltoMass
     return minOf(dentro, raggiunto + saltoMassimo)
 }
 
+/**
+ * Il tratto che il drone sta volando è una virata fra due strisciate?
+ *
+ * In una griglia i waypoint stanno agli estremi delle strisciate: i tratti lunghi sono le
+ * strisciate, quelli corti il raccordo per passare alla successiva. Scattando a tempo, lì la
+ * camera continua a fotografare il nulla: spegnerla fa risparmiare scatti e batteria.
+ * Se i tratti sono tutti uguali (un anello, un percorso a mano) non si spegne niente.
+ */
+fun segmentoDiVirata(punti: List<PuntoVolo>, da: Int, quota: Double = 0.6): Boolean {
+    if (da < 0 || da >= punti.lastIndex || punti.size < 4) return false
+    val lunghezze = (0 until punti.lastIndex).map { distanzaMetri(punti[it], punti[it + 1]) }
+    val ordinate = lunghezze.sorted()
+    val mediana = ordinate[ordinate.size / 2]
+    if (mediana <= 1.0) return false
+    return lunghezze[da] < mediana * quota
+}
+
 /** Velocità orizzontale dalle due componenti sul piano. */
 fun velocitaOrizzontale(x: Double?, y: Double?): Double? =
     if (x == null || y == null) null else sqrt(x * x + y * y)

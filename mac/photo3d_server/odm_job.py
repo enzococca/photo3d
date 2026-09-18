@@ -33,6 +33,9 @@ PRESET_OPTIONS = {
     "high": [("feature-quality", "ultra"), ("pc-quality", "high"), ("mesh-size", 300000)],
 }
 COMMON_OPTIONS = [("texturing-single-material", True), ("skip-report", True)]
+# Per un rilievo dall'alto servono anche il modello del terreno e l'ortofoto; su un oggetto
+# fotografato da vicino non vogliono dire niente, e ODM ci perderebbe tempo (o si fermerebbe).
+OPZIONI_RASTER = [("dsm", True), ("dtm", True), ("dem-resolution", 5), ("orthophoto-resolution", 2)]
 
 
 def _http(method: str, url: str, data: bytes | None = None, headers: dict | None = None,
@@ -150,6 +153,29 @@ def wait_done(node: str, task_uuid: str) -> None:
         time.sleep(POLL_SECONDS)
 
 
+def foto_georiferite(cartella: Path, quante: int = 5) -> bool:
+    """Le foto portano le coordinate GPS? Si guardano le prime, che basta e avanza.
+
+    Serve a decidere se chiedere a ODM anche DEM e ortofoto: su un oggetto ripreso da vicino non
+    vogliono dire niente e allungherebbero il lavoro per un file inutile.
+    """
+    try:
+        from PIL import Image, ExifTags
+    except ImportError:
+        return False
+    gps = next((k for k, v in ExifTags.TAGS.items() if v == "GPSInfo"), 34853)
+    for foto in sorted(cartella.glob("*.[jJ][pP]*[gG]"))[:quante]:
+        try:
+            with Image.open(foto) as img:
+                exif = img.getexif()
+                dati = exif.get(gps) if exif else None
+                if dati:
+                    return True
+        except Exception:  # noqa: BLE001 - una foto illeggibile non decide per tutte
+            continue
+    return False
+
+
 def _texture_to_jpg(out_dir: Path, mtl_path: Path) -> None:
     """Il visore dell'app carica model.jpg: se la texture e' una sola, la converto e
     riscrivo l'.mtl; con piu' texture lascio tutto com'e'."""
@@ -186,6 +212,15 @@ def extract_outputs(zip_path: Path, out_dir: Path) -> dict:
         if ply:
             with z.open(ply) as src, open(out_dir / ("pointcloud" + Path(ply).suffix), "wb") as dst:
                 shutil.copyfileobj(src, dst)
+        # il modello del terreno e l'ortofoto, se ODM li ha fatti: coi nomi che usa il resto del
+        # programma, gli stessi che scrive Metashape, così l'app non deve sapere chi ha elaborato
+        raster = {"dem": ("odm_dem/dsm.tif", "odm_dem/dtm.tif"),
+                  "orthophoto": ("odm_orthophoto/odm_orthophoto.tif",)}
+        for nome, candidati in raster.items():
+            dentro = next((c for c in candidati if c in names), None)
+            if dentro:
+                with z.open(dentro) as src, open(out_dir / (nome + ".tif"), "wb") as dst:
+                    shutil.copyfileobj(src, dst)
     obj = out_dir / Path(obj_name).name
     model = out_dir / "model.obj"
     obj.rename(model)
@@ -205,6 +240,10 @@ def extract_outputs(zip_path: Path, out_dir: Path) -> dict:
     pc = next(iter(out_dir.glob("pointcloud.*")), None)
     if pc:
         outputs["pointCloud"] = str(pc)
+    for nome in ("dem", "orthophoto"):
+        f = out_dir / (nome + ".tif")
+        if f.is_file():
+            outputs[nome] = str(f)
     return {"outputs": outputs, "faces": faces}
 
 
@@ -213,7 +252,11 @@ def run(session_dir: str, preset: str, node: str) -> None:
     out_dir.mkdir(exist_ok=True)
     if (Path(session_dir) / "scale.json").is_file():
         info("scala col tocco/target: solo Metashape. Con ODM usa il GPS delle foto o i GCP.")
-    opts = [{"name": n, "value": v} for n, v in PRESET_OPTIONS[preset] + COMMON_OPTIONS]
+    raster = foto_georiferite(Path(session_dir) / "photos")
+    scelte = PRESET_OPTIONS[preset] + COMMON_OPTIONS + (OPZIONI_RASTER if raster else [])
+    info("DEM e ortofoto: %s" % ("sì, le foto hanno le coordinate" if raster
+                                 else "no, le foto non hanno coordinate (rilievo ravvicinato)"))
+    opts = [{"name": n, "value": v} for n, v in scelte]
     init = _post(node, "/task/new/init", fields={
         "name": Path(session_dir).name,
         "options": json.dumps(opts),

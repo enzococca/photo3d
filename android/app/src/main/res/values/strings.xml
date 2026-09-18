@@ -227,4 +227,10 @@
     <string name="voce_prova">Test</string>
     <string name="voce_prova_detta">Voice ready. Photo3D speaks during the flight.</string>
     <string name="avanzamento_scatti"> · %1$d shots in all (timed shooting: fewer waypoints than shots)</string>
+    <string name="solo_questo_volo">only this flight’s photos</string>
+    <string name="foto_piu_vecchie">%1$d older ones left on the card</string>
+    <string name="foto_gia_prese">%1$d already downloaded</string>
+    <string name="foto_senza_data">%1$d without a date, taken anyway</string>
+    <string name="scatti_fatti"> · %1$d taken</string>
+    <string name="salta_virate">no shots while turning</string>
 </resources>

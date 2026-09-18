@@ -54,11 +54,16 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     }
 
     /** Le foto scaricate dal drone entrano nella sessione come le altre. */
-    fun importaDalDrone(idSessione: String, al: (Int) -> Unit) {
+    /** L'ultimo riepilogo dello scarico: quante lasciate indietro e perché, per dirlo sullo schermo. */
+    val sceltaFoto = MutableStateFlow<SceltaFoto?>(null)
+
+    fun importaDalDrone(idSessione: String, soloQuestoVolo: Boolean = true, al: (Int) -> Unit) {
         val sessione = archivio.carica(idSessione) ?: return al(0)
         val temporanea = java.io.File(getApplication<Application>().cacheDir, "drone").apply { mkdirs() }
         temporanea.listFiles()?.forEach { it.delete() }
-        drone.scaricaFoto(temporanea) { quante ->
+        val daQuando = if (soloQuestoVolo) drone.inizioVolo(idSessione) else null
+        sceltaFoto.value = null
+        drone.scaricaFoto(temporanea, daQuando, { sceltaFoto.value = it }) { quante ->
             var aggiunte = 0
             temporanea.listFiles()?.sortedBy { it.name }?.forEach { file ->
                 runCatching { archivio.aggiungiFoto(sessione, file.readBytes()); aggiunte++ }

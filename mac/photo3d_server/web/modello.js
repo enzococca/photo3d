@@ -14,6 +14,7 @@
     nessunModello: ['Il modello non c’è ancora: finisci l’elaborazione sul computer.', 'No model yet: finish the processing on the computer.'],
     erroreNuvola: ['Nuvola non disponibile: %1', 'Point cloud not available: %1'],
     errore: ['Non si apre: %1', 'Cannot open it: %1'],
+    ditoRuota: ['👆 Ruota', '👆 Rotate'], ditoSposta: ['👆 Sposta', '👆 Pan'],
     niente3d: ['Questo telefono non apre il 3D nel browser: scarica il modello e aprilo sul computer.',
                'This phone cannot show 3D in the browser: download the model and open it on the computer.'],
   };
@@ -53,6 +54,12 @@
   const camera = new THREE.PerspectiveCamera(50, 1, 0.01, 5000);
   const controlli = new THREE.OrbitControls(camera, renderer.domElement);
   controlli.enableDamping = true;
+  controlli.dampingFactor = 0.12;
+  controlli.rotateSpeed = 0.5;          // col dito la rotazione di serie è nervosa
+  controlli.zoomSpeed = 0.8;
+  controlli.panSpeed = 0.8;
+  controlli.screenSpacePanning = true;  // lo spostamento segue il dito, non il piano del terreno
+  controlli.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
   scena.add(new THREE.AmbientLight(0xffffff, 0.75));
   const sole = new THREE.DirectionalLight(0xffffff, 0.8);
   sole.position.set(1, 2, 1.5);
@@ -85,6 +92,8 @@
     camera.position.set(misura * 0.6, misura * 0.5, misura * 0.8);
     camera.near = misura / 1000;
     camera.far = misura * 50;
+    controlli.minDistance = misura / 50;      // più vicino di così si finisce dentro al modello
+    controlli.maxDistance = misura * 8;       // più lontano si perde di vista
     camera.updateProjectionMatrix();
     controlli.update();
   }
@@ -211,6 +220,22 @@
       messaggio(t('pronto', numero(facce(mesh))), null);
     }
   }
+
+  // Un dito ruota, due spostano e ingrandiscono. Chi preferisce spostare con un dito lo cambia qui:
+  // sul telefono, con un dito solo, è la cosa che si cerca subito (detto sul campo il 2026-09-18).
+  let dito = 'ruota';
+  function aggiornaDito() {
+    const ruota = dito === 'ruota';
+    controlli.touches = { ONE: ruota ? THREE.TOUCH.ROTATE : THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
+    controlli.mouseButtons = {
+      LEFT: ruota ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: ruota ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE,
+    };
+    $('dito').textContent = t(ruota ? 'ditoRuota' : 'ditoSposta');
+  }
+  $('dito').onclick = () => { dito = dito === 'ruota' ? 'sposta' : 'ruota'; aggiornaDito(); };
+  aggiornaDito();
 
   $('mesh').onclick = () => mostra(false);
   $('nuvola').onclick = () => { errore(''); caricaNuvola(() => mostra(true)); };

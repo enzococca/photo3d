@@ -70,6 +70,10 @@ data class StatoMissione(
     val raggiunto: Int = -1,
     val fermatoA: PuntoVolo? = null,
     val messaggio: String? = null,
+    /** Vero solo se `messaggio` racconta un guaio: la voce annuncia questi, non «missione in corso». */
+    val problema: Boolean = false,
+    /** Gli scatti fatti da quando il volo è partito, contati dalla camera (non stimati). */
+    val scatti: Int = 0,
 )
 
 /** L'avanzamento ricordato su disco per una sessione: sopravvive alla chiusura dell'app. */
@@ -466,6 +470,12 @@ class DroneManager(private val app: Application) {
                 nuovo?.let { p -> valida(PuntoVolo(p.latitude, p.longitude))?.let { ultimaCasa = it } }
                 aggiornaTelemetria()
             }
+            // Quanti scatti restano sulla scheda: sottraendo si sa quanti ne ha fatti davvero, invece
+            // di stimarli dal tempo. Serve a mostrarli e a far suonare l'otturatore quando scatta.
+            km.listen(KeyTools.createKey(CameraKey.KeyCameraStorageInfos), this) { _, nuovo ->
+                val restano = nuovo?.currentCameraStorageInfo?.availablePhotoCount
+                if (restano != null && restano >= 0) { scattiDisponibili = restano; aggiornaScatti() }
+            }
             km.listen(KeyTools.createKey(FlightControllerKey.KeyGPSSatelliteCount), this) { _, nuovo ->
                 nuovo?.let { ultimiSatelliti = it }; aggiornaTelemetria() }
             km.listen(KeyTools.createKey(FlightControllerKey.KeyFlightTimeInSeconds), this) { _, nuovo ->
@@ -496,6 +506,9 @@ class DroneManager(private val app: Application) {
     @Volatile private var ultimoTempoVolo: Int? = null
     @Volatile private var ultimoInVolo: Boolean? = null
     @Volatile private var ultimoRientro: Boolean = false
+    /** Quante foto stanno ancora sulla scheda: la differenza dice quante ne ha scattate. */
+    @Volatile private var scattiDisponibili: Int? = null
+    private var scattiAllAvvio: Int? = null
 
     private fun <T> valore(chiave: dji.sdk.keyvalue.key.DJIKeyInfo<T>): T? =
         runCatching { KeyManager.getInstance().getValue(KeyTools.createKey(chiave)) }.getOrNull()
@@ -525,6 +538,33 @@ class DroneManager(private val app: Application) {
         if (inVolo) assicuraScatto()      // rete di sicurezza: lo scatto a intervallo parte comunque
     }
 
+    /** Gli scatti fatti: quanti posti sulla scheda si sono consumati dall'avvio del volo. */
+    private fun aggiornaScatti() {
+        val ora = scattiDisponibili ?: return
+        val inizio = scattiAllAvvio ?: return
+        val fatti = (inizio - ora).coerceAtLeast(0)
+        if (fatti != _missione.value.scatti) _missione.value = _missione.value.copy(scatti = fatti)
+    }
+
+    /** Se salta le virate, l'utente vuole meno scatti e più batteria: si decide qui, tratto per tratto. */
+    var saltaVirate: Boolean
+        get() = preferenze.getBoolean("volo.saltaVirate", true)
+        set(v) { preferenze.edit().putBoolean("volo.saltaVirate", v).apply(); regolaScattoInVirata() }
+
+    /**
+     * Scattando a tempo, nei raccordi fra una strisciata e l'altra si fotografa il nulla: lì la
+     * camera si spegne e si riaccende all'inizio della strisciata dopo (chiesto sul campo il
+     * 2026-09-18: «gli scatti li fa anche mentre gira?»).
+     */
+    private fun regolaScattoInVirata() {
+        val p = percorsoCaricato ?: return
+        if (p.modoScatto != ModoScatto.INTERVALLO) return
+        if (_missione.value.fase != FaseMissione.IN_VOLO) return
+        val locale = _missione.value.raggiunto - scartiRipresa
+        if (locale < 0) return
+        if (saltaVirate && segmentoDiVirata(p.punti, locale)) fermaScatto() else assicuraScatto()
+    }
+
     /** L'avanzamento letto dalla posizione: l'indice dell'SDK sul Mini 4 Pro può non arrivare mai. */
     private fun avanzamentoDallaPosizione(dove: PuntoVolo) {
         val corrente = _missione.value
@@ -536,6 +576,7 @@ class DroneManager(private val app: Application) {
         if (raggiunto != corrente.raggiunto) {
             _missione.value = corrente.copy(raggiunto = raggiunto, fermatoA = dove)
             ricordaAvanzamento(raggiunto, dove)
+            regolaScattoInVirata()
         }
     }
 
@@ -704,9 +745,13 @@ class DroneManager(private val app: Application) {
         if (percorso?.modoScatto == ModoScatto.INTERVALLO) preparaScattoIntervallo(percorso.intervallo ?: 3.0)
         WaypointMissionManager.getInstance().startMission(nome, object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
+                ricordaInizioVolo(idSessioneCorrente)
+                scattiAllAvvio = scattiDisponibili
+                    ?: valore(CameraKey.KeyCameraStorageInfos)?.currentCameraStorageInfo?.availablePhotoCount
                 // riprendendo, i punti già volati restano fatti: il contatore continua da lì
                 _missione.value = _missione.value.copy(fase = FaseMissione.IN_VOLO,
                                                        raggiunto = scartiRipresa - 1, fermatoA = null,
+                                                       scatti = 0, problema = false,
                                                        messaggio = app.getString(R.string.missione_corso))
                 al(true, app.getString(R.string.missione_avviata))
             }
@@ -744,6 +789,18 @@ class DroneManager(private val app: Application) {
 
     /** Quanti punti della tratta erano già stati volati prima della ripresa: si sommano a quelli nuovi. */
     private var scartiRipresa = 0
+
+    /**
+     * Quando è partito il volo di questa sessione: serve a scaricare dalla scheda solo le foto di
+     * oggi. Sopravvive alla chiusura dell'app, perché le foto si prendono spesso dopo, a casa.
+     */
+    private fun ricordaInizioVolo(idSessione: String?) {
+        val id = idSessione ?: return
+        preferenze.edit().putLong("missione.$id.decollo", System.currentTimeMillis()).apply()
+    }
+
+    fun inizioVolo(idSessione: String): Long? =
+        preferenze.getLong("missione.$idSessione.decollo", 0L).takeIf { it > 0 }
 
     fun fermaMissione(al: (Boolean, String) -> Unit) {
         if (pilotaParrot) { parrot.fermaMissione(al); return }
@@ -808,7 +865,7 @@ class DroneManager(private val app: Application) {
                 if (info.currentWaypointIndex >= 0) assicuraScatto()
             }
             override fun onWaylineExecutingInterruptReasonUpdate(errore: IDJIError?) {
-                errore?.let { _missione.value = _missione.value.copy(messaggio = it.description()) }
+                errore?.let { _missione.value = _missione.value.copy(messaggio = it.description(), problema = true) }
             }
         })
         gestore.addWaypointMissionExecuteStateListener(object : WaypointMissionExecuteStateListener {
@@ -876,12 +933,17 @@ class DroneManager(private val app: Application) {
     /** Fa partire lo scatto a tempo, una volta sola per volo. */
     private fun assicuraScatto() {
         if (scattoAcceso || percorsoCaricato?.modoScatto != ModoScatto.INTERVALLO) return
+        // Si comincia quando il drone è ARRIVATO al primo punto. Partendo dal decollo fotografava
+        // anche salita e trasferimento: decine di scatti buttati, e sulla scheda si ritrovavano
+        // insieme a quelli buoni (prova sul campo del 2026-09-18).
+        if (_missione.value.raggiunto < 0) return
         scattoAcceso = true
         KeyManager.getInstance().performAction(KeyTools.createKey(CameraKey.KeyStartShootPhoto), EmptyMsg(),
             object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
                 override fun onSuccess(esito: EmptyMsg?) {
-                    _missione.value = _missione.value.copy(messaggio = app.getString(R.string.scatto_avviato,
-                        Wpml.num(percorsoCaricato?.intervallo ?: 0.0)))
+                    _missione.value = _missione.value.copy(problema = false,
+                        messaggio = app.getString(R.string.scatto_avviato,
+                                                  Wpml.num(percorsoCaricato?.intervallo ?: 0.0)))
                 }
                 override fun onFailure(errore: IDJIError) { scattoAcceso = false; avvisaCamera(errore) }
             })
@@ -898,7 +960,8 @@ class DroneManager(private val app: Application) {
     }
 
     private fun avvisaCamera(errore: IDJIError) {
-        _missione.value = _missione.value.copy(messaggio = app.getString(R.string.scatto_non_avviato, errore.description()))
+        _missione.value = _missione.value.copy(
+            messaggio = app.getString(R.string.scatto_non_avviato, errore.description()), problema = true)
     }
 
     // ---------- file da portare fuori
@@ -947,18 +1010,26 @@ class DroneManager(private val app: Application) {
     /** Ferma lo scaricamento fra una foto e l'altra: quelle già prese restano. */
     fun annullaScarico() { scaricoAnnullato = true }
 
-    fun scaricaFoto(destinazione: File, al: (Int) -> Unit) {
+    /**
+     * Le foto dalla scheda del drone. Con `daQuando` si prendono solo quelle scattate da lì in poi:
+     * sulla scheda ci sono anche i voli dei giorni prima, e senza filtro ne arrivavano 103 per una
+     * tratta da 18 scatti (prova sul campo del 2026-09-18). `riepilogo` dice quante se ne sono
+     * lasciate indietro e perché.
+     */
+    fun scaricaFoto(destinazione: File, daQuando: Long? = null, riepilogo: (SceltaFoto) -> Unit = {},
+                    al: (Int) -> Unit) {
         scaricoAnnullato = false
         val gestore = MediaDataCenter.getInstance().mediaManager
         // enable() prima di leggere la scheda: senza, la lettura a volte torna vuota. Se fallisce si
         // prosegue lo stesso, perché fallisce spesso anche nell'esempio di DJI (issue #377).
         gestore.enable(object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() { elencaFoto(gestore, destinazione, al) }
-            override fun onFailure(errore: IDJIError) { elencaFoto(gestore, destinazione, al) }
+            override fun onSuccess() { elencaFoto(gestore, destinazione, daQuando, riepilogo, al) }
+            override fun onFailure(errore: IDJIError) { elencaFoto(gestore, destinazione, daQuando, riepilogo, al) }
         })
     }
 
-    private fun elencaFoto(gestore: dji.v5.manager.interfaces.IMediaManager, destinazione: File, al: (Int) -> Unit) {
+    private fun elencaFoto(gestore: dji.v5.manager.interfaces.IMediaManager, destinazione: File,
+                           daQuando: Long?, riepilogo: (SceltaFoto) -> Unit, al: (Int) -> Unit) {
         gestore.pullMediaFileListFromCamera(
             PullMediaFileListParam.Builder()
                 .mediaFileIndex(-1).count(-1)
@@ -967,11 +1038,19 @@ class DroneManager(private val app: Application) {
             object : CommonCallbacks.CompletionCallback {
                 override fun onSuccess() {
                     destinazione.mkdirs()
-                    val elenco = gestore.mediaFileListData.data
-                        .filter { it.fileType == MediaFileType.JPEG }
-                        // quelle già scaricate si saltano: dopo un\'interruzione si riprende da lì
-                        .filter { f -> File(destinazione, f.fileName).let { !it.isFile || it.length() != f.fileSize } }
-                    scarica(elenco, destinazione, al)
+                    val sulla = gestore.mediaFileListData.data.filter { it.fileType == MediaFileType.JPEG }
+                    val descritte = sulla.map { f ->
+                        val d = f.date
+                        FotoDrone(f.fileName, f.fileSize,
+                                  quandoInMillisecondi(d?.year, d?.month, d?.day, d?.hour, d?.minute, d?.second))
+                    }
+                    val scelta = scegliFoto(descritte, daQuando, { foto ->
+                        // quelle già scaricate si saltano: dopo un'interruzione si riprende da lì
+                        File(destinazione, foto.nome).let { it.isFile && it.length() == foto.byte }
+                    })
+                    riepilogo(scelta)
+                    val nomi = scelta.daPrendere.map { it.nome }.toSet()
+                    scarica(sulla.filter { it.fileName in nomi }, destinazione, al)
                 }
                 override fun onFailure(errore: IDJIError) {
                     _stato.value = StatoDrone.Errore(app.getString(R.string.lettura_scheda_fallita, errore.description()))

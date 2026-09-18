@@ -1,6 +1,7 @@
 package com.enzo.photo3d
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** L'avanzamento dedotto dalla posizione: serve quando l'indice del drone non arriva. */
@@ -80,5 +81,50 @@ class AvanzamentoTest {
         assertEquals(0.25f, AvanzamentoInvio(2, 10, 5_000_000, 10_000_000).quota, 1e-6f)
         assertEquals(1f, AvanzamentoInvio(10, 10).quota, 1e-6f)
         assertEquals(0f, AvanzamentoInvio(0, 0).quota, 1e-6f)
+    }
+}
+
+/** Le virate fra una strisciata e l'altra: lì, scattando a tempo, si fotografa il nulla. */
+class VirateTest {
+    /** Una griglia a serpentina: strisciate lunghe 200 m, raccordi da 40 m. */
+    private fun serpentina(): List<PuntoVolo> {
+        val punti = mutableListOf<PuntoVolo>()
+        val passo = 40.0 / 111_320.0
+        val lunga = 200.0 / 111_320.0
+        for (k in 0 until 4) {
+            val lon = 9.0 + k * passo / kotlin.math.cos(Math.toRadians(45.0))
+            val a = PuntoVolo(45.0, lon)
+            val b = PuntoVolo(45.0 + lunga, lon)
+            if (k % 2 == 0) { punti += a; punti += b } else { punti += b; punti += a }
+        }
+        return punti
+    }
+
+    @Test
+    fun `i raccordi fra le strisciate si riconoscono`() {
+        val p = serpentina()
+        assertTrue(segmentoDiVirata(p, 1))       // dalla fine di una strisciata all'inizio dell'altra
+        assertTrue(segmentoDiVirata(p, 3))
+        assertEquals(false, segmentoDiVirata(p, 0))   // la strisciata
+        assertEquals(false, segmentoDiVirata(p, 2))
+    }
+
+    @Test
+    fun `dove i tratti sono tutti uguali non si spegne niente`() {
+        // un anello, o un percorso disegnato a mano: nessun tratto è una virata
+        val anello = (0 until 12).map { k ->
+            val a = 2 * Math.PI * k / 12
+            PuntoVolo(45.0 + 0.001 * Math.cos(a), 9.0 + 0.001 * Math.sin(a))
+        }
+        assertTrue((0 until anello.lastIndex).none { segmentoDiVirata(anello, it) })
+    }
+
+    @Test
+    fun `indici fuori posto non fanno danni`() {
+        val p = serpentina()
+        assertEquals(false, segmentoDiVirata(p, -1))
+        assertEquals(false, segmentoDiVirata(p, p.lastIndex))
+        assertEquals(false, segmentoDiVirata(listOf(PuntoVolo(45.0, 9.0), PuntoVolo(45.1, 9.0)), 0))
+        assertEquals(false, segmentoDiVirata(emptyList(), 0))
     }
 }

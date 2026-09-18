@@ -44,6 +44,9 @@ import kotlin.math.roundToInt
 fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val stato by vm.drone.stato.collectAsState()
     val scarico by vm.drone.scarico.collectAsState()
+    val scelta by vm.sceltaFoto.collectAsState()
+    var soloQuestoVolo by remember { mutableStateOf(true) }
+    var saltaVirate by remember { mutableStateOf(vm.drone.saltaVirate) }
     val missione by vm.drone.missione.collectAsState()
     val telemetria by vm.drone.telemetria.collectAsState()
     var vistaVolo by remember { mutableStateOf(false) }
@@ -103,6 +106,16 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     // quando il drone si presenta, il profilo giusto si sceglie da solo
     LaunchedEffect(stato) {
         (stato as? StatoDrone.Collegato)?.let { camera = ProfiloCamera.perModello(it.modello) }
+    }
+
+    // Lo schermo non si spegne mentre c'è qualcosa in ballo: in volo si guarda la mappa, e uno
+    // schermo che si spegne mentre scarica interrompe il trasferimento dal drone.
+    val vista = androidx.compose.ui.platform.LocalView.current
+    val daTenereAcceso = missione.fase == FaseMissione.IN_VOLO || missione.fase == FaseMissione.CARICAMENTO ||
+                         missione.fase == FaseMissione.INTERROTTA || scarico != null
+    DisposableEffect(daTenereAcceso) {
+        vista.keepScreenOn = daTenereAcceso
+        onDispose { vista.keepScreenOn = false }
     }
 
     LaunchedEffect(Unit) { vm.drone.avvia() }
@@ -279,10 +292,12 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     LaunchedEffect(missione, telemetria, percorso) {
         val adesso = StatoVolo(
             fase = missione.fase, raggiunto = missione.raggiunto, punti = missione.punti,
-            messaggio = missione.messaggio, inVolo = telemetria.inVolo, rientro = telemetria.rientro,
+            messaggio = missione.messaggio, problema = missione.problema,
+            inVolo = telemetria.inVolo, rientro = telemetria.rientro,
             batteria = telemetria.batteria, satelliti = telemetria.satelliti,
             conCasa = telemetria.casa != null, conPosizione = telemetria.posizione != null,
             scattoPerPunto = percorso?.modoScatto == ModoScatto.PER_PUNTO,
+            scattiFatti = missione.scatti,
         )
         annunci(statoDetto, adesso).forEach { a ->
             if (a is Annuncio.Scatti) voce.scatto() else frase(contesto, a)?.let { voce.parla(it, urgente(a)) }
@@ -295,6 +310,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         val ogni = percorso?.takeIf { it.modoScatto == ModoScatto.INTERVALLO }?.intervallo ?: return@LaunchedEffect
         // durante il rientro la camera non scatta più (l'app ferma lo scatto): non deve nemmeno
         // sentirsi. Sul campo continuava a fare clic mentre il drone tornava a casa.
+        if (missione.scatti > 0) return@LaunchedEffect      // li conta la camera: suonano quelli veri
         while (missione.fase == FaseMissione.IN_VOLO && telemetria.inVolo && !telemetria.rientro) {
             kotlinx.coroutines.delay((ogni * 1000).toLong().coerceAtLeast(500))
             voce.scatto()
@@ -561,6 +577,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             Slider(value = inclinazione, onValueChange = { inclinazione = it }, valueRange = -90f..0f)
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = saltaVirate, onCheckedChange = { saltaVirate = it; vm.drone.saltaVirate = it })
+                Text(stringResource(R.string.salta_virate), style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.width(12.dp))
                 Checkbox(checked = voceAttiva, onCheckedChange = { voceAttiva = it; voce.attiva = it })
                 Text(stringResource(R.string.voce_etichetta), style = MaterialTheme.typography.bodySmall)
                 if (voceAttiva) {
@@ -685,6 +704,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 val scattiQui = tratta?.percorso?.scatti() ?: percorso?.scatti() ?: 0
                 Text(stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti) +
                      (if (scattiQui > missione.punti) stringResource(R.string.avanzamento_scatti, scattiQui) else "") +
+                     (if (missione.scatti > 0) stringResource(R.string.scatti_fatti, missione.scatti) else "") +
                      " · " + stringResource(when (missione.fase) {
                          FaseMissione.CARICAMENTO -> R.string.fase_caricamento
                          FaseMissione.PRONTA -> R.string.fase_pronta
@@ -745,11 +765,27 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 Text(stringResource(R.string.scarico_lento), style = MaterialTheme.typography.bodySmall)
             }
             if (vm.drone.haScaricoFoto) {
+                // Sulla scheda ci sono anche i voli dei giorni prima: di regola si prendono solo le
+                // foto di questo volo, contate dall'ora del decollo.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = soloQuestoVolo, onCheckedChange = { soloQuestoVolo = it })
+                    Text(stringResource(R.string.solo_questo_volo), style = MaterialTheme.typography.bodySmall)
+                }
                 Button(enabled = stato is StatoDrone.Collegato && scarico == null, onClick = {
-                    vm.importaDalDrone(idSessione) { quante ->
+                    vm.importaDalDrone(idSessione, soloQuestoVolo) { quante ->
                         messaggio = if (quante > 0) testoFotoAggiunte.format(quante) else testoNessunaFoto
                     }
                 }) { Text(stringResource(R.string.riprendi_foto)) }
+                scelta?.let { s ->
+                    val parti = buildList {
+                        if (s.piuVecchie > 0) add(stringResource(R.string.foto_piu_vecchie, s.piuVecchie))
+                        if (s.giaPrese > 0) add(stringResource(R.string.foto_gia_prese, s.giaPrese))
+                        if (s.senzaData > 0) add(stringResource(R.string.foto_senza_data, s.senzaData))
+                    }
+                    if (parti.isNotEmpty()) {
+                        Text(parti.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             } else {
                 Text(stringResource(R.string.parrot_foto), style = MaterialTheme.typography.bodySmall)
             }
@@ -890,7 +926,8 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
     val avanzamento: @Composable () -> Unit = {
         if (missione.fase != FaseMissione.NESSUNA) {
             Text(stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti) +
-                 (if (scattiTratta > missione.punti) stringResource(R.string.avanzamento_scatti, scattiTratta) else ""),
+                 (if (scattiTratta > missione.punti) stringResource(R.string.avanzamento_scatti, scattiTratta) else "") +
+                 (if (missione.scatti > 0) stringResource(R.string.scatti_fatti, missione.scatti) else ""),
                  style = MaterialTheme.typography.bodyMedium)
         }
     }

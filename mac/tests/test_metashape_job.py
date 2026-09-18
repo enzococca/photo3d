@@ -452,3 +452,66 @@ def test_merge_chunks_method_uses_align_and_merge(session_dir):
     assert match_calls[1]["reset_matches"] is True
     assert match_calls[1]["tiepoint_limit"] == 0
     assert names.index("buildDepthMaps") > names.index("mergeChunks")
+
+
+# ---- DEM e ortofoto: solo per i rilievi dall'alto
+
+class ChunkGeoriferito(FakeChunk):
+    """Come il finto normale, ma le camere hanno le coordinate, come le foto di un drone."""
+
+    def addPhotos(self, filenames, **kw):
+        super().addPhotos(filenames, **kw)
+        for c in self.cameras:
+            c.reference = SimpleNamespace(location=(35.8, 36.9, 250.0))
+
+    def buildDem(self, **kw): self._rec("buildDem", kw)
+    def exportRaster(self, **kw): self._rec("exportRaster", kw)
+    def buildOrthomosaic(self, **kw): self._rec("buildOrthomosaic", kw)
+
+
+def test_senza_coordinate_niente_dem():
+    """Un vaso sul tavolo non ha un modello del terreno: non si spreca tempo."""
+    log = []
+    chunk = FakeChunk(log)
+    chunk.cameras = [SimpleNamespace(transform=object(), label="IMG_0001")]
+    assert job.is_georeferenced(chunk) is False
+    out = io.StringIO()
+    assert job.build_rasters(chunk, fake_metashape(log), "/tmp/x", out, lambda s: None) == {}
+    assert "niente DEM" in out.getvalue()
+    assert not [n for n, _ in log if n in ("buildDem", "buildOrthomosaic")]
+
+
+def test_con_le_coordinate_escono_dem_e_ortofoto(tmp_path):
+    log = []
+    chunk = ChunkGeoriferito(log)
+    chunk.addPhotos([str(tmp_path / "DJI_0001.JPG")])
+    assert job.is_georeferenced(chunk) is True
+    ms = fake_metashape(log)
+    for nome in ("ElevationData", "OrthomosaicData", "ImageFormatTIFF"):
+        setattr(ms, nome, nome)
+    fuori = job.build_rasters(chunk, ms, str(tmp_path), io.StringIO(), lambda s: (lambda pct: None))
+    assert fuori == {"dem": str(tmp_path / "dem.tif"), "orthophoto": str(tmp_path / "orthophoto.tif")}
+    fatti = [n for n, _ in log]
+    assert fatti.count("buildDem") == 1 and fatti.count("buildOrthomosaic") == 1
+    assert fatti.count("exportRaster") == 2
+    sorgenti = [kw.get("source_data") for n, kw in log if n == "exportRaster"]
+    assert sorgenti == ["ElevationData", "OrthomosaicData"]
+
+
+def test_se_il_dem_fallisce_il_modello_resta_buono(tmp_path):
+    """Il DEM è un di più: se salta, il lavoro fatto non si butta."""
+    log = []
+    chunk = ChunkGeoriferito(log)
+    chunk.addPhotos([str(tmp_path / "DJI_0001.JPG")])
+
+    def esplode(**kw):
+        raise RuntimeError("memoria finita")
+
+    chunk.buildDem = esplode
+    ms = fake_metashape(log)
+    for nome in ("ElevationData", "OrthomosaicData", "ImageFormatTIFF"):
+        setattr(ms, nome, nome)
+    out = io.StringIO()
+    fuori = job.build_rasters(chunk, ms, str(tmp_path), out, lambda s: (lambda pct: None))
+    assert "dem" not in fuori and fuori["orthophoto"].endswith("orthophoto.tif")
+    assert "DEM non riuscito: memoria finita" in out.getvalue()

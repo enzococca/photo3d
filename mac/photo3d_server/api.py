@@ -332,6 +332,23 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         return Response(content=buffer.getvalue(), media_type="image/png",
                         headers={"Cache-Control": "no-store"})
 
+    @app.get("/api/sessions/{session_id}/raster/{filename}")
+    def raster_file(session_id: str, filename: str):
+        """Il modello del terreno e l'ortofoto del rilievo, da aprire in QGIS.
+
+        Li scrivono sia Metashape sia ODM, con lo stesso nome, quando le foto hanno le coordinate:
+        su un oggetto ripreso da vicino non esistono, e la risposta è un 404 con la spiegazione."""
+        tipi = {"dem.tif": "image/tiff", "orthophoto.tif": "image/tiff"}
+        if filename not in tipi:
+            raise HTTPException(status_code=400, detail="File non consentito")
+        _status_or_404(session_id)
+        path = storage.metashape_dir(session_id) / filename
+        if not path.is_file():
+            raise HTTPException(status_code=404,
+                                detail="Non c'è: si crea solo se le foto hanno le coordinate (voli col drone)")
+        return FileResponse(path, media_type=tipi[filename],
+                            filename=f"{piano_volo.slug(session_id)}-{filename}")
+
     @app.get("/api/sessions/{session_id}/model/{filename}")
     def model_file(session_id: str, filename: str) -> Response:
         """I tre file del modello, singolarmente: l'app li scarica e li apre nel visore 3D."""

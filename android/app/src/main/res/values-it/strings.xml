@@ -227,4 +227,10 @@
     <string name="voce_prova">Prova</string>
     <string name="voce_prova_detta">Voce pronta. Photo3D parla durante il volo.</string>
     <string name="avanzamento_scatti"> · %1$d scatti in tutto (a tempo i waypoint sono meno degli scatti)</string>
+    <string name="solo_questo_volo">solo le foto di questo volo</string>
+    <string name="foto_piu_vecchie">%1$d più vecchie lasciate sulla scheda</string>
+    <string name="foto_gia_prese">%1$d già scaricate</string>
+    <string name="foto_senza_data">%1$d senza data, prese comunque</string>
+    <string name="scatti_fatti"> · %1$d fatti</string>
+    <string name="salta_virate">niente scatti nelle virate</string>
 </resources>

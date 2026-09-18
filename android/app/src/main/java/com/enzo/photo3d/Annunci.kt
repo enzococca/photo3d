@@ -33,6 +33,8 @@ data class StatoVolo(
     val raggiunto: Int = -1,
     val punti: Int = 0,
     val messaggio: String? = null,
+    /** Vero se il messaggio racconta un guaio: «missione in corso» non va annunciato come problema. */
+    val problema: Boolean = false,
     val inVolo: Boolean = false,
     val rientro: Boolean = false,
     val batteria: Int? = null,
@@ -41,6 +43,8 @@ data class StatoVolo(
     val conPosizione: Boolean = false,
     /** Vero quando il drone scatta a ogni waypoint: allora ogni punto in più è uno scatto. */
     val scattoPerPunto: Boolean = false,
+    /** Gli scatti contati dalla camera: quando ci sono, l'otturatore suona su questi. */
+    val scattiFatti: Int = 0,
 )
 
 /** Le soglie di batteria da annunciare: sotto il 30% si dice ogni cinque punti percentuali. */
@@ -74,8 +78,10 @@ fun annunci(prima: StatoVolo?, dopo: StatoVolo): List<Annuncio> {
     }
     if (prima.fase != FaseMissione.INTERROTTA && dopo.fase == FaseMissione.INTERROTTA) {
         fuori += Annuncio.Interrotta(dopo.messaggio)
-    } else if (dopo.messaggio != null && dopo.messaggio != prima.messaggio &&
+    } else if (dopo.problema && dopo.messaggio != null && dopo.messaggio != prima.messaggio &&
                dopo.fase == FaseMissione.IN_VOLO) {
+        // solo i guai veri: al decollo «missione in corso» e «scatto avviato» facevano dire
+        // «problema» quando non c'era nessun problema (prova sul campo del 2026-09-18)
         fuori += Annuncio.Problema(dopo.messaggio)
     }
 
@@ -92,7 +98,13 @@ fun annunci(prima: StatoVolo?, dopo: StatoVolo): List<Annuncio> {
         fuori += Annuncio.PosizionePersa
     }
 
-    if (dopo.scattoPerPunto && dopo.fase == FaseMissione.IN_VOLO && dopo.raggiunto > prima.raggiunto) {
+    // L'otturatore segue gli scatti veri, quando la camera li conta; se non li conta si torna ai
+    // waypoint, che scattando per punto sono la stessa cosa.
+    val nuoviScatti = dopo.scattiFatti - prima.scattiFatti
+    if (nuoviScatti > 0) {
+        fuori += Annuncio.Scatti(nuoviScatti)
+    } else if (dopo.scattiFatti == 0 && dopo.scattoPerPunto && dopo.fase == FaseMissione.IN_VOLO &&
+               dopo.raggiunto > prima.raggiunto) {
         fuori += Annuncio.Scatti(dopo.raggiunto - prima.raggiunto)
     }
     return fuori

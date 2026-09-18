@@ -1,0 +1,83 @@
+package com.enzo.photo3d
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Quali foto scaricare dalla scheda del drone: non quelle dei voli di ieri. */
+class FotoTest {
+    private val decollo = quandoInMillisecondi(2026, 9, 18, 10, 0, 0)!!
+    private fun foto(nome: String, quando: Long?, byte: Long = 1000) = FotoDrone(nome, byte, quando)
+    private val diOggi = listOf(
+        foto("DJI_0101.JPG", quandoInMillisecondi(2026, 9, 18, 10, 2, 0)),
+        foto("DJI_0102.JPG", quandoInMillisecondi(2026, 9, 18, 10, 5, 0)),
+    )
+    private val diIeri = listOf(
+        foto("DJI_0001.JPG", quandoInMillisecondi(2026, 9, 17, 16, 0, 0)),
+        foto("DJI_0002.JPG", quandoInMillisecondi(2026, 9, 17, 16, 1, 0)),
+    )
+
+    @Test
+    fun `la data del drone diventa un istante`() {
+        val t = quandoInMillisecondi(2026, 9, 18, 10, 30, 15)!!
+        val c = java.util.Calendar.getInstance()
+        c.timeInMillis = t
+        assertEquals(2026, c.get(java.util.Calendar.YEAR))
+        assertEquals(8, c.get(java.util.Calendar.MONTH))        // gennaio è 0
+        assertEquals(18, c.get(java.util.Calendar.DAY_OF_MONTH))
+        assertEquals(30, c.get(java.util.Calendar.MINUTE))
+        // dati assurdi o mancanti: nessuna data, invece di un istante inventato
+        assertNull(quandoInMillisecondi(null, 9, 18, 0, 0, 0))
+        assertNull(quandoInMillisecondi(1999, 9, 18, 0, 0, 0))
+        assertNull(quandoInMillisecondi(2026, 13, 18, 0, 0, 0))
+    }
+
+    @Test
+    fun `si scaricano solo le foto del volo appena fatto`() {
+        val s = scegliFoto(diIeri + diOggi, decollo, { false })
+        assertEquals(listOf("DJI_0101.JPG", "DJI_0102.JPG"), s.daPrendere.map { it.nome })
+        assertEquals(2, s.piuVecchie)
+        assertEquals(0, s.giaPrese)
+    }
+
+    @Test
+    fun `il margine perdona qualche minuto prima del decollo`() {
+        // lo scatto di prova fatto tre minuti prima di premere Decolla non va perso
+        val prova = foto("DJI_0100.JPG", quandoInMillisecondi(2026, 9, 18, 9, 57, 0))
+        val s = scegliFoto(listOf(prova) + diOggi, decollo, { false })
+        assertEquals(3, s.daPrendere.size)
+        // ma mezz'ora prima è un altro volo
+        val prima = foto("DJI_0099.JPG", quandoInMillisecondi(2026, 9, 18, 9, 20, 0))
+        assertEquals(3, scegliFoto(listOf(prima) + diOggi + listOf(prova), decollo, { false }).daPrendere.size)
+    }
+
+    @Test
+    fun `quelle gia su disco si saltano sempre`() {
+        val s = scegliFoto(diOggi, decollo, { it.nome == "DJI_0101.JPG" })
+        assertEquals(listOf("DJI_0102.JPG"), s.daPrendere.map { it.nome })
+        assertEquals(1, s.giaPrese)
+    }
+
+    @Test
+    fun `senza ora del decollo si prende tutto`() {
+        val s = scegliFoto(diIeri + diOggi, null, { false })
+        assertEquals(4, s.daPrendere.size)
+        assertEquals(0, s.piuVecchie)
+    }
+
+    @Test
+    fun `se nessuna foto ha la data non si butta via niente`() {
+        // certe camere non datano i file: meglio scaricarne troppe che perderne
+        val senzaData = listOf(foto("A.JPG", null), foto("B.JPG", null))
+        val s = scegliFoto(senzaData, decollo, { false })
+        assertEquals(2, s.daPrendere.size)
+        assertEquals(2, s.senzaData)
+        assertEquals(0, s.piuVecchie)
+        // se invece qualcuna ce l'ha, quelle senza data si tengono comunque
+        val miste = senzaData + diOggi + diIeri
+        val m = scegliFoto(miste, decollo, { false })
+        assertTrue(m.daPrendere.map { it.nome }.containsAll(listOf("A.JPG", "B.JPG", "DJI_0101.JPG")))
+        assertEquals(2, m.piuVecchie)
+    }
+}

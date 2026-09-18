@@ -587,6 +587,8 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
         progress=P("exportModel"),
     )
 
+    rasters = build_rasters(chunk, ms, ms_dir, out, P)
+
     faces = len(chunk.model.faces) if getattr(chunk, "model", None) is not None else 0
     result = {
         "outputs": {
@@ -594,6 +596,7 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
             "model": model_path,
             "pointCloud": cloud_path,
             "directory": ms_dir,
+            **rasters,
         },
         "stats": {"camerasTotal": total, "camerasAligned": aligned, "faces": faces, "masked": has_masks},
     }
@@ -606,6 +609,52 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
     out.write("RESULT %s\n" % json.dumps(result))
     out.flush()
     return result
+
+
+def is_georeferenced(chunk) -> bool:
+    """Le foto portano le coordinate? Solo allora DEM e ortofoto hanno un senso.
+
+    Un vaso sul tavolo non ha un «modello del terreno»: farlo sarebbe tempo buttato e un file che
+    non vuol dire niente. Le foto di un drone invece hanno il GPS, e lì DEM e ortofoto sono il
+    motivo per cui si vola.
+    """
+    for cam in getattr(chunk, "cameras", []):
+        riferimento = getattr(cam, "reference", None)
+        if riferimento is not None and getattr(riferimento, "location", None) is not None:
+            return True
+    return False
+
+
+def build_rasters(chunk, ms, ms_dir: str, out, P) -> Dict[str, str]:
+    """Il modello del terreno e l'ortofoto, per i rilievi dall'alto.
+
+    Si fanno dopo il modello, così se qualcosa va storto qui il lavoro fatto resta buono: si
+    scrive il motivo nel log e si va avanti senza raster.
+    """
+    if not is_georeferenced(chunk):
+        out.write("INFO foto senza coordinate: niente DEM ne' ortofoto (servono a un rilievo dall'alto)\n")
+        return {}
+    fuori: Dict[str, str] = {}
+    dem_path = os.path.join(ms_dir, "dem.tif")
+    orto_path = os.path.join(ms_dir, "orthophoto.tif")
+    try:
+        chunk.buildDem(source_data=ms.PointCloudData, interpolation=ms.EnabledInterpolation,
+                       progress=P("buildDem"))
+        chunk.exportRaster(path=dem_path, source_data=ms.ElevationData,
+                           image_format=ms.ImageFormatTIFF, progress=P("exportDem"))
+        fuori["dem"] = dem_path
+    except Exception as e:  # noqa: BLE001 - il modello è già salvato: il DEM è un di più
+        out.write("INFO DEM non riuscito: %s\n" % e)
+    try:
+        chunk.buildOrthomosaic(surface_data=ms.ElevationData, blending_mode=ms.MosaicBlending,
+                               fill_holes=True, progress=P("buildOrthomosaic"))
+        chunk.exportRaster(path=orto_path, source_data=ms.OrthomosaicData,
+                           image_format=ms.ImageFormatTIFF, progress=P("exportOrthomosaic"))
+        fuori["orthophoto"] = orto_path
+    except Exception as e:  # noqa: BLE001
+        out.write("INFO ortofoto non riuscita: %s\n" % e)
+    out.flush()
+    return fuori
 
 
 def main(argv: Optional[List[str]] = None, env: Optional[Dict[str, str]] = None) -> int:

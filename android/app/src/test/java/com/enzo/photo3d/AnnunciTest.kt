@@ -38,9 +38,14 @@ class AnnunciTest {
         val rotto = inVolo.copy(fase = FaseMissione.INTERROTTA, messaggio = "segnale perso")
         assertEquals(listOf(Annuncio.Interrotta("segnale perso")), annunci(inVolo, rotto))
         assertTrue(urgente(Annuncio.Interrotta("x")))
-        // un messaggio nuovo mentre vola è un problema da dire
+        // un messaggio nuovo mentre vola è un problema da dire, ma solo se è davvero un guaio
         assertEquals(listOf(Annuncio.Problema("vento forte")),
-                     annunci(inVolo, inVolo.copy(messaggio = "vento forte")))
+                     annunci(inVolo, inVolo.copy(messaggio = "vento forte", problema = true)))
+        // al decollo l'app scrive «missione in corso» e «scatto avviato»: non sono problemi
+        assertEquals(emptyList<Annuncio>(),
+                     annunci(inVolo, inVolo.copy(messaggio = "Missione in corso")))
+        assertEquals(emptyList<Annuncio>(),
+                     annunci(inVolo, inVolo.copy(messaggio = "Scatto ogni 3 s avviato")))
         // la posizione che sparisce è grave: la mappa non lo segue più e il conteggio si ferma
         assertEquals(listOf(Annuncio.PosizionePersa), annunci(inVolo, inVolo.copy(conPosizione = false)))
         assertTrue(urgente(Annuncio.PosizionePersa))
@@ -68,6 +73,19 @@ class AnnunciTest {
         // tornati buoni e poi di nuovo pochi: si ridice
         assertEquals(listOf(Annuncio.PochiSatelliti(4)),
                      annunci(inVolo.copy(satelliti = 12), inVolo.copy(satelliti = 4)))
+    }
+
+    @Test
+    fun `l'otturatore suona sugli scatti veri contati dalla camera`() {
+        val volo = inVolo.copy(scattiFatti = 4)
+        assertEquals(listOf(Annuncio.Scatti(2)), annunci(volo, volo.copy(scattiFatti = 6)))
+        assertEquals(emptyList<Annuncio>(), annunci(volo, volo))
+        // il conto che si azzera (nuova tratta) non fa suonare niente
+        assertEquals(emptyList<Annuncio>(), annunci(volo, volo.copy(scattiFatti = 0)))
+        // e se la camera li conta, i waypoint non suonano più: sennò si sentirebbe doppio
+        val perPunto = inVolo.copy(scattoPerPunto = true, raggiunto = 3, scattiFatti = 4)
+        assertEquals(listOf(Annuncio.Scatti(1)),
+                     annunci(perPunto, perPunto.copy(raggiunto = 5, scattiFatti = 5)))
     }
 
     @Test

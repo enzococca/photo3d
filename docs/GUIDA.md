@@ -390,7 +390,11 @@ il KMZ si prova così:
    strisciate; il messaggio «Camera: scatto ogni N s» e la spia di scatto sul drone; **Ferma** a
    metà, il rientro, **Riprendi da dove ha lasciato** e che riparta dalla strisciata giusta; a fine
    tratta la proposta della tratta 2.
-3. **Le foto.** Riprendi le foto dal drone e guarda che ci siano quante ne diceva la stima e che
+3. **Le foto.** Con la spunta **«solo le foto di questo volo»** (accesa di serie) si scaricano solo
+   quelle scattate dal decollo in poi: sulla scheda restano anche i voli dei giorni prima, e senza
+   filtro ne arrivavano decine di troppo (una tratta da 18 scatti ne scaricava 103). Sotto il
+   bottone si legge quante sono state lasciate sulla scheda e quante erano già state prese.
+   Riprendi le foto dal drone e guarda che ci siano quante ne diceva la stima e che
    (lo scaricamento passa dal radiocomando ed è lento: una foto per volta, saltando quelle già prese,
    e si può fermare. Per centinaia di scatti conviene la microSD in un lettore, o QuickTransfer in DJI Fly)
    i geotag disegnino le strisciate (in QGIS o sulla mappa della sessione).
@@ -475,6 +479,20 @@ punti 9–17 · 14 min», con le frecce per scegliere quale caricare.
    sintetizzatore, manca la lingua, o — il caso più comune — **il volume multimediale è a zero**
    (l'otturatore si sente lo stesso, perché passa dai suoni di sistema). Senza sintetizzatore gli
    avvisi diventano due bip, tre se urgenti.
+
+   **Gli scatti li conta la camera.** Accanto al contatore compare «· 37 fatti»: non è una stima,
+   è la differenza fra i posti liberi sulla scheda prima e adesso. È anche quello che fa suonare
+   l'otturatore, uno per scatto vero.
+
+   **Niente scatti nelle virate** (spunta accanto a «voce e suoni», accesa di serie): scattando a
+   tempo, nei raccordi fra una strisciata e l'altra la camera fotografa il nulla. Lì si spegne e si
+   riaccende all'inizio della strisciata dopo: meno foto da scaricare, meno batteria. Su un anello o
+   un percorso a mano, dove i tratti sono tutti uguali, non cambia niente. Lo scatto a tempo comincia
+   comunque **quando il drone arriva al primo punto**, non al decollo: prima fotografava anche la
+   salita e il trasferimento.
+
+   **Lo schermo non si spegne** mentre il drone vola, mentre scarica le foto o mentre il Mac
+   elabora: prima si spegneva e il trasferimento si interrompeva.
 
    **«Punto X di N» conta i waypoint, non gli scatti.** Scattando a tempo il file ha un punto solo a
    ogni svolta, quindi i waypoint sono molti meno degli scatti: accanto al contatore c'è scritto
@@ -682,7 +700,9 @@ apertura scarica il modello, poi è immediato.
 
 **Su Android e da qualunque browser.** Nell'app Android, a elaborazione finita, c'è **Vedi il
 modello**: apre il modello a schermo pieno, si gira col dito e si ingrandisce con due dita, con
-**Mesh**, **Nuvola** (i punti colorati), **Sfondo** chiaro o scuro e **Ricentra**. La pagina la
+**Mesh**, **Nuvola** (i punti colorati), **Sfondo** chiaro o scuro e **Ricentra**. Il tasto
+**👆 Ruota / 👆 Sposta** decide cosa fa un dito solo: ruotare o spostare il modello (due dita
+ingrandiscono e spostano in tutti e due i casi). La pagina la
 serve il computer — l'indirizzo è `http://<server>:8765/modello?sessione=<id>` — quindi si apre
 anche da un browser qualsiasi sulla stessa rete, per esempio per mostrare il modello a qualcuno
 senza installargli niente. Le librerie 3D viaggiano dentro il server: sul campo, senza Internet,
@@ -707,6 +727,20 @@ punti**, poi scegli il taglio:
 Vengono riportate larghezza, altezza e lunghezza della linea (il righello le accende e le
 spegne). Con **Aggiungi alla tavola** ogni sezione prende una lettera (A–A1, B–B1) che compare
 anche **sul modello**, dove hai tagliato; la tavola si riordina e si condivide come immagine.
+
+## 9b. Il modello del terreno e l'ortofoto (voli col drone)
+
+Quando le foto hanno le coordinate — cioè quando arrivano da un volo — l'elaborazione produce anche,
+**sia con Metashape sia con WebODM**, due file nella cartella della sessione, accanto al modello:
+
+- **`dem.tif`** — il modello del terreno (DSM), le quote in ogni punto;
+- **`orthophoto.tif`** — l'ortofoto, la vista dall'alto raddrizzata e in scala.
+
+Si aprono in QGIS come qualunque raster georiferito. Dal telefono o da un altro computer si
+scaricano dal server: `http://<server>:8765/api/sessions/<id>/raster/dem.tif` e `…/orthophoto.tif`.
+Su un oggetto ripreso da vicino non vengono creati — un vaso non ha un «modello del terreno» — e la
+richiesta risponde spiegandolo, invece di lasciare un file vuoto. Con WebODM la risoluzione è 5 cm
+per il DEM e 2 cm per l'ortofoto; con Metashape la dà il rilievo stesso.
 
 ## 10. Unisci due riprese dello stesso oggetto
 

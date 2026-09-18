@@ -391,9 +391,17 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
     val context = LocalContext.current
     var sessione by remember { mutableStateOf(vm.archivio.carica(id)) }
     val invio by vm.invio.collectAsState()
+    // mentre le foto salgono al Mac, o il Mac sta elaborando, lo schermo resta acceso: spegnendosi
+    // il caricamento si interrompeva a metà
+    val vistaSessione = androidx.compose.ui.platform.LocalView.current
     val stato by vm.statoServer.collectAsState()
     val errore by vm.errore.collectAsState()
     val proponiInstallazione by vm.proponiInstallazione.collectAsState()
+    val lavoroInCorso = invio != null || stato?.status in listOf("uploading", "queued", "processing")
+    DisposableEffect(lavoroInCorso) {
+        vistaSessione.keepScreenOn = lavoroInCorso
+        onDispose { vistaSessione.keepScreenOn = false }
+    }
     val installazione by vm.installazione.collectAsState()
     var fotoScelta by remember { mutableStateOf<String?>(null) }
     val titoloCondivisione = stringResource(R.string.condividi)

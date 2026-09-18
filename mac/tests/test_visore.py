@@ -56,3 +56,22 @@ def test_il_registro_scrive_le_richieste(storage, settings):
     prima = len(righe)
     c.get("/modello")
     assert len(registro.read_text(encoding="utf-8").strip().splitlines()) == prima
+
+
+def test_i_raster_del_rilievo_si_scaricano(storage, settings):
+    """DEM e ortofoto: ci sono solo per i voli, e il 404 spiega perché."""
+    c = TestClient(create_app(storage, FakeQueue(), settings))
+    sessione = "S-RASTER"
+    storage.create(sessione, name="Volo", created_at="2026-09-18T08:00:00Z", preset="medium", device="test")
+    assert c.get(f"/api/sessions/{sessione}/raster/dem.tif").status_code == 404
+    assert "coordinate" in c.get(f"/api/sessions/{sessione}/raster/dem.tif").json()["detail"]
+    assert c.get(f"/api/sessions/{sessione}/raster/inventato.tif").status_code == 400
+    cartella = storage.metashape_dir(sessione)
+    cartella.mkdir(parents=True, exist_ok=True)
+    (cartella / "dem.tif").write_bytes(b"II*\x00finto")
+    (cartella / "orthophoto.tif").write_bytes(b"II*\x00finto pure")
+    r = c.get(f"/api/sessions/{sessione}/raster/dem.tif")
+    assert r.status_code == 200 and r.content == b"II*\x00finto"
+    assert r.headers["content-type"] == "image/tiff"
+    assert c.get(f"/api/sessions/{sessione}/raster/orthophoto.tif").status_code == 200
+    assert c.get("/api/sessions/inesistente/raster/dem.tif").status_code == 404

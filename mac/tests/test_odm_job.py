@@ -262,3 +262,66 @@ def test_token_protects_api(tmp_path):
 
 def test_no_token_keeps_api_open(client):
     assert client.get("/api/health").status_code == 200
+
+
+# ---- DEM e ortofoto anche con WebODM
+
+def _foto(percorso, con_gps):
+    from PIL import Image
+    from PIL.TiffImagePlugin import IFDRational
+    img = Image.new("RGB", (8, 8), (120, 120, 120))
+    if con_gps:
+        exif = Image.Exif()
+        exif[34853] = {1: "N", 2: (IFDRational(35), IFDRational(49), IFDRational(0)),
+                       3: "E", 4: (IFDRational(36), IFDRational(57), IFDRational(0))}
+        img.save(percorso, "JPEG", exif=exif)
+    else:
+        img.save(percorso, "JPEG")
+
+
+def test_le_foto_del_drone_si_riconoscono_dal_gps(tmp_path):
+    cartella = tmp_path / "photos"
+    cartella.mkdir()
+    _foto(cartella / "IMG_0001.jpg", con_gps=False)
+    assert odm_job.foto_georiferite(cartella) is False
+    _foto(cartella / "DJI_0002.jpg", con_gps=True)
+    assert odm_job.foto_georiferite(cartella) is True
+    # una cartella vuota o inesistente non manda niente in errore
+    assert odm_job.foto_georiferite(tmp_path / "niente") is False
+
+
+def test_le_opzioni_del_dem_si_aggiungono_solo_ai_voli():
+    nomi = [n for n, _ in odm_job.OPZIONI_RASTER]
+    assert nomi == ["dsm", "dtm", "dem-resolution", "orthophoto-resolution"]
+    assert all(n not in [x for x, _ in odm_job.COMMON_OPTIONS] for n in nomi)
+
+
+def test_dem_e_ortofoto_escono_dall_archivio_odm(tmp_path):
+    """ODM li mette in odm_dem/ e odm_orthophoto/: qui prendono i nomi che usa tutto il programma."""
+    import zipfile
+    zip_path = tmp_path / "odm_all.zip"
+    out = tmp_path / "metashape"
+    out.mkdir()
+    with zipfile.ZipFile(zip_path, "w") as z:
+        z.writestr("odm_texturing/odm_textured_model_geo.obj", "mtllib odm_textured_model_geo.mtl\nf 1 2 3\n")
+        z.writestr("odm_texturing/odm_textured_model_geo.mtl", "newmtl m\n")
+        z.writestr("odm_dem/dsm.tif", b"II*\x00dsm")
+        z.writestr("odm_dem/dtm.tif", b"II*\x00dtm")
+        z.writestr("odm_orthophoto/odm_orthophoto.tif", b"II*\x00orto")
+    esito = odm_job.extract_outputs(zip_path, out)
+    assert (out / "dem.tif").read_bytes() == b"II*\x00dsm"      # il DSM: la superficie vista dall'alto
+    assert (out / "orthophoto.tif").read_bytes() == b"II*\x00orto"
+    assert esito["outputs"]["dem"].endswith("dem.tif")
+    assert esito["outputs"]["orthophoto"].endswith("orthophoto.tif")
+
+
+def test_senza_raster_l_archivio_va_bene_lo_stesso(tmp_path):
+    import zipfile
+    zip_path = tmp_path / "odm_all.zip"
+    out = tmp_path / "metashape"
+    out.mkdir()
+    with zipfile.ZipFile(zip_path, "w") as z:
+        z.writestr("odm_texturing/odm_textured_model.obj", "f 1 2 3\n")
+    esito = odm_job.extract_outputs(zip_path, out)
+    assert "dem" not in esito["outputs"] and "orthophoto" not in esito["outputs"]
+    assert esito["outputs"]["model"].endswith("model.obj")
