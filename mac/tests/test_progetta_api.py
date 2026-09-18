@@ -149,3 +149,21 @@ def test_col_blocco_spuntato_si_rifa_solo_quello(app, monkeypatch):
     d = app.post("/api/piano/terreno/applica", json={"piano": piano}).json()
     assert "quote" in d["piano"]["blocchi"][1]
     assert "quote" not in d["piano"]["blocchi"][0] and "quote" not in d["piano"]["blocchi"][2]
+
+
+def test_il_dettaglio_delle_quote_si_sceglie(app, monkeypatch):
+    r = app.get("/api/piano/terreno/dettagli")
+    assert r.status_code == 200
+    d = r.json()
+    assert [x["id"] for x in d] == ["normale", "fine", "finissimo"]
+    assert d[0]["magliaM"] > d[1]["magliaM"] > d[2]["magliaM"]
+
+    chieste = []
+    from tests.test_terreno import tegola_a_gradini
+    monkeypatch.setattr(terreno, "scarica_tegola",
+                        lambda z, x, y: chieste.append(z) or tegola_a_gradini(240.0, passo=5.0))
+    piano = app.post("/api/piano/progetta", json={"area": AREA, "obiettivo": "orto", "valore": 3}).json()["piano"]
+    esito = app.post("/api/piano/terreno/applica", json={"piano": piano, "dettaglio": "finissimo"}).json()
+    assert esito["terreno"]["zoom"] == 15
+    assert esito["piano"]["dettaglioTerreno"] == "finissimo"      # resta nel piano, anche salvandolo
+    assert 15 in chieste

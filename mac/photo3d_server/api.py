@@ -821,6 +821,14 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     # ---- il progettista: dall'obiettivo al volo, con le quote del terreno e, se si vuole, con l'AI
 
+    @app.get("/api/piano/terreno/dettagli")
+    def dettagli_del_terreno() -> list:
+        """Quanto fitto leggere le quote. Più fitto non inventa terreno dove il dato non ce l'ha
+        (30 m in Siria), ma toglie i gradini fra un waypoint e l'altro; dove il dato è migliore
+        (10 m negli Stati Uniti, 10-25 m in Europa) si guadagna davvero."""
+        return [{"id": nome, "zoom": z, "magliaM": round(terreno.metri_per_pixel(z, 41.0), 1)}
+                for nome, z in terreno.DETTAGLI.items()]
+
     @app.get("/api/piano/obiettivi")
     def obiettivi_di_volo() -> list:
         """Cosa si può voler ottenere: ortofoto, DEM, modello 3D, ispezione, ricognizione, GSD a mano."""
@@ -837,7 +845,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         """Le quote dell'area disegnata: minima, massima, dislivello, pendenza, ettari. Le tegole
         sono quelle libere di AWS (SRTM/ASTER), niente chiavi e niente conti da aprire."""
         try:
-            return terreno.statistiche(_area(corpo), float(corpo.get("passo", 20.0)))
+            return terreno.statistiche(_area(corpo), float(corpo.get("passo", 20.0)),
+                                       terreno.zoom_del_dettaglio(corpo.get("dettaglio")))
         except terreno.ErroreTerreno as e:
             raise HTTPException(status_code=503, detail=str(e))
         except (TypeError, ValueError, OSError) as e:
@@ -851,7 +860,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         vedere alzarsi dalla piana, e le curve di livello devono chiudersi attorno alla cima."""
         import base64
         try:
-            griglia = terreno.griglia_quote(_area(corpo), int(corpo.get("lato", 192)))
+            griglia = terreno.griglia_quote(_area(corpo), int(corpo.get("lato", 192)),
+                                            terreno.zoom_del_dettaglio(corpo.get("dettaglio")))
             png = terreno.immagine_rilievo(griglia)
             curve = terreno.isoipse(griglia, corpo.get("passo"))
         except terreno.ErroreTerreno as e:
@@ -888,6 +898,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         Con `blocco` (la sua posizione nel piano) si tocca quel blocco soltanto: in un piano capita
         di volerlo su una griglia che sale sul tell e non su un anello a quota fissa."""
         piano = corpo.get("piano") or {}
+        if corpo.get("dettaglio"):
+            piano["dettaglioTerreno"] = str(corpo["dettaglio"])
         solo = corpo.get("blocco")
         solo = int(solo) if solo is not None else None
         if corpo.get("attivo") is False:

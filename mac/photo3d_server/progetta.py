@@ -166,7 +166,7 @@ def progetta(area: list[pv.Punto], id_obiettivo: str, valore: float, camera: str
     return {"piano": piano, "motivi": motivi, "conti": conti, "gsd": round(gsd_reale, 2), "quota": quota}
 
 
-def applica_terreno(piano: dict, z: int = terreno.ZOOM, solo: Optional[int] = None) -> dict:
+def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = None) -> dict:
     """Dà a ogni waypoint la sua quota, per restare alla stessa distanza dal suolo.
 
     Le quote del terreno arrivano dalle tegole aperte; il punto di decollo fa da riferimento, perché
@@ -178,6 +178,8 @@ def applica_terreno(piano: dict, z: int = terreno.ZOOM, solo: Optional[int] = No
     spuntato); senza, tutti quelli che la chiedono — e se nessuno la chiede, tutti quelli accesi,
     perché allora è il piano intero a volerla.
     """
+    # il dettaglio scelto per questo piano: quanto fitto leggere le quote
+    z = z if z is not None else terreno.zoom_del_dettaglio(piano.get("dettaglioTerreno"))
     blocchi = piano.get("blocchi", [])
     riferimento = pv.decollo_del_piano(piano)
     if riferimento is None:
@@ -217,7 +219,8 @@ def applica_terreno(piano: dict, z: int = terreno.ZOOM, solo: Optional[int] = No
     piano["seguiTerreno"] = any(b.get("seguiTerreno") for b in blocchi)
     piano["quotaDecollo"] = round(suolo_decollo, 1)
     return {"punti": punti, "blocchi": len(da_fare), "quotaDecollo": round(suolo_decollo, 1),
-            "minima": round(min(tutte), 1), "massima": round(max(tutte), 1)}
+            "minima": round(min(tutte), 1), "massima": round(max(tutte), 1), "zoom": z,
+            "magliaM": round(terreno.metri_per_pixel(z, riferimento[0]), 1)}
 
 
 def togli_terreno(piano: dict, solo: Optional[int] = None) -> dict:

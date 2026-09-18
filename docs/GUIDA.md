@@ -315,6 +315,12 @@ quanti metri passa una curva. Serve a controllare che le quote siano vere prima 
 volare: sul tell di Tuqan si vedono le curve chiudersi attorno alla cima, una ventina di metri
 sopra la piana. Premendo di nuovo il bottone le quote si tolgono.
 
+**Quanto fitto leggere le quote.** Accanto alla spunta c'è **Dettaglio delle quote**: normale
+(~15 m di maglia), fine (~8 m), finissimo (~4 m). Più fitto non fa comparire terreno che il dato
+non ha — in Siria la sorgente è a 30 m — ma toglie i gradini fra un waypoint e l'altro, che in volo
+si sentono; dove il dato è migliore (10 m negli Stati Uniti, 10–25 m in buona parte d'Europa) si
+guadagna davvero. Cambiando dettaglio i blocchi che seguono il terreno si rifanno da soli.
+
 **Ogni blocco decide da sé.** Dentro ogni blocco c'è la spunta **«segui il terreno»**: in un piano
 capita di volerla sulla griglia che sale sul tell e non sull'anello, che gira a quota fissa attorno
 al rilievo. Spuntandola si calcolano le quote di quel blocco soltanto, e accanto alla spunta

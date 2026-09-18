@@ -166,3 +166,27 @@ def test_su_un_terreno_piatto_non_si_inventano_curve(monkeypatch):
     iso = terreno.isoipse(terreno.griglia_quote(area, lato=32))
     assert iso["curve"] == []
     assert iso["minima"] == iso["massima"] == 250.0
+
+
+def test_i_dettagli_dicono_quanto_fitto_si_legge():
+    """Normale, fine, finissimo: zoom diversi, maglia diversa. Non inventano terreno dove il dato
+    non ce l'ha, ma tolgono i gradini fra un waypoint e l'altro."""
+    assert terreno.DETTAGLI == {"normale": 13, "fine": 14, "finissimo": 15}
+    assert terreno.zoom_del_dettaglio("fine") == 14
+    assert terreno.zoom_del_dettaglio("FINISSIMO") == 15
+    assert terreno.zoom_del_dettaglio(None) == terreno.ZOOM
+    assert terreno.zoom_del_dettaglio("inventato") == terreno.ZOOM
+    # a Tell Tuqan: 15 m, 8 m, 4 m di maglia
+    maglie = [round(terreno.metri_per_pixel(z, 35.83)) for z in terreno.DETTAGLI.values()]
+    assert maglie == [15, 8, 4]
+    # più vicino all'equatore la maglia è più larga
+    assert terreno.metri_per_pixel(13, 0.0) > terreno.metri_per_pixel(13, 60.0)
+
+
+def test_il_dettaglio_cambia_le_tegole_che_si_chiedono(monkeypatch):
+    chieste = []
+    monkeypatch.setattr(terreno, "scarica_tegola",
+                        lambda z, x, y: chieste.append(z) or tegola_finta(250.0))
+    terreno.quota(35.8277, 36.9588, terreno.zoom_del_dettaglio("normale"))
+    terreno.quota(35.8277, 36.9588, terreno.zoom_del_dettaglio("finissimo"))
+    assert chieste == [13, 15]

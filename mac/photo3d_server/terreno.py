@@ -23,6 +23,19 @@ ZOOM = 13                      # ~16 m per pixel alle nostre latitudini: più fi
 # Il dato ha buchi: su Tell Tuqan la tegola di zoom 14 è vuota (270 byte tutti neri) mentre la 13 e
 # la 15 ci sono. Quando la quota di un punto non c'è, si riprova con questi zoom prima di arrendersi.
 ZOOM_DI_RIPIEGO = (13, 15, 12, 11, 10)
+# Quanto fitto campionare. Il dato sotto ha la sua risoluzione (30 m in Siria, 10 m negli Stati
+# Uniti, 10–25 m in buona parte d'Europa): scendendo più in basso non compare terreno nuovo, ma le
+# quote passano da un punto all'altro senza gradini, e in volo si sente.
+DETTAGLI = {"normale": 13, "fine": 14, "finissimo": 15}
+
+
+def zoom_del_dettaglio(nome: Optional[str]) -> int:
+    return DETTAGLI.get((nome or "").strip().lower(), ZOOM)
+
+
+def metri_per_pixel(z: int, lat: float) -> float:
+    """Quanti metri copre un pixel di tegola a quello zoom e a quella latitudine."""
+    return 156543.033928 * math.cos(math.radians(lat)) / (2 ** z)
 # Sotto questa quota non c'è terra emersa: è il valore che il formato usa per «dato mancante»
 # (pixel nero = -32768) e non va mai preso per una quota vera.
 QUOTA_MINIMA_VALIDA = -500.0

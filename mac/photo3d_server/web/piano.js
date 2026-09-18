@@ -163,7 +163,13 @@
     progSpiega: ['Dì che cosa vuoi ottenere: quota, sovrapposizioni e passate le sceglie il programma, e ti dice perché.',
                  'Say what you want to obtain: altitude, overlaps and passes are chosen for you, with the reasons.'],
     progObiettivo: ['Che cosa vuoi ottenere', 'What you want to obtain'], progValore: ['Risoluzione', 'Resolution'],
-    progSegui: ['segui il terreno', 'follow the terrain'], progFai: ['Progetta il volo', 'Design the flight'],
+    progSegui: ['segui il terreno', 'follow the terrain'],
+    progDettaglio: ['Dettaglio delle quote', 'Elevation detail'],
+    dettaglio_normale: ['normale (%1 m)', 'normal (%1 m)'],
+    dettaglio_fine: ['fine (%1 m)', 'fine (%1 m)'],
+    dettaglio_finissimo: ['finissimo (%1 m)', 'finest (%1 m)'],
+    s_progDettaglio: ['Quanto fitto leggere le quote. Più fitto non fa comparire terreno che il dato non ha (30 m in Siria), ma toglie i gradini fra un waypoint e l’altro; dove il dato è migliore (10 m negli Stati Uniti, 10-25 m in Europa) si guadagna davvero',
+                      'How finely to read elevations. Finer does not invent terrain the source lacks (30 m in Syria), but removes the steps between waypoints; where the source is better (10 m in the US, 10-25 m in Europe) it is a real gain'], progFai: ['Progetta il volo', 'Design the flight'],
     progTerreno: ['Quote del terreno', 'Terrain elevations'], progAi: ['con l’AI', 'with AI'],
     progRichiesta: ['Che cosa ti serve, a parole tue', 'What you need, in your own words'],
     progRichiestaPh: ['es. un DEM a 4 cm e un’ortofoto ad alta risoluzione del tell, il terreno è mosso',
@@ -1235,6 +1241,7 @@
         r = await json('/api/piano/progetta', Object.assign(corpo, {
           obiettivo: $('progObiettivo').value, valore: parseFloat($('progValore').value),
           alta: $('alta').checked, seguiTerreno: $('progSegui').checked,
+          dettaglioTerreno: piano.dettaglioTerreno,
         }));
       }
       const fatto = r.piano;
@@ -1301,10 +1308,10 @@
     progLavora(true);
     messaggio(t('progScarico'));
     try {
-      const d = await json('/api/piano/terreno', { area });
+      const d = await json('/api/piano/terreno', { area, dettaglio: piano.dettaglioTerreno });
       $('progNota').textContent = t('progTerrenoRiga', num(d.minima, 0), num(d.massima, 0), num(d.dislivello, 0),
                                     num(d.pendenzaGradi, 1), num(d.ettari, 1));
-      const r = await json('/api/piano/terreno/rilievo', { area });
+      const r = await json('/api/piano/terreno/rilievo', { area, dettaglio: piano.dettaglioTerreno });
       progDisegnaTerreno(r);
       messaggio(t('progQuoteViste', num(r.minima, 0), num(r.massima, 0), num(r.passo, 0), num(r.passoM, 0)));
     } catch (e) { messaggio(t('errore', e.message), true); }
@@ -1315,7 +1322,7 @@
   async function progSeguiBlocco(i, acceso) {
     progLavora(true);
     try {
-      const r = await json('/api/piano/terreno/applica', { piano, blocco: i, attivo: acceso });
+      const r = await json('/api/piano/terreno/applica', { piano, blocco: i, attivo: acceso, dettaglio: piano.dettaglioTerreno });
       piano = r.piano;
       messaggio(acceso ? t('progSeguiOk', num(r.terreno.minima, 0), num(r.terreno.massima, 0),
                           num(r.terreno.quotaDecollo, 0))
@@ -1332,7 +1339,7 @@
     if (!piano.blocchi.length) return;           // senza blocchi vale solo come scelta per il prossimo piano
     progLavora(true);
     try {
-      const r = await json('/api/piano/terreno/applica', { piano, attivo: acceso });
+      const r = await json('/api/piano/terreno/applica', { piano, attivo: acceso, dettaglio: piano.dettaglioTerreno });
       piano = r.piano;
       if (!acceso) { delete piano.seguiTerreno; delete piano.quotaDecollo; }
       messaggio(acceso ? t('progSeguiOk', num(r.terreno.minima, 0), num(r.terreno.massima, 0), num(r.terreno.quotaDecollo, 0))
@@ -1354,6 +1361,13 @@
     } catch (e) { $('progChiaveStato').textContent = t('errore', e.message); }
   }
 
+  $('progDettaglio').onchange = e => {
+    piano.dettaglioTerreno = e.target.value;
+    // le quote già calcolate sono a un'altra maglia: si rifanno i blocchi che seguono il terreno
+    const daRifare = piano.blocchi.map((b, i) => (b.seguiTerreno ? i : -1)).filter(i => i >= 0);
+    ricalcola();
+    daRifare.forEach(i => progSeguiBlocco(i, true));
+  };
   $('progObiettivo').onchange = progAggiornaObiettivo;
   $('progArea').onclick = () => { nuovoBlocco('griglia'); };
   $('progFai').onclick = progChiediPiano;
@@ -1434,6 +1448,10 @@
       aggiornaCamera();
     } catch (e) { messaggio(t('errore', e.message), true); }
     try {
+      const dettagli = await (await api('/api/piano/terreno/dettagli')).json();
+      $('progDettaglio').innerHTML = dettagli.map(d =>
+        `<option value="${d.id}" ${d.id === (piano.dettaglioTerreno || 'normale') ? 'selected' : ''}>` +
+        `${t('dettaglio_' + d.id, num(d.magliaM, 0))}</option>`).join('');
       obiettivi = await (await api('/api/piano/obiettivi')).json();
       $('progObiettivo').innerHTML = obiettivi.map(o => `<option value="${o.id}">${nomeObiettivo(o)}</option>`).join('');
       progAggiornaObiettivo();
