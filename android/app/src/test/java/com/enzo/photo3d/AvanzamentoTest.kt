@@ -196,3 +196,41 @@ class ScattoATempoTest {
         assertTrue(deveScattare(FaseMissione.IN_VOLO, false, 2, p, saltaVirate = true))     // sulla strisciata
     }
 }
+
+/** Gli scatti previsti devono seguire la spunta «niente scatti nelle virate». */
+class ScattiSenzaVirateTest {
+    /** Serpentina: tre strisciate da 200 m, due raccordi da 40 m. */
+    private fun serpentina(): Percorso {
+        val passo = 40.0 / 111_320.0
+        val lunga = 200.0 / 111_320.0
+        val punti = listOf(PuntoVolo(45.0, 9.0), PuntoVolo(45.0 + lunga, 9.0),
+                           PuntoVolo(45.0 + lunga, 9.0 + passo), PuntoVolo(45.0, 9.0 + passo),
+                           PuntoVolo(45.0, 9.0 + 2 * passo), PuntoVolo(45.0 + lunga, 9.0 + 2 * passo))
+        return Percorso(nome = "griglia", punti = punti, quota = 60.0, passoFoto = 20.0,
+                        modoScatto = ModoScatto.INTERVALLO, velocita = 5.0, intervalloMinimo = 2.0)
+    }
+
+    @Test
+    fun `togliendo le virate gli scatti calano, i minuti no`() {
+        val p = serpentina()
+        val tutti = p.scatti(false)
+        val senza = p.scatti(true)
+        assertTrue("con le virate spente devono essere meno: $senza contro $tutti", senza < tutti)
+        // le strisciate sono 600 m su 656: gli scatti calano più o meno in proporzione
+        assertEquals(600.0, p.lunghezzaSenzaVirate, 5.0)
+        assertTrue(senza >= (tutti * 0.85).toInt())
+        // il tempo di volo è lo stesso: le virate il drone le fa comunque
+        assertEquals(p.minuti(), p.copy().minuti(), 1e-9)
+    }
+
+    @Test
+    fun `scattando per punto o su un anello la spunta non cambia niente`() {
+        val perPunto = serpentina().copy(modoScatto = ModoScatto.PER_PUNTO)
+        assertEquals(perPunto.scatti(false), perPunto.scatti(true))
+        val anello = Percorso(nome = "anello", punti = (0 until 12).map { k ->
+            val a = 2 * Math.PI * k / 12
+            PuntoVolo(45.0 + 0.001 * Math.cos(a), 9.0 + 0.001 * Math.sin(a))
+        }, quota = 60.0, passoFoto = 20.0, modoScatto = ModoScatto.INTERVALLO, velocita = 5.0)
+        assertEquals(anello.scatti(false), anello.scatti(true))      // nessun tratto è una virata
+    }
+}

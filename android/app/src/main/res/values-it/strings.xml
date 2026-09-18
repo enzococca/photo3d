@@ -260,4 +260,5 @@
     <string name="passo_vola_opzioni">Mentre vola</string>
     <string name="passo_foto">Scarica le foto</string>
     <string name="avviso_terreno_120">Seguendo il terreno questa tratta sale fino a %1$d m sopra il decollo: il drone di serie si ferma a 120. Alza l’altezza massima in DJI Fly (Sicurezza), oppure decolla da più in alto.</string>
+    <string name="salta_virate_risparmio">%1$d scatti invece di %2$d (%3$d in meno). I minuti restano quelli: le virate il drone le fa lo stesso.</string>
 </resources>

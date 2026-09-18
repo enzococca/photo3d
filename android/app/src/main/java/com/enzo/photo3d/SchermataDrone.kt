@@ -396,7 +396,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         VistaVolo(drone = vm.drone, collegato = stato is StatoDrone.Collegato, missione = missione, t = telemetria,
                   rotta = percorso?.punti ?: emptyList(), tratta = tratta?.let { it.da..it.a },
                   poi = percorso?.poi, posDrone = posizioneViva,
-                  scattiTratta = tratta?.percorso?.scatti() ?: percorso?.scatti() ?: 0,
+                  scattiTratta = tratta?.percorso?.scatti(saltaVirate) ?: percorso?.scatti(saltaVirate) ?: 0,
                   inclinazioneCamera = percorso?.inclinazione,
                   quotaPiano = percorso?.let { p ->
                       if (p.quote == null) null
@@ -637,7 +637,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             TitoloPasso(3, stringResource(R.string.passo_regola), fatto = percorso != null && tratte.isNotEmpty(),
                         attivo = false,
                         riassunto = percorso?.let { p ->
-                            stringResource(R.string.passo_regola_riassunto, p.scatti(),
+                            stringResource(R.string.passo_regola_riassunto, p.scatti(saltaVirate),
                                            p.minuti().roundToInt().coerceAtLeast(1), tratte.size) } ?: "")
             Text(stringResource(R.string.passo_regola_spiega), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.inclinazione_camera, inclinazione.toInt()),
@@ -702,7 +702,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
             // ---- i conti
             percorso?.let { p ->
-                val n = p.scatti()
+                val n = p.scatti(saltaVirate)
                 val min = p.minuti().roundToInt().coerceAtLeast(1)
                 Text(stringResource(R.string.riepilogo_volo,
                         pluralStringResource(R.plurals.scatti_n, n, n),
@@ -753,7 +753,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 }
             }
             if (missione.fase != FaseMissione.NESSUNA) {
-                val scattiQui = tratta?.percorso?.scatti() ?: percorso?.scatti() ?: 0
+                val scattiQui = tratta?.percorso?.scatti(saltaVirate) ?: percorso?.scatti(saltaVirate) ?: 0
                 Text(stringResource(R.string.avanzamento_volo, (missione.raggiunto + 1).coerceAtLeast(0), missione.punti) +
                      (if (scattiQui > missione.punti) stringResource(R.string.avanzamento_scatti, scattiQui) else "") +
                      (if (missione.scatti > 0) stringResource(R.string.scatti_fatti, missione.scatti) else "") +
@@ -835,6 +835,16 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 Checkbox(checked = saltaVirate, onCheckedChange = { saltaVirate = it; vm.drone.saltaVirate = it })
                 Text(stringResource(R.string.salta_virate), style = MaterialTheme.typography.bodySmall,
                      modifier = Modifier.weight(1f))
+            }
+            // quanto si risparmia: gli scatti cambiano, i minuti no (le virate il drone le fa lo stesso)
+            percorso?.takeIf { it.modoScatto == ModoScatto.INTERVALLO }?.let { p ->
+                val tutti = p.scatti(false)
+                val senza = p.scatti(true)
+                if (tutti != senza) {
+                    Text(stringResource(R.string.salta_virate_risparmio, senza, tutti, tutti - senza),
+                         style = MaterialTheme.typography.bodySmall,
+                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = seguiDrone, onCheckedChange = { seguiDrone = it })

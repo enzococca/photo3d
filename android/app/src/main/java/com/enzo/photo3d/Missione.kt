@@ -210,10 +210,24 @@ data class Percorso(
         ModoScatto.PER_PUNTO -> passoFoto
     }
 
-    fun scatti(): Int = when (modoScatto) {
+    /**
+     * Quanti scatti fa questo percorso. Con `senzaVirate` (scatto a tempo e camera spenta nei
+     * raccordi fra le strisciate) si contano solo i tratti dove la camera lavora: il tempo di volo
+     * non cambia — il drone le virate le fa lo stesso — ma le foto sì, e con loro lo spazio sulla
+     * scheda e il tempo per scaricarle.
+     */
+    fun scatti(senzaVirate: Boolean = false): Int = when (modoScatto) {
         ModoScatto.PER_PUNTO -> punti.size
-        ModoScatto.INTERVALLO -> (lunghezzaMetri / max(passoEffettivo, 0.5)).roundToInt() + 1
+        ModoScatto.INTERVALLO -> {
+            val utile = if (senzaVirate) lunghezzaSenzaVirate else lunghezzaMetri
+            (utile / max(passoEffettivo, 0.5)).roundToInt() + 1
+        }
     }
+
+    /** La lunghezza dei soli tratti dove si fotografa: le strisciate, senza i raccordi fra una e l'altra. */
+    val lunghezzaSenzaVirate: Double get() =
+        (0 until punti.lastIndex).filter { !segmentoDiVirata(punti, it) }
+            .sumOf { distanzaMetri(punti[it], punti[it + 1]) }
 
     /** Minuti lungo il percorso, svolte comprese; senza andata dal decollo e rientro. */
     fun minuti(): Double =
