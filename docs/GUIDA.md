@@ -393,9 +393,12 @@ il KMZ si prova così:
 3. **Le foto.** Con la spunta **«solo le foto di questo volo»** (accesa di serie) si scaricano solo
    quelle scattate dal decollo in poi: sulla scheda restano anche i voli dei giorni prima, e senza
    filtro ne arrivavano decine di troppo (una tratta da 18 scatti ne scaricava 103). Sotto il
-   bottone si legge quante sono state lasciate sulla scheda e quante erano già state prese. Se col
-   filtro non restasse **nessuna** foto — capita se l'orologio della camera è sfasato — si scaricano
-   tutte lo stesso, dicendolo: meglio qualche foto di troppo che tornare a mani vuote.
+   bottone si legge quante sono state lasciate sulla scheda e quante erano già state prese. Le foto
+   **già prese non tornano mai**: l'app ricorda i nomi che avevano sulla scheda, perché l'archivio
+   le rinomina in IMG_0001, IMG_0002… Se col filtro dell'ora non restasse **nessuna** foto — capita
+   se l'orologio della camera è sfasato — si prendono le **ultime tante quante ne ha contate la
+   camera** in quel volo; solo se non si sa nemmeno quello si prende tutto: meglio qualche foto di
+   troppo che tornare a mani vuote.
    Riprendi le foto dal drone e guarda che ci siano quante ne diceva la stima e che
    (lo scaricamento passa dal radiocomando ed è lento: una foto per volta, saltando quelle già prese,
    e si può fermare. Per centinaia di scatti conviene la microSD in un lettore, o QuickTransfer in DJI Fly)
