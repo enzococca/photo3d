@@ -8,6 +8,8 @@ import io
 import re
 import zipfile
 
+import pytest
+
 from photo3d_server import piano_volo as pv
 
 CAM = pv.camera("mini4pro")
@@ -366,3 +368,43 @@ def test_i_gradini_della_scaletta_si_contano_dal_suolo():
     dal_suolo = [40.0] + [round(z - 20.0, 1) for z in esiti[0]["gradini"]] + [10.0]
     assert dal_suolo == [40.0, 24.0, 14.4, 10.0]
     assert all(a / b < 1.7 for a, b in zip(dal_suolo, dal_suolo[1:]))
+
+
+# ------------------------------------------------------------------ un KMZ nostro, riletto
+
+def _placemark_senza_coordinate(testo):
+    blocchi = testo.split("<Placemark>")[1:]
+    return [re.sub(r"\n\s*-?\d+\.\d+,-?\d+\.\d+\n", "\n", b.split("</Placemark>")[0]) for b in blocchi]
+
+
+@pytest.mark.parametrize("modo", ["intervallo", "per_punto"])
+def test_un_kmz_coi_punti_speciali_riletto_vola_uguale_e_resta_protetto(modo):
+    """Rileggendo un nostro KMZ le azioni sparivano e i waypoint bassi restavano senza protezione:
+    una tratta o una ripresa poteva partire da lì (trovato con un giro di TypeSafe, 2026-09-20)."""
+    originale = _rotta_per_il_telefono(modo)
+    letto = pv.leggi_wpml("riletto", pv.waylines_wpml(originale, CAM), CAM).percorsi[0]
+    assert letto.soste is not None and len(letto.soste) == len(letto.punti) == len(originale.punti)
+    # le stesse protezioni: gli stessi waypoint bassi, e da ognuno si torna allo stesso primo waypoint
+    assert [bool(s and s.bassa) for s in letto.soste] == [bool(s and s.bassa) for s in originale.soste]
+    for i in range(len(letto.punti)):
+        assert letto.inizio_sicuro(i) == originale.inizio_sicuro(i), i
+    # non è un volo che segue il terreno: sono le discese dei punti speciali
+    assert letto.quote_piane and not letto.segue_terreno and letto.quota == 60.0
+    # e riscritto vola uguale: stesse quote, stesse azioni, stesso muso, waypoint per waypoint
+    riscritto = pv.waylines_wpml(replace_passo(letto, originale), CAM)
+    assert _placemark_senza_coordinate(riscritto) == _placemark_senza_coordinate(pv.waylines_wpml(originale, CAM))
+
+
+def replace_passo(letto, originale):
+    from dataclasses import replace
+    return replace(letto, passo_foto=originale.passo_foto, velocita=originale.velocita, nome=originale.nome,
+                   intervallo_minimo=originale.intervallo_minimo)
+
+
+def test_un_kmz_senza_punti_speciali_si_rilegge_come_prima():
+    for modo in ("intervallo", "per_punto"):
+        letto = pv.leggi_wpml("x", pv.waylines_wpml(rotta(modo), CAM), CAM).percorsi[0]
+        assert letto.soste is None and not letto.quote_piane
+    seguendo = rotta("per_punto", quote=[60.0, 64.0, 70.0, 66.0, 61.0, 58.0])
+    letto = pv.leggi_wpml("x", pv.waylines_wpml(seguendo, CAM), CAM).percorsi[0]
+    assert letto.soste is None and letto.segue_terreno and letto.quote == seguendo.quote

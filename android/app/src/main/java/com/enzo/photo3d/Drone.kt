@@ -385,6 +385,7 @@ class DroneManager(private val app: Application) {
     val haScaricoFoto: Boolean get() = !pilotaParrot
 
     private var registrato = false
+    private var missioneAscoltata = false
     private var inizializzato = false
     private var ascoltoProdotto = false
     private var nomeMissione: String? = null
@@ -976,6 +977,11 @@ class DroneManager(private val app: Application) {
 
     /** Il drone racconta dov'è arrivato e in che stato è: da qui l'app sa da dove riprendere. */
     private fun ascoltaMissione() {
+        // La registrazione con DJI può riuscire più di una volta (a fine inizializzazione, e di nuovo
+        // quando torna la rete): senza questo gli ascoltatori si raddoppiavano, e ogni aggiornamento
+        // del drone veniva lavorato due volte. Trovato con un giro di TypeSafe sul codice, 2026-09-20.
+        if (missioneAscoltata) return
+        missioneAscoltata = true
         val gestore = WaypointMissionManager.getInstance()
         gestore.addWaylineExecutingInfoListener(object : WaylineExecutingInfoListener {
             override fun onWaylineExecutingInfoUpdate(info: WaylineExecutingInfo) {

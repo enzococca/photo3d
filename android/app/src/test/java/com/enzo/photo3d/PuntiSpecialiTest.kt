@@ -192,3 +192,54 @@ class PuntiSpecialiTest {
         assertNull(p.videoInArrivo(0, dove = null))
     }
 }
+
+/** Un KMZ nostro, coi punti speciali, riletto dall'app: deve volare uguale e restare protetto. */
+class KmzRilettoTest {
+    private fun risorsa(nome: String) = javaClass.classLoader!!.getResourceAsStream(nome)!!.readBytes().toString(Charsets.UTF_8)
+
+    private fun placemark(wpml: String): List<String> =
+        wpml.substringAfter("<Placemark>").substringBeforeLast("</Folder>").split("<Placemark>")
+            .map { blocco -> blocco.lines().filterNot { Regex("""^\s*-?\d+\.\d+,-?\d+\.\d+\s*$""").matches(it) }.joinToString("\n") }
+
+    private fun riletto(file: String, modo: ModoScatto): Percorso =
+        LettorePiani.daWpml("riletto", risorsa(file), ProfiloCamera.MINI4PRO).percorsi.single()
+            .copy(passoFoto = 20.0, velocita = 5.0, modoScatto = modo, intervalloMinimo = 2.0, nome = "prova")
+
+    @Test
+    fun `riletto e riscritto il file e lo stesso, a tempo e per punto`() {
+        listOf("speciali_server_intervallo.wpml" to ModoScatto.INTERVALLO,
+               "speciali_server_per_punto.wpml" to ModoScatto.PER_PUNTO).forEach { (file, modo) ->
+            val atteso = placemark(risorsa(file))
+            val scritto = placemark(Wpml.waylines(riletto(file, modo), CodiciWpml()))
+            assertEquals(atteso.size, scritto.size)
+            atteso.zip(scritto).forEachIndexed { i, (a, s) -> assertEquals("$file, waypoint $i", a, s) }
+        }
+    }
+
+    @Test
+    fun `i waypoint bassi restano protetti e il volo non diventa uno che segue il terreno`() {
+        val p = riletto("speciali_server_per_punto.wpml", ModoScatto.PER_PUNTO)
+        assertNotNull(p.sosteValide)
+        assertTrue(p.quotePiane)
+        assertFalse(p.segueTerreno)
+        assertEquals(60.0, p.quota, 0.01)
+        val bassi = p.punti.indices.filter { p.sosta(it)?.bassa == true }
+        assertTrue(bassi.isNotEmpty())
+        bassi.forEach { i ->
+            val capo = p.inizioSicuro(i)
+            assertTrue(p.sosta(capo)!!.capo)
+            assertEquals(60.0, p.quotaDelPunto(capo), 0.01)
+            assertTrue(p.daRipresa(i).sosta(0)?.bassa != true)
+        }
+    }
+
+    @Test
+    fun `un KMZ senza punti speciali si rilegge come prima`() {
+        val base = Percorso("x", (0 until 6).map { PuntoVolo(35.8277, 36.9588 + it * 0.0004) }, quota = 60.0, passoFoto = 20.0)
+        listOf(ModoScatto.INTERVALLO, ModoScatto.PER_PUNTO).forEach { modo ->
+            val letto = LettorePiani.daWpml("x", Wpml.waylines(base.copy(modoScatto = modo), CodiciWpml()), ProfiloCamera.MINI4PRO).percorsi.single()
+            assertNull(letto.sosteValide)
+            assertFalse(letto.quotePiane)
+        }
+    }
+}

@@ -204,6 +204,7 @@
     <string name="tieni_premuto_per_eliminare">Tieni premuto su una riga per eliminarla</string>
     <string name="elimina_piano_titolo">Eliminare il piano «%1$s» dal server?</string>
     <string name="elimina_piano_spiega">Sparisce dal computer e da tutti i telefoni che lo scaricano da lì. Il piano già caricato su questo telefono resta finché non lo togli.</string>
+    <string name="foto_non_riuscita">Foto non riuscita: %1$s</string>
     <string name="vedi_modello">Vedi il modello</string>
     <string name="stato_riga">Sul Mac: %1$s</string>
     <string name="stato_creata">sessione creata</string>

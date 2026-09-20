@@ -1349,9 +1349,100 @@ def leggi_kml(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: boo
     return Importato(percorsi, aree)
 
 
+def _piu_comune(valori: list):
+    """Il valore della rotta: quello che hanno quasi tutti i waypoint."""
+    noti = [v for v in valori if v is not None]
+    return max(set(noti), key=noti.count) if noti else None
+
+
+def _soste_dal_wpml(placemark: list[dict], punti: list[Punto], quote: list[float],
+                    con_scatto: bool) -> tuple[Optional[list[Optional[Sosta]]], bool]:
+    """Ricostruisce i punti speciali da un KMZ di DJI, e dice se le quote per punto sono «piane».
+
+    Un KMZ scritto da noi con dei punti speciali, riletto, perdeva le azioni ma teneva i waypoint
+    bassi: nessuno sapeva più che da lì non si parte e non si riprende, e le quote sembravano un
+    volo che segue il terreno (trovato con un giro di TypeSafe sui lettori, 2026-09-20). Nel file
+    c'è tutto quel che serve: le azioni, il muso fisso, la svolta, la velocità e la camera di ogni
+    waypoint. Quel che non si può sapere (il nome del punto, se la quota era «dal suolo») resta vuoto.
+    """
+    n = len(punti)
+    if n < 2 or len(placemark) != n:
+        return None, False
+    # I valori «della rotta» si leggono sui waypoint qualunque: quelli senza azioni proprie e senza muso
+    # fisso. Contarli su tutti sbaglia appena c'è un giro a video, che da solo ne mette tredici.
+    def qualunque(m: dict) -> bool:
+        return m["direzione"] is None and not m["azioni"]
+    normali = [m for m in placemark[1:] if qualunque(m)] or placemark
+    velocita_rotta = _piu_comune([m["velocita"] for m in normali])
+    # la camera della rotta è quella messa al primo waypoint, che il file scrive sempre
+    prima = next((v for f, v in placemark[0]["azioni"] if f == "gimbalRotate" and v is not None), None)
+    camera_rotta = prima if prima is not None else _piu_comune([m["camera"] for m in normali])
+    soste: list[Optional[Sosta]] = [None] * n
+
+    def sosta_di(m: dict) -> Sosta:
+        """La sosta di un waypoint, da quel che il file dice di lui."""
+        return Sosta(azioni=m.get("lette", ()), direzione=m["direzione"], rilievo=bool(m.get("fotoDelRilievo")),
+                     ferma=None if m["svolta"] is None else m["svolta"] == "toPointAndStopWithDiscontinuityCurvature",
+                     velocita=m["velocita"] if m["velocita"] != velocita_rotta else None,
+                     inclinazione=m["camera"] if m["camera"] is not None and camera_rotta is not None
+                     and abs(m["camera"] - camera_rotta) > 0.5 else None)
+
+    for i, m in enumerate(placemark):
+        azioni = []
+        for funzione, valore in m["azioni"]:
+            if funzione == "gimbalRotate":
+                if i == 0 and not azioni:
+                    continue                          # la camera messa a posto al primo punto: non è un punto speciale
+                azioni.append(f"camera:{_num(valore if valore is not None else -90.0)}")
+            elif funzione == "hover":
+                # scattando a tempo la foto di un punto speciale è scritta come sola sosta
+                azioni += ["pausa:2", "foto"] if not con_scatto else [f"pausa:{_num(valore or 2.0)}"]
+            elif funzione == "takePhoto":
+                azioni.append("foto")
+            elif funzione == "startRecord":
+                azioni.append("video_inizio")
+            elif funzione == "stopRecord":
+                azioni.append("video_fine")
+        if len(azioni) > 1:
+            azioni = list(dict.fromkeys(azioni))       # «pausa, foto» e poi «foto»: una volta sola
+        m["lette"] = tuple(azioni)
+        if azioni or m["direzione"] is not None:
+            soste[i] = sosta_di(m)
+    # I waypoint bassi: più giù dell'ultimo waypoint a quota di crociera, e o sono già speciali o
+    # gli stanno a due passi (una discesa). Due waypoint qualunque lontani fra loro e a quote
+    # diverse sono un volo che segue il terreno, non una discesa.
+    alto = 0
+    for i in range(1, n):
+        giu = quote[i] <= quote[alto] - 2.0
+        if giu and (soste[i] is not None or distanza(punti[i], punti[alto]) <= 3.0):
+            soste[i] = replace(soste[i] or sosta_di(placemark[i]), bassa=True)
+        else:
+            alto = i
+    if not any(soste):
+        return None, False
+    # ogni gruppo di waypoint speciali comincia dal waypoint qualunque che lo precede da vicino:
+    # è quello a quota di crociera da cui si può ripartire
+    i = 0
+    while i < n:
+        if soste[i] is None:
+            i += 1
+            continue
+        capo = i
+        if i > 0 and soste[i - 1] is None and distanza(punti[i - 1], punti[i]) <= 3.0:
+            capo = i - 1
+            soste[capo] = Sosta(ferma=True, rilievo=True)
+        soste[capo] = replace(soste[capo], capo=True)
+        while i < n and soste[i] is not None:
+            i += 1
+    del_rilievo = [quote[k] for k in range(n) if soste[k] is None]
+    piane = bool(del_rilievo) and max(del_rilievo) - min(del_rilievo) <= 2.0
+    return soste, piane
+
+
 def leggi_wpml(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: bool = False) -> Importato:
     radice = ET.fromstring(testo)
     punti, quote = [], []
+    placemark: list[dict] = []
     velocita = _testo(radice, "autoFlightSpeed")
     poi = inclinazione = None
     con_scatto = False
@@ -1379,9 +1470,42 @@ def leggi_wpml(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: bo
             inclinazione = float(t) if t else None
         if any(e.text and e.text.strip() == "takePhoto" for e in _figli(pm, "actionActuatorFunc")):
             con_scatto = True
+
+        def numero(etichetta: str, dentro=pm) -> Optional[float]:
+            t = _testo(dentro, etichetta)
+            try:
+                return float(t) if t else None
+            except ValueError:
+                return None
+        azioni, foto_del_rilievo = [], False
+        for gruppo in _figli(pm, "actionGroup"):
+            del_gruppo = []
+            for azione in _figli(gruppo, "action"):
+                funzione = _testo(azione, "actionActuatorFunc") or ""
+                del_gruppo.append((funzione, numero("gimbalPitchRotateAngle", azione) if funzione == "gimbalRotate"
+                                   else numero("hoverTime", azione) if funzione == "hover" else None))
+            if [f_ for f_, _ in del_gruppo] == ["takePhoto"]:
+                foto_del_rilievo = True          # un gruppo con la sola foto: è quella del rilievo, scattando per punto
+            else:
+                azioni += del_gruppo
+        placemark.append({"azioni": azioni, "fotoDelRilievo": foto_del_rilievo, "svolta": _testo(pm, "waypointTurnMode"), "velocita": numero("waypointSpeed"),
+                          "camera": numero("waypointGimbalPitchAngle"),
+                          "direzione": numero("waypointHeadingAngle") if _testo(pm, "waypointHeadingAngleEnable") == "1" else None})
     if len(punti) < 2:
         return Importato([], [])
+    soste, piane = _soste_dal_wpml(placemark, punti, quote, con_scatto) if len(quote) == len(punti) else (None, False)
     per_punto = _quote_per_punto(quote, punti)
+    if soste:
+        # la quota del volo è quella dei waypoint qualunque, non la mediana che le discese tirano giù
+        qualunque = sorted(q for q, s_ in zip(quote, soste) if s_ is None) or sorted(quote)
+        quota = qualunque[len(qualunque) // 2]
+        velocita = str(velocita or _piu_comune([m["velocita"] for m in placemark]) or 5.0)   # l'intestazione dice quella della rotta
+        return Importato([Percorso(nome=nome, punti=punti, quota=quota, quote=per_punto, soste=soste,
+                                   quote_piane=piane and per_punto is not None,
+                                   inclinazione=inclinazione if inclinazione is not None else -90.0,
+                                   velocita=float(velocita), passo_foto=cam.impronta_corta(quota) * (1 - avanti),
+                                   modo="per_punto" if con_scatto else "intervallo", poi=poi,
+                                   intervallo_minimo=cam.intervallo_minimo(alta))], [])
     quota = sorted(quote)[len(quote) // 2] if quote else 50.0
     return Importato([Percorso(nome=nome, punti=punti, quota=quota, quote=per_punto,
                                inclinazione=inclinazione if inclinazione is not None else -90.0,

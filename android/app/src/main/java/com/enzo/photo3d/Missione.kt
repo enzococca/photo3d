@@ -922,6 +922,82 @@ object LettorePiani {
     }
 
     /** Il file dei waypoint di DJI: si ricostruisce il percorso, quota e velocità comprese. */
+    /** Quel che un KMZ di DJI dice di un waypoint, oltre a dove sta e a che quota. */
+    internal data class WaypointLetto(val azioni: List<Pair<String, Double?>>, val fotoDelRilievo: Boolean,
+                                      val svolta: String?, val velocita: Double?, val camera: Double?,
+                                      val direzione: Double?)
+
+    private fun <T> piuComune(valori: List<T?>): T? =
+        valori.filterNotNull().groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+
+    /**
+     * Ricostruisce i punti speciali da un KMZ di DJI, e dice se le quote per punto sono «piane».
+     *
+     * Un nostro KMZ coi punti speciali, riletto, perdeva le azioni ma teneva i waypoint bassi: nessuno
+     * sapeva più che da lì non si parte e non si riprende, e le quote sembravano un volo che segue il
+     * terreno (trovato con un giro di TypeSafe sui lettori, 2026-09-20). Stessa logica di
+     * `_soste_dal_wpml` in piano_volo.py: nel file c'è tutto, tranne il nome del punto e se la quota
+     * era contata dal suolo.
+     */
+    internal fun sosteDalWpml(letti: List<WaypointLetto>, punti: List<PuntoVolo>, quote: List<Double>,
+                              conScatto: Boolean): Pair<List<Sosta?>?, Boolean> {
+        val n = punti.size
+        if (n < 2 || letti.size != n) return null to false
+        // i valori «della rotta» si leggono sui waypoint qualunque: un giro a video da solo ne mette tredici
+        val normali = letti.drop(1).filter { it.direzione == null && it.azioni.isEmpty() }.ifEmpty { letti }
+        val velocitaRotta = piuComune(normali.map { it.velocita })
+        val cameraRotta = letti[0].azioni.firstOrNull { it.first == "gimbalRotate" && it.second != null }?.second
+            ?: piuComune(normali.map { it.camera })
+        val lette = letti.mapIndexed { i, m ->
+            val azioni = mutableListOf<String>()
+            m.azioni.forEach { (funzione, valore) ->
+                when (funzione) {
+                    // la camera messa a posto al primo punto non è un punto speciale
+                    "gimbalRotate" -> if (!(i == 0 && azioni.isEmpty())) azioni += "camera:${Wpml.num(valore ?: -90.0)}"
+                    // scattando a tempo la foto di un punto speciale è scritta come sola sosta
+                    "hover" -> if (!conScatto) { azioni += "pausa:2"; azioni += "foto" } else azioni += "pausa:${Wpml.num(valore ?: 2.0)}"
+                    "takePhoto" -> azioni += "foto"
+                    "startRecord" -> azioni += "video_inizio"
+                    "stopRecord" -> azioni += "video_fine"
+                }
+            }
+            azioni.distinct()
+        }
+        fun sostaDi(i: Int): Sosta {
+            val m = letti[i]
+            return Sosta(azioni = lette[i], direzione = m.direzione, rilievo = m.fotoDelRilievo,
+                         ferma = m.svolta?.let { it == "toPointAndStopWithDiscontinuityCurvature" },
+                         velocita = m.velocita?.takeIf { it != velocitaRotta },
+                         inclinazione = m.camera?.takeIf { cameraRotta != null && abs(it - cameraRotta) > 0.5 })
+        }
+        val soste = arrayOfNulls<Sosta>(n)
+        for (i in 0 until n) if (lette[i].isNotEmpty() || letti[i].direzione != null) soste[i] = sostaDi(i)
+        // i waypoint bassi: più giù dell'ultimo a quota di crociera, e o già speciali o a due passi da lui
+        var alto = 0
+        for (i in 1 until n) {
+            val giu = quote[i] <= quote[alto] - 2.0
+            if (giu && (soste[i] != null || distanzaMetri(punti[i], punti[alto]) <= 3.0)) {
+                soste[i] = (soste[i] ?: sostaDi(i)).copy(bassa = true)
+            } else alto = i
+        }
+        if (soste.all { it == null }) return null to false
+        // ogni gruppo comincia dal waypoint qualunque che lo precede da vicino: da lì si può ripartire
+        var i = 0
+        while (i < n) {
+            if (soste[i] == null) { i++; continue }
+            var capo = i
+            if (i > 0 && soste[i - 1] == null && distanzaMetri(punti[i - 1], punti[i]) <= 3.0) {
+                capo = i - 1
+                soste[capo] = Sosta(ferma = true, rilievo = true)
+            }
+            soste[capo] = soste[capo]!!.copy(capo = true)
+            while (i < n && soste[i] != null) i++
+        }
+        val delRilievo = (0 until n).filter { soste[it] == null }.map { quote[it] }
+        val piane = delRilievo.isNotEmpty() && delRilievo.max() - delRilievo.min() <= 2.0
+        return soste.toList() to piane
+    }
+
     fun daWpml(nome: String, testo: String, camera: ProfiloCamera, sovrapposizioneAvanti: Double = 0.8,
                altaRisoluzione: Boolean = false): PianiImportati {
         val doc = analizza(testo)
@@ -931,6 +1007,7 @@ object LettorePiani {
         var poi: PuntoVolo? = null
         var inclinazione: Double? = null
         var conScatto = false
+        val waypointLetti = mutableListOf<WaypointLetto>()
         elementi(doc.documentElement, "Placemark").forEach { pm ->
             val coordinate = elementi(pm, "coordinates").firstOrNull()?.textContent ?: return@forEach
             val p = leggiCoordinate(coordinate).firstOrNull() ?: return@forEach
@@ -949,9 +1026,44 @@ object LettorePiani {
                     ?: elementi(pm, "waypointGimbalPitchAngle").firstOrNull()?.textContent?.trim()?.toDoubleOrNull()
             }
             if (elementi(pm, "actionActuatorFunc").any { it.textContent.trim() == "takePhoto" }) conScatto = true
+            // quel che il file dice di QUESTO waypoint: serve a ricostruire i punti speciali
+            fun numero(etichetta: String, dentro: Element = pm): Double? =
+                elementi(dentro, etichetta).firstOrNull()?.textContent?.trim()?.toDoubleOrNull()
+            val azioni = mutableListOf<Pair<String, Double?>>()
+            var fotoDelRilievo = false
+            elementi(pm, "actionGroup").forEach { gruppo ->
+                val delGruppo = elementi(gruppo, "action").map { azione ->
+                    val funzione = elementi(azione, "actionActuatorFunc").firstOrNull()?.textContent?.trim() ?: ""
+                    funzione to when (funzione) {
+                        "gimbalRotate" -> numero("gimbalPitchRotateAngle", azione)
+                        "hover" -> numero("hoverTime", azione)
+                        else -> null
+                    }
+                }
+                // un gruppo con la sola foto è quella del rilievo, scattando per punto
+                if (delGruppo.map { it.first } == listOf("takePhoto")) fotoDelRilievo = true else azioni += delGruppo
+            }
+            waypointLetti += WaypointLetto(azioni, fotoDelRilievo,
+                svolta = elementi(pm, "waypointTurnMode").firstOrNull()?.textContent?.trim(),
+                velocita = numero("waypointSpeed"), camera = numero("waypointGimbalPitchAngle"),
+                direzione = if (elementi(pm, "waypointHeadingAngleEnable").firstOrNull()?.textContent?.trim() == "1")
+                                numero("waypointHeadingAngle") else null)
         }
         if (punti.size < 2) return PianiImportati(emptyList(), emptyList())
         val perPunto = quotePerPunto(quote, punti)
+        val (soste, piane) = if (quote.size == punti.size) sosteDalWpml(waypointLetti, punti, quote, conScatto) else (null to false)
+        if (soste != null) {
+            // la quota del volo è quella dei waypoint qualunque, non la mediana che le discese tirano giù
+            val delRilievo = quote.filterIndexed { i, _ -> soste[i] == null }.sorted().ifEmpty { quote.sorted() }
+            val quotaVolo = delRilievo[delRilievo.size / 2]
+            return PianiImportati(listOf(Percorso(
+                nome = nome, punti = punti, quota = quotaVolo, quote = perPunto, soste = soste,
+                quotePiane = piane && perPunto != null, inclinazione = inclinazione ?: -90.0,
+                velocita = velocita ?: 5.0,
+                passoFoto = camera.improntaCortaMetri(quotaVolo) * (1 - sovrapposizioneAvanti),
+                modoScatto = if (conScatto) ModoScatto.PER_PUNTO else ModoScatto.INTERVALLO,
+                poi = poi, intervalloMinimo = camera.intervalloMinimo(altaRisoluzione))), emptyList())
+        }
         val quota = if (quote.isEmpty()) 50.0 else quote.sorted()[quote.size / 2]
         val percorso = Percorso(
             nome = nome, punti = punti, quota = quota, quote = perPunto, inclinazione = inclinazione ?: -90.0,

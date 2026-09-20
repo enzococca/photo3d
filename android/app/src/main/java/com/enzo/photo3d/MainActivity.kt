@@ -364,6 +364,7 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
     val chiedi = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permesso = it }
     LaunchedEffect(Unit) { if (!permesso) chiedi.launch(Manifest.permission.CAMERA) }
     var contatore by remember { mutableStateOf(vm.archivio.carica(id)?.foto?.size ?: 0) }
+    var erroreScatto by remember { mutableStateOf<String?>(null) }
     val scatto = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (permesso) {
@@ -385,11 +386,18 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
         }
         Text("$contatore", color = Color.White, style = MaterialTheme.typography.headlineMedium,
              modifier = Modifier.align(Alignment.TopEnd).padding(18.dp))
+        erroreScatto?.let {
+            Text(stringResource(R.string.foto_non_riuscita, it), color = Color.White,
+                 style = MaterialTheme.typography.bodyMedium,
+                 modifier = Modifier.align(Alignment.Center).padding(24.dp)
+                     .background(Color(0xCCB3261E)).padding(12.dp))
+        }
         Row(Modifier.align(Alignment.BottomCenter).padding(24.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = fine) { Text(stringResource(R.string.fine), color = Color.White) }
             FilledIconButton(onClick = {
                 val s = vm.archivio.carica(id) ?: return@FilledIconButton
+                erroreScatto = null
                 val destinazione = vm.archivio.fileFoto(s.id, s.prossimoNome())
                 val opzioni = ImageCapture.OutputFileOptions.Builder(destinazione).build()
                 scatto.takePicture(opzioni, ContextCompat.getMainExecutor(context),
@@ -401,7 +409,12 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
                             contatore = s.foto.size
                             vm.ricarica()
                         }
-                        override fun onError(e: ImageCaptureException) {}
+                        // Una foto non riuscita (memoria piena, camera occupata) va detta: prima l'errore
+                        // si buttava via, il contatore restava fermo e non si capiva perché.
+                        override fun onError(e: ImageCaptureException) {
+                            destinazione.delete()                       // niente file a metà nella sessione
+                            erroreScatto = e.message ?: e.imageCaptureError.toString()
+                        }
                     })
             }, modifier = Modifier.size(76.dp)) { Icon(Icons.Default.CameraAlt, stringResource(R.string.scatta)) }
         }

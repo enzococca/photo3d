@@ -204,6 +204,7 @@
     <string name="tieni_premuto_per_eliminare">Long-press a row to delete it</string>
     <string name="elimina_piano_titolo">Delete the plan “%1$s” from the server?</string>
     <string name="elimina_piano_spiega">It disappears from the computer and from every phone that downloads it from there. The plan already loaded on this phone stays until you remove it.</string>
+    <string name="foto_non_riuscita">Photo not taken: %1$s</string>
     <string name="vedi_modello">View the model</string>
     <string name="stato_riga">On the Mac: %1$s</string>
     <string name="stato_creata">session created</string>
