@@ -205,6 +205,13 @@
     <string name="elimina_piano_titolo">Eliminare il piano «%1$s» dal server?</string>
     <string name="elimina_piano_spiega">Sparisce dal computer e da tutti i telefoni che lo scaricano da lì. Il piano già caricato su questo telefono resta finché non lo togli.</string>
     <string name="foto_non_riuscita">Foto non riuscita: %1$s</string>
+    <string name="dal_computer">Dal computer</string>
+    <string name="sessioni_sul_computer">Sessioni sul computer</string>
+    <string name="sessioni_spiega">Elaborazioni fatte da qualunque dispositivo: toccane una per averla anche qui. Le foto restano sul computer; qui arrivano lo stato, il modello, i GCP e la condivisione.</string>
+    <string name="sessioni_tutte_qui">Tutte le sessioni del computer sono già nella tua lista.</string>
+    <string name="sessione_server_riga">%1$d foto · %2$s · %3$s</string>
+    <string name="foto_sul_computer">Le %1$d foto di questa sessione stanno sul computer: qui non servono per vedere il modello, segnare i GCP o condividere.</string>
+    <string name="rielabora">Rielabora sul computer</string>
     <string name="vedi_modello">Vedi il modello</string>
     <string name="stato_riga">Sul Mac: %1$s</string>
     <string name="stato_creata">sessione creata</string>

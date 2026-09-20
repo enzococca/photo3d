@@ -21,7 +21,12 @@ data class Sessione(
     var objectPhoto: String? = null,
     var foto: MutableList<String> = mutableListOf(),
     var stato: String = "capturing",   // capturing | captured | uploaded
+    /** Quante foto ha la sessione SUL COMPUTER: serve a quelle adottate dal server, che qui non ne hanno. */
+    var fotoSulServer: Int = 0,
 ) {
+    /** Le foto da dire all'utente: quelle del telefono, o quelle del computer se la sessione viene da lì. */
+    val quanteFoto: Int get() = maxOf(foto.size, fotoSulServer)
+
     fun prossimoNome(): String = "IMG_%04d.jpg".format(foto.size + 1)
 
     fun json(): JSONObject = JSONObject().apply {
@@ -32,6 +37,7 @@ data class Sessione(
         objectPointY?.let { put("objectPointY", it) }
         objectPhoto?.let { put("objectPhoto", it) }
         put("foto", JSONArray(foto)); put("stato", stato)
+        if (fotoSulServer > 0) put("fotoSulServer", fotoSulServer)
     }
 
     companion object {
@@ -54,6 +60,7 @@ data class Sessione(
             objectPhoto = j.optString("objectPhoto").ifEmpty { null },
             foto = MutableList(j.optJSONArray("foto")?.length() ?: 0) { i -> j.getJSONArray("foto").getString(i) },
             stato = j.optString("stato", "capturing"),
+            fotoSulServer = j.optInt("fotoSulServer", 0),
         )
     }
 }
@@ -103,6 +110,44 @@ data class StatoServer(
                 error = testo(j, "error"),
                 engine = testo(j, "engine"),
             )
+        }
+    }
+}
+
+
+/**
+ * Una sessione come la elenca il server (`GET /api/sessions`): fatta da questo telefono, da un
+ * iPhone o da un altro Android. Con «Sessioni sul computer» la si adotta anche qui — stato, modello,
+ * GCP, condivisione — senza riavere le foto, che restano sul computer. È quel che su iPhone fa
+ * «Sessioni sul Mac».
+ */
+data class SessioneServer(val id: String, val nome: String, val stato: String, val foto: Int,
+                          val dispositivo: String?, val motore: String?, val preset: String?, val creata: String?) {
+    /** Un volo o un oggetto? Lo dice il dispositivo che l'ha fatta: i droni si chiamano da soli. */
+    val diDrone: Boolean get() = dispositivo?.let { d ->
+        listOf("dji", "mini ", "mavic", "air 3", "anafi", "parrot", "drone").any { d.lowercase().contains(it) }
+    } ?: false
+
+    /** La sessione da tenere sul telefono: stesso id del server, nessuna foto qui, già «inviata». */
+    fun adottata(): Sessione = Sessione(
+        id = id, nome = nome, creata = creata ?: Sessione.iso(Date()), preset = preset ?: "medium",
+        engine = motore ?: "metashape", tipo = if (diDrone) Sessione.DRONE else Sessione.OGGETTO,
+        stato = "uploaded", fotoSulServer = foto)
+
+    companion object {
+        private fun testo(j: JSONObject, k: String): String? = if (j.isNull(k)) null else j.optString(k).ifEmpty { null }
+
+        fun da(j: JSONObject): SessioneServer? {
+            val id = testo(j, "id") ?: return null
+            return SessioneServer(id, testo(j, "name") ?: id, testo(j, "status") ?: "created", j.optInt("photoCount", 0),
+                                  testo(j, "device"), testo(j, "engine"), testo(j, "preset"), testo(j, "createdAt"))
+        }
+
+        /** Dalla risposta del server, solo quelle che il telefono non ha già (l'id non guarda le maiuscole). */
+        fun nuove(risposta: JSONArray, locali: List<Sessione>): List<SessioneServer> {
+            val gia = locali.map { it.id.uppercase() }.toSet()
+            return (0 until risposta.length()).mapNotNull { i -> risposta.optJSONObject(i)?.let { da(it) } }
+                .filter { it.id.uppercase() !in gia }
         }
     }
 }

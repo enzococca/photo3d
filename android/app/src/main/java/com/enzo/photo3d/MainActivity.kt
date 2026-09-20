@@ -21,6 +21,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -102,6 +104,9 @@ fun App(vm: AppVM = viewModel()) {
 fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (String) -> Unit) {
     val sessioni by vm.sessioni.collectAsState()
     var daEliminare by remember { mutableStateOf<Sessione?>(null) }
+    var dalComputer by remember { mutableStateOf<List<SessioneServer>?>(null) }
+    val nessunMacTesto = stringResource(R.string.nessun_mac)
+    var erroreLista by remember { mutableStateOf<String?>(null) }
     val servente by vm.scoperta.servente.collectAsState()
     var nuova by remember { mutableStateOf(false) }
     var impostazioni by remember { mutableStateOf(false) }
@@ -109,6 +114,13 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (
     Scaffold(
         topBar = {
             TopAppBar(title = { Text(stringResource(R.string.app_nome)) }, actions = {
+                // le elaborazioni che stanno sul computer, fatte da qualunque dispositivo: come «Sessioni sul Mac» su iPhone
+                TextButton(onClick = {
+                    vm.sessioniDalServer { lista, errore ->
+                        if (lista == null) erroreLista = errore ?: nessunMacTesto
+                        else dalComputer = lista
+                    }
+                }) { Text(stringResource(R.string.dal_computer)) }
                 IconButton(onClick = { impostazioni = true }) { Icon(Icons.Default.Settings, stringResource(R.string.impostazioni)) }
                 IconButton(onClick = { nuova = true }) { Icon(Icons.Default.Add, stringResource(R.string.nuova)) }
             })
@@ -135,7 +147,7 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (
                     ListItem(
                         headlineContent = { Text(s.nome) },
                         supportingContent = { Text(stringResource(R.string.sessione_riassunto,
-                            s.foto.size, s.preset, nomeMotore(s.engine))) },
+                            s.quanteFoto, s.preset, nomeMotore(s.engine))) },
                         trailingContent = if (s.tipo == Sessione.DRONE) {
                             { Text(stringResource(R.string.drone),
                                    style = MaterialTheme.typography.labelSmall) }
@@ -150,6 +162,29 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (
     }
     daEliminare?.let { s ->
         ConfermaEliminazione(s, annulla = { daEliminare = null }) { daEliminare = null; vm.elimina(s.id) }
+    }
+    dalComputer?.let { lista ->
+        AlertDialog(onDismissRequest = { dalComputer = null },
+            title = { Text(stringResource(R.string.sessioni_sul_computer)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(if (lista.isEmpty()) R.string.sessioni_tutte_qui else R.string.sessioni_spiega),
+                         style = MaterialTheme.typography.bodySmall)
+                    lista.forEach { s ->
+                        ListItem(
+                            headlineContent = { Text(s.nome) },
+                            supportingContent = { Text(stringResource(R.string.sessione_server_riga, s.foto,
+                                stringResource(nomeStato(s.stato)), s.dispositivo ?: "—")) },
+                            modifier = Modifier.clickable { dalComputer = null; apri(vm.adotta(s)) })
+                        HorizontalDivider()
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { dalComputer = null }) { Text(stringResource(R.string.annulla)) } })
+    }
+    erroreLista?.let { testo ->
+        AlertDialog(onDismissRequest = { erroreLista = null }, text = { Text(testo) },
+            confirmButton = { TextButton(onClick = { erroreLista = null }) { Text("OK") } })
     }
     if (nuova) NuovaSessione(vm, chiudi = { nuova = false }, cattura = cattura, drone = drone)
     if (impostazioni) Impostazioni(vm) { impostazioni = false }
@@ -482,8 +517,13 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
         LazyColumn(Modifier.padding(pad).padding(horizontal = 16.dp),
                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                Text(stringResource(R.string.sessione_riassunto, s.foto.size, s.preset,
+                Text(stringResource(R.string.sessione_riassunto, s.quanteFoto, s.preset,
                     nomeMotore(s.engine)))
+                // una sessione adottata dal computer qui non ha foto: va detto, o la griglia vuota sembra un guasto
+                if (s.foto.isEmpty() && s.fotoSulServer > 0) {
+                    Text(stringResource(R.string.foto_sul_computer, s.fotoSulServer),
+                         style = MaterialTheme.typography.bodySmall)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // in una sessione di volo il drone è il gesto principale, non l'ultimo
                     if (BuildConfig.DRONE && s.tipo == Sessione.DRONE) {
@@ -538,6 +578,12 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
                             if (indirizzo == null) vm.errore.value = nessunServerTesto
                             else VisoreModello.apri(context, indirizzo)
                         }) { Text(stringResource(R.string.punti_di_controllo)) }
+                    }
+                    // a cose finite (o fallite) l'elaborazione si può rilanciare dal telefono: le foto sono già là
+                    if (st.status == "done" || st.status == "failed") {
+                        OutlinedButton(onClick = { vm.rielabora(s) { guasto -> vm.errore.value = guasto } }) {
+                            Text(stringResource(R.string.rielabora))
+                        }
                     }
                     if (st.status == "done") {
                         Text(stringResource(R.string.camere_facce,

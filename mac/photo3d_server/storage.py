@@ -12,7 +12,8 @@ from typing import Any, Iterable, Optional
 # niente punto iniziale: su exFAT macOS crea sidecar AppleDouble (._IMG_x.jpg) che NON sono foto
 PHOTO_NAME_RE = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(jpe?g|JPE?G)$")
 MASK_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+\.png$")
-SUMMARY_FIELDS = ("id", "name", "createdAt", "preset", "status", "progress", "stage", "error")
+# device ed engine: le app elencano le sessioni del server («Sessioni sul Mac») e dicono di chi sono
+SUMMARY_FIELDS = ("id", "name", "createdAt", "preset", "status", "progress", "stage", "error", "device", "engine")
 
 
 class SessionNotFound(KeyError):

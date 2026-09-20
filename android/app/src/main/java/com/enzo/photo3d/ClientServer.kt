@@ -130,6 +130,9 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
         }
     }
 
+    /** Tutte le sessioni che il server conosce, da qualunque dispositivo: la risposta grezza. */
+    fun sessioni(): org.json.JSONArray = org.json.JSONArray(esegui(apri("GET", "/api/sessions")))
+
     /** Toglie dal server un piano salvato. */
     fun eliminaPiano(id: String) {
         esegui(apri("DELETE", "/api/piani/${java.net.URLEncoder.encode(id, "UTF-8")}"))

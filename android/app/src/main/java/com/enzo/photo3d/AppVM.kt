@@ -67,6 +67,34 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         ricarica()
     }
 
+    /** Le sessioni del computer che questo telefono non ha ancora: null se il server non risponde. */
+    fun sessioniDalServer(al: (List<SessioneServer>?, String?) -> Unit) {
+        val c = client() ?: run { al(null, getApplication<Application>().getString(R.string.nessun_mac)); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val esito = runCatching { SessioneServer.nuove(c.sessioni(), archivio.elenca()) }
+            withContext(Dispatchers.Main) { al(esito.getOrNull(), esito.exceptionOrNull()?.message) }
+        }
+    }
+
+    /**
+     * Rilancia sul computer l'elaborazione di una sessione le cui foto stanno già là (adottata, o
+     * inviata da questo telefono): serve dopo aver segnato i GCP o cambiato motore, senza rimandare niente.
+     */
+    fun rielabora(s: Sessione, al: (String?) -> Unit) {
+        val c = client() ?: run { al(getApplication<Application>().getString(R.string.nessun_mac)); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val esito = runCatching { c.chiudi(s.id, s.quanteFoto) }
+            withContext(Dispatchers.Main) { al(esito.exceptionOrNull()?.let { it.message ?: "errore" }) }
+        }
+    }
+
+    /** Porta sul telefono una sessione del computer: da lì in poi si apre come le altre. */
+    fun adotta(s: SessioneServer): String {
+        archivio.salva(s.adottata())
+        ricarica()
+        return s.id
+    }
+
     /** Elimina dal SERVER un piano di volo salvato dal pianificatore. */
     fun eliminaPiano(id: String, al: (String?) -> Unit) {
         val c = client() ?: run { al(getApplication<Application>().getString(R.string.nessun_mac)); return }

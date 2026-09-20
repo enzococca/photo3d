@@ -205,6 +205,13 @@
     <string name="elimina_piano_titolo">Delete the plan “%1$s” from the server?</string>
     <string name="elimina_piano_spiega">It disappears from the computer and from every phone that downloads it from there. The plan already loaded on this phone stays until you remove it.</string>
     <string name="foto_non_riuscita">Photo not taken: %1$s</string>
+    <string name="dal_computer">From computer</string>
+    <string name="sessioni_sul_computer">Sessions on the computer</string>
+    <string name="sessioni_spiega">Processing jobs from any device: tap one to have it here too. The photos stay on the computer; you get the status, the model, the GCPs and sharing.</string>
+    <string name="sessioni_tutte_qui">All the computer\'s sessions are already in your list.</string>
+    <string name="sessione_server_riga">%1$d photos · %2$s · %3$s</string>
+    <string name="foto_sul_computer">The %1$d photos of this session are on the computer: they are not needed here to view the model, mark GCPs or share.</string>
+    <string name="rielabora">Reprocess on the computer</string>
     <string name="vedi_modello">View the model</string>
     <string name="stato_riga">On the Mac: %1$s</string>
     <string name="stato_creata">session created</string>

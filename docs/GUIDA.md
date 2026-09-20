@@ -885,6 +885,12 @@ interrotto. L'elaborazione parte da sola e mostra fase e percentuale.
 Tempi indicativi: reperto con 100 foto in qualità media, 20–40 minuti; volo di drone con 180
 foto, fino a un'ora. Puoi chiudere l'app: il lavoro è sul computer.
 
+**Le sessioni che stanno sul computer.** Un'elaborazione fatta da un altro telefono — o da questo,
+prima di cambiarlo o di reinstallare l'app — si riprende dal computer: su iPhone **Sessioni sul
+Mac**, su Android **Dal computer**, in alto nell'elenco. Toccane una e ce l'hai anche lì: stato,
+modello, punti di controllo, condivisione, e **Rielabora sul computer** per rilanciarla (dopo aver
+segnato i GCP, per esempio). Le foto restano sul computer: sul telefono non tornano, e non servono.
+
 ## 9. Guarda il modello e prendi le misure
 
 **Vedi modello 3D**: si gira con le dita, lo sfondo si sceglie col selettore colore. La prima
