@@ -46,6 +46,21 @@ class AppVM(app: Application) : AndroidViewModel(app) {
 
     fun ricarica() { sessioni.value = archivio.elenca() }
 
+    /** Via dal telefono la sessione e le sue foto. Quel che è già arrivato al computer resta lì. */
+    fun elimina(id: String) {
+        archivio.elimina(id)
+        ricarica()
+    }
+
+    /** Elimina dal SERVER un piano di volo salvato dal pianificatore. */
+    fun eliminaPiano(id: String, al: (String?) -> Unit) {
+        val c = client() ?: run { al(getApplication<Application>().getString(R.string.nessun_mac)); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val esito = runCatching { c.eliminaPiano(id) }
+            withContext(Dispatchers.Main) { al(esito.exceptionOrNull()?.let { it.message ?: "errore" }) }
+        }
+    }
+
     /** Una volta per apertura: c'è una versione nuova sul repo pubblico dei pacchetti? */
     fun controllaAggiornamenti() { viewModelScope.launch { aggiornatore.controlla() } }
 

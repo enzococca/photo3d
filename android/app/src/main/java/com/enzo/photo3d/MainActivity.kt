@@ -16,7 +16,9 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -89,15 +91,17 @@ fun App(vm: AppVM = viewModel()) {
         composable("dettaglio/{id}") { back ->
             Dettaglio(vm, back.arguments?.getString("id") ?: "",
                       cattura = { nav.navigate("cattura/$it") },
-                      apriDrone = { nav.navigate("drone/$it") })
+                      apriDrone = { nav.navigate("drone/$it") },
+                      chiudi = { nav.popBackStack() })
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (String) -> Unit) {
     val sessioni by vm.sessioni.collectAsState()
+    var daEliminare by remember { mutableStateOf<Sessione?>(null) }
     val servente by vm.scoperta.servente.collectAsState()
     var nuova by remember { mutableStateOf(false) }
     var impostazioni by remember { mutableStateOf(false) }
@@ -122,6 +126,10 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
             )
             StrisciaAggiornamento(vm)
+            if (sessioni.isNotEmpty()) {
+                Text(stringResource(R.string.tieni_premuto_per_eliminare), style = MaterialTheme.typography.labelSmall,
+                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
+            }
             LazyColumn {
                 items(sessioni, key = { it.id }) { s ->
                     ListItem(
@@ -132,12 +140,16 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (
                             { Text(stringResource(R.string.drone),
                                    style = MaterialTheme.typography.labelSmall) }
                         } else null,
-                        modifier = Modifier.clickable { apri(s.id) }
+                        modifier = Modifier.combinedClickable(onClick = { apri(s.id) },
+                                                              onLongClick = { daEliminare = s })
                     )
                     HorizontalDivider()
                 }
             }
         }
+    }
+    daEliminare?.let { s ->
+        ConfermaEliminazione(s, annulla = { daEliminare = null }) { daEliminare = null; vm.elimina(s.id) }
     }
     if (nuova) NuovaSessione(vm, chiudi = { nuova = false }, cattura = cattura, drone = drone)
     if (impostazioni) Impostazioni(vm) { impostazioni = false }
@@ -147,6 +159,17 @@ fun Lista(vm: AppVM, apri: (String) -> Unit, cattura: (String) -> Unit, drone: (
  * La riga dell'aggiornamento: compare solo quando c'è davvero una versione nuova, e
  * accompagna scarico e installazione senza rubare la schermata a chi vuole solo scattare.
  */
+/** Eliminare toglie dal TELEFONO foto e sessione, per sempre; quel che è già sul computer resta lì. */
+@Composable
+fun ConfermaEliminazione(s: Sessione, annulla: () -> Unit, elimina: () -> Unit) {
+    AlertDialog(onDismissRequest = annulla,
+        title = { Text(stringResource(R.string.elimina_titolo, s.nome)) },
+        text = { Text(stringResource(R.string.elimina_spiega, s.foto.size)) },
+        confirmButton = { TextButton(onClick = elimina) {
+            Text(stringResource(R.string.elimina), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = annulla) { Text(stringResource(R.string.annulla)) } })
+}
+
 @Composable
 fun StrisciaAggiornamento(vm: AppVM) {
     val stato by vm.aggiornatore.stato.collectAsState()
@@ -387,7 +410,8 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (String) -> Unit = {}) {
+fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (String) -> Unit = {},
+              chiudi: () -> Unit = {}) {
     val context = LocalContext.current
     var sessione by remember { mutableStateOf(vm.archivio.carica(id)) }
     val invio by vm.invio.collectAsState()
@@ -421,7 +445,20 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
     }
     LaunchedEffect(id) { vm.segui(id) }
     val s = sessione ?: return
-    Scaffold(topBar = { TopAppBar(title = { Text(s.nome) }) }) { pad ->
+    var daEliminare by remember { mutableStateOf(false) }
+    if (daEliminare) {
+        ConfermaEliminazione(s, annulla = { daEliminare = false }) {
+            daEliminare = false
+            vm.elimina(s.id)
+            chiudi()
+        }
+    }
+    Scaffold(topBar = { TopAppBar(title = { Text(s.nome) }, actions = {
+        // mentre si invia o si elabora non si elimina: si toglierebbero le foto da sotto il caricamento
+        TextButton(enabled = !lavoroInCorso, onClick = { daEliminare = true }) {
+            Text(stringResource(R.string.elimina), color = if (lavoroInCorso) Color.Unspecified else MaterialTheme.colorScheme.error)
+        }
+    }) }) { pad ->
         LazyColumn(Modifier.padding(pad).padding(horizontal = 16.dp),
                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {

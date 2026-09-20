@@ -130,6 +130,11 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
         }
     }
 
+    /** Toglie dal server un piano salvato. */
+    fun eliminaPiano(id: String) {
+        esegui(apri("DELETE", "/api/piani/${java.net.URLEncoder.encode(id, "UTF-8")}"))
+    }
+
     /** Il KML del piano, che l'app legge come un file importato. */
     fun pianoKml(id: String): ByteArray {
         val c = apri("GET", "/api/piani/${java.net.URLEncoder.encode(id, "UTF-8")}/piano.kml")

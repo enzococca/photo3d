@@ -140,7 +140,7 @@
     <string name="griglia_disegnata">Grid drawn here</string>
     <string name="piano_ricordato">Plan “%1$s” restored from the last time. It stays until you forget it.</string>
     <string name="piano_dimenticato">Plan forgotten: the phone no longer keeps it.</string>
-    <string name="dimentica_piano">Forget the plan</string>
+    <string name="dimentica_piano">Remove the plan from the phone</string>
     <string name="verso_centro">Nose toward the centre (orbit)</string>
     <string name="modo_intervallo">Timed shooting</string>
     <string name="modo_per_punto">One shot per point</string>
@@ -198,6 +198,12 @@
     <string name="invio_foto_riga">Photo %1$d of %2$d · %3$s of %4$s</string>
     <string name="invio_finito_riga">Sent: %1$d photos</string>
     <string name="punti_di_controllo">Ground control points (GCP)</string>
+    <string name="elimina">Delete</string>
+    <string name="elimina_titolo">Delete “%1$s”?</string>
+    <string name="elimina_spiega">The %1$d photos and the session are removed from the phone, for good. What already reached the computer stays there.</string>
+    <string name="tieni_premuto_per_eliminare">Long-press a row to delete it</string>
+    <string name="elimina_piano_titolo">Delete the plan “%1$s” from the server?</string>
+    <string name="elimina_piano_spiega">It disappears from the computer and from every phone that downloads it from there. The plan already loaded on this phone stays until you remove it.</string>
     <string name="vedi_modello">View the model</string>
     <string name="stato_riga">On the Mac: %1$s</string>
     <string name="stato_creata">session created</string>

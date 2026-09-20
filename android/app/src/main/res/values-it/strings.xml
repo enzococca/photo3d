@@ -140,7 +140,7 @@
     <string name="griglia_disegnata">Griglia disegnata qui</string>
     <string name="piano_ricordato">Piano «%1$s» ritrovato dall\'ultima volta. Resta finché non lo dimentichi.</string>
     <string name="piano_dimenticato">Piano dimenticato: il telefono non lo tiene più.</string>
-    <string name="dimentica_piano">Dimentica il piano</string>
+    <string name="dimentica_piano">Togli il piano dal telefono</string>
     <string name="verso_centro">Muso verso il centro (anello)</string>
     <string name="modo_intervallo">Scatto a intervallo</string>
     <string name="modo_per_punto">Uno scatto per punto</string>
@@ -198,6 +198,12 @@
     <string name="invio_foto_riga">Foto %1$d di %2$d · %3$s di %4$s</string>
     <string name="invio_finito_riga">Inviate: %1$d foto</string>
     <string name="punti_di_controllo">Punti di controllo (GCP)</string>
+    <string name="elimina">Elimina</string>
+    <string name="elimina_titolo">Eliminare «%1$s»?</string>
+    <string name="elimina_spiega">Le %1$d foto e la sessione spariscono dal telefono, per sempre. Quel che è già arrivato al computer resta lì.</string>
+    <string name="tieni_premuto_per_eliminare">Tieni premuto su una riga per eliminarla</string>
+    <string name="elimina_piano_titolo">Eliminare il piano «%1$s» dal server?</string>
+    <string name="elimina_piano_spiega">Sparisce dal computer e da tutti i telefoni che lo scaricano da lì. Il piano già caricato su questo telefono resta finché non lo togli.</string>
     <string name="vedi_modello">Vedi il modello</string>
     <string name="stato_riga">Sul Mac: %1$s</string>
     <string name="stato_creata">sessione creata</string>

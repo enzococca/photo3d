@@ -197,8 +197,12 @@ def griglia_del_terreno(piano: dict, dem, z: int, scarto: Optional[float], suolo
             for sp in b.get("speciali") or []:
                 if sp.get("punto"):
                     punti.append((float(sp["punto"][0]), float(sp["punto"][1])))
+    volo = list(punti)
     for d in (piano.get("decolli") or {}).values():
-        punti.append((float(d[0]), float(d[1])))
+        q = (float(d[0]), float(d[1]))
+        # un decollo di tratta a chilometri dal volo allargherebbe la maglia fino a renderla inutile
+        if min(pv.distanza(q, v) for v in volo) <= pv.DECOLLO_LONTANO_M:
+            punti.append(q)
     if len(punti) < 2:
         return None
     lat0 = sum(p[0] for p in punti) / len(punti)
@@ -244,6 +248,10 @@ def avvisi_di_quota(quote: list[float], suoli: list[Optional[float]], suolo_deco
     avviso = {"tipo": "oltre_limite_di_serie", "quotaMassima": round(massima, 1),
               "limite": LIMITE_DI_SERIE, "dalSuoloSeNonAlzi": None if minima is None else round(minima, 1)}
     avviso["pericolo"] = minima is not None and minima < 20.0
+    # tutte le quote al tetto tecnico: non è un terreno, è un riferimento sbagliato
+    if min(quote) >= TETTO_SUL_DECOLLO - 0.5:
+        avviso["alTetto"] = True
+        avviso["pericolo"] = True
     return [avviso]
 
 
@@ -288,6 +296,11 @@ def _riferimento_e_suolo(piano: dict, z: int, dem) -> tuple[pv.Punto, float, Opt
     del suolo lì e lo scarto fra il DEM dell'utente e le tegole libere."""
     blocchi = piano.get("blocchi", [])
     riferimento = pv.decollo_del_piano(piano)
+    if riferimento is not None and pv.decollo_lontano(piano) is not None:
+        # Un decollo a chilometri dal volo è rimasto lì da un altro piano: contare le quote da quel
+        # punto le manderebbe tutte al tetto (o al pavimento). Si fa come se non ci fosse, e chi
+        # chiama lo dice all'utente (`decolloLontanoM` nei conti).
+        riferimento = None
     if riferimento is None:
         for b in blocchi:
             if pv.attivo(b):
@@ -322,7 +335,15 @@ def _decolli_e_griglia(piano: dict, dem, z: int, scarto: Optional[float], suolo_
                        riferimento: pv.Punto) -> None:
     """Quel che il piano si porta dietro del terreno: il suolo sotto ogni decollo e la griglia attorno al sito."""
     piano["quotaDecollo"] = round(suolo_decollo, 1)
-    piano["puntoDecollo"] = [riferimento[0], riferimento[1]]
+    dichiarato = pv.decollo_del_piano(piano)
+    lontano = pv.decollo_lontano(piano) is not None
+    # con un decollo lontano (ignorato) si ricorda comunque quello dichiarato: altrimenti «il decollo è
+    # stato spostato?» risponderebbe sempre sì, e pagina e server rifarebbero il terreno all'infinito
+    piano["puntoDecollo"] = list(dichiarato) if lontano and dichiarato else [riferimento[0], riferimento[1]]
+    if lontano:
+        piano["riferimentoQuote"] = [riferimento[0], riferimento[1]]
+    else:
+        piano.pop("riferimentoQuote", None)
     # Le quote del file sono riferite al punto da cui il drone decolla davvero. Con i decolli per
     # tratta quel punto cambia: dalla cima del tell o dalla piana ci sono venti metri, e le stesse
     # quote darebbero venti metri di errore sulla distanza dal suolo. Qui si misura il suolo sotto
@@ -429,6 +450,10 @@ def decolli_da_rimisurare(piano: dict) -> bool:
             and not pv.speciali_che_vogliono_il_suolo(piano):
         return False
     if not piano.get("terreno") or not piano.get("puntoDecollo"):
+        return True
+    # quote contate da un decollo rimasto in un'altra regione (piani salvati prima del 2026-09-20), o
+    # il contrario: il decollo è tornato al suo posto e le quote sono ancora riferite al primo waypoint
+    if (pv.decollo_lontano(piano) is not None) != bool(piano.get("riferimentoQuote")):
         return True
     if any(_fuori_dalla_griglia(piano["terreno"], sp["punto"]) for b in piano.get("blocchi", [])
            for sp in b.get("speciali") or [] if sp.get("punto")):

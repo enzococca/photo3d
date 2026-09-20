@@ -201,6 +201,11 @@
     progObiettivo: ['Che cosa vuoi ottenere', 'What you want to obtain'], progValore: ['Risoluzione', 'Resolution'],
     progSegui: ['segui il terreno', 'follow the terrain'],
     targetTitolo: ['Target a terra (GCP)', 'Ground targets (GCP)'],
+    decolloLontano: ['Il punto di decollo è a %1 dal volo: è rimasto lì da un altro piano? Per le quote che seguono il terreno non lo uso (parto dal primo waypoint), ma mappe, simulazione e telefono lo vedono ancora.',
+      'The take-off point is %1 from the flight: left over from another plan? I do not use it for terrain-following heights (I start from the first waypoint), but maps, simulation and the phone still see it.'],
+    togliDecollo: ['Togli quel decollo', 'Remove that take-off'],
+    terrenoAlTetto: ['Le quote sono tutte al tetto di 500 m: il riferimento è sbagliato (decollo lontano?). Non volare questo piano.',
+      'All heights are at the 500 m ceiling: the reference is wrong (far take-off?). Do not fly this plan.'],
     gcpAMano: ['Dopo il volo: segna i GCP a mano sulle foto →', 'After the flight: mark GCPs by hand on the photos →'],
     targetImporta: ['Importa il file dei target…', 'Import the target file…'],
     targetSpiega: ['Il file del GNSS: nome, coordinate e quota, in gradi o in UTM. Su ogni target nasce un punto speciale: il drone scende a scaletta, fotografando a ogni gradino. Elaborando con Metashape i target codificati si riconoscono da soli e si abbinano a queste coordinate per numero.',
@@ -600,7 +605,7 @@
       // sale sul tell e non sull'anello, che gira a quota fissa attorno al rilievo
       campi += `<label class="spunta dentro" title="${t('s_progSegui')}">
                   <input type="checkbox" data-i="${i}" data-campo="seguiTerreno" ${b.seguiTerreno ? 'checked' : ''}>
-                  <span>${b.quote ? t('terrenoNelBlocco', num(b.quota, 0), num(Math.min(...b.quote), 0), num(Math.max(...b.quote), 0)) : t('progSegui')}</span>
+                  <span data-terreno="${i}">${b.quote ? t('terrenoNelBlocco', num(b.quota, 0), num(Math.min(...b.quote), 0), num(Math.max(...b.quote), 0)) : t('progSegui')}</span>
                 </label>`;
       const attivoSp = modoMappa && modoMappa.tipo === 'speciale' && modoMappa.i === i && modoMappa.k == null;
       const speciali = (b.speciali || []).map((sp, k) => {
@@ -644,6 +649,12 @@
       const avvisi = (r.avvisi || []).map(a => `<div class="avviso">⚠ ${t(a)}</div>`).join('');
       const spento = r.attivo === false ? `<div class="spento-riga">⏻ ${t('spento')}</div>` : '';
       p.innerHTML = `${riga1}<br>${riga2}${avvisi}${spento}`;
+      // la riga «segue il terreno» coi numeri di ADESSO: prima restava quella dell'ultimo ridisegno, e
+      // cambiando la quota sembrava che non cambiasse niente
+      const riga = document.querySelector(`[data-terreno="${i}"]`);
+      const b = piano.blocchi[i];
+      if (riga && b) riga.textContent = (b.seguiTerreno && r.seguiTerreno)
+        ? t('terrenoNelBlocco', num(b.quota, 0), num(r.quotaMin, 0), num(r.quotaMax, 0)) : t('progSegui');
       (r.speciali || []).forEach(es => {
         const riga = document.querySelector(`[data-esito="${i}-${es.id}"]`);
         if (!riga) return;
@@ -655,6 +666,9 @@
         riga.innerHTML = `${dove} · ${quota}${(es.avvisi || []).map(a => `<div class="avviso">⚠ ${t('av_' + a)}</div>`).join('')}${video}`;
       });
     });
+    const lontano = risultato.decolloLontanoM;
+    $('avvisoDecollo').hidden = lontano == null;
+    if (lontano != null) $('avvisoDecolloTesto').textContent = t('decolloLontano', lontano >= 1000 ? `${num(lontano / 1000, 0)} km` : `${num(lontano, 0)} m`);
     const tot = risultato.totale;
     $('totale').textContent = piano.blocchi.length ? t('totale', tot.scatti, num(tot.minuti, 0), num(tot.batterie), num(tot.km), tot.tratte) : '';
   }
@@ -680,7 +694,9 @@
         // altrimenti il file volerebbe piatto mentre qui c'è scritto «segue il terreno».
         // …o se è cambiato il punto da cui si contano: il decollo messo o spostato dopo il calcolo
         const lontani = (a, b) => a && b && mappa.distance(L.latLng(a[0], a[1]), L.latLng(b[0], b[1])) > 2;
-        const decolloSpostato = lontani(piano.decollo, piano.puntoDecollo) ||
+        // …o se il decollo è lontanissimo dal volo e le quote sono ancora contate da lì (o il contrario)
+        const riferimentoSbagliato = (risultato.decolloLontanoM != null) !== !!piano.riferimentoQuote;
+        const decolloSpostato = riferimentoSbagliato || lontani(piano.decollo, piano.puntoDecollo) ||
           Object.entries(piano.decolli || {}).some(([k, d]) => {
             const noto = (piano.suoloDecolli || {})[k];
             return !noto || lontani(d, noto.punto);
@@ -809,6 +825,8 @@
     } catch (err) { messaggio(t('errore', err.message), true); }
   };
   document.addEventListener('piano-ricalcolato', mostraTarget);
+
+  $('togliDecollo').onclick = () => { delete piano.decollo; ricalcola(); };
 
   $('piuGriglia').onclick = () => nuovoBlocco('griglia');
   $('piuAnello').onclick = () => nuovoBlocco('anello');
@@ -1587,7 +1605,9 @@
         const base = t('progSeguiOk', num(r.terreno.minima, 0), num(r.terreno.massima, 0),
                        num(r.terreno.quotaDecollo, 0));
         const limite = (r.terreno.avvisi || []).find(a => a.tipo === 'oltre_limite_di_serie');
-        if (limite) {
+        if (limite && limite.alTetto) {
+          messaggio(t('terrenoAlTetto'), true);
+        } else if (limite) {
           // la sicurezza passa davanti a tutto il resto: si dice coi numeri, e in rosso
           messaggio(t(limite.pericolo ? 'terrenoPericolo' : 'terrenoLimite', num(limite.quotaMassima, 0),
                       limite.dalSuoloSeNonAlzi == null ? '?' : num(limite.dalSuoloSeNonAlzi, 0)), true);

@@ -1576,6 +1576,7 @@ def calcola(piano: dict) -> dict:
     return {
         "camera": cam.json(),
         "blocchi": blocchi,
+        "decolloLontanoM": (lambda d: None if d is None else round(d))(decollo_lontano(piano)),
         "totale": {"scatti": sum(x["scatti"] for x in accesi),
                    "minuti": round(sum(x["minuti"] for x in accesi), 1),
                    "batterie": round(sum(x["batterie"] for x in accesi), 1),
@@ -1627,6 +1628,30 @@ def decollo_del_piano(piano: dict) -> Optional[Punto]:
     return (float(d[0]), float(d[1])) if d else None
 
 
+# Oltre questa distanza dal volo un punto di decollo non è un decollo: è rimasto lì da un altro piano.
+DECOLLO_LONTANO_M = 2000.0
+
+
+def distanza_del_decollo(piano: dict) -> Optional[float]:
+    """Quanto dista il decollo dal punto più vicino del volo (i blocchi accesi); None se manca l'uno o l'altro."""
+    decollo = decollo_del_piano(piano)
+    if decollo is None:
+        return None
+    punti = [q for b in blocchi_attivi(piano) for q in percorso_da_blocco(b, piano)[0].punti]
+    return min(distanza(decollo, q) for q in punti) if punti else None
+
+
+def decollo_lontano(piano: dict) -> Optional[float]:
+    """I metri fra il decollo e il volo, se sono troppi per essere veri; altrimenti None.
+
+    Disegnando un'area nuova senza premere «Nuovo» il decollo resta dov'era, magari in un'altra
+    regione e fuori dallo schermo. Un volo che segue il terreno conta le sue quote da lì: con un
+    decollo a 136 km e 500 m più in basso, ogni waypoint finiva al tetto di 500 m (campo, 2026-09-20).
+    """
+    d = distanza_del_decollo(piano)
+    return d if d is not None and d > DECOLLO_LONTANO_M else None
+
+
 # I limiti dentro cui restano le quote di un volo che segue il terreno.
 QUOTA_MINIMA_VOLO = 10.0
 QUOTA_MASSIMA_VOLO = 500.0      # il tetto tecnico: i 120 m di legge sono dal suolo, non dal decollo
@@ -1645,6 +1670,8 @@ def _riferito_al_suo_decollo(p: Percorso, piano: dict, chiave: str, decollo: Opt
     voce = (piano.get("suoloDecolli") or {}).get(chiave)
     if generale is None or not voce or distanza(tuple(voce["punto"]), decollo) > 2.0:
         return p                       # suolo del decollo sconosciuto o spostato: meglio non toccare
+    if p.punti and min(distanza(decollo, q) for q in p.punti) > DECOLLO_LONTANO_M:
+        return p                       # un decollo a chilometri dalla tratta non è un decollo: non si sposta niente
     scarto = float(generale) - float(voce["suolo"])
     nuove = []
     suolo = suolo_della_griglia(piano.get("terreno"))

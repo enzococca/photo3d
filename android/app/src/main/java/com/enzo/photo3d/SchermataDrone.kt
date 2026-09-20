@@ -109,6 +109,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val nomeSessione = remember { vm.archivio.carica(idSessione)?.nome ?: "piano" }
     // i piani disegnati sul computer col pianificatore del server
     var pianiServer by remember { mutableStateOf<List<PianoServer>?>(null) }
+    var pianoDaEliminare by remember { mutableStateOf<PianoServer?>(null) }
     var cercoPiani by remember { mutableStateOf(false) }
 
     // quando il drone si presenta, il profilo giusto si sceglie da solo
@@ -417,13 +418,28 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                   chiudi = { vistaVolo = false }, esito = { messaggio = it })
     }
 
+    pianoDaEliminare?.let { p ->
+        AlertDialog(onDismissRequest = { pianoDaEliminare = null },
+            title = { Text(stringResource(R.string.elimina_piano_titolo, p.nome)) },
+            text = { Text(stringResource(R.string.elimina_piano_spiega)) },
+            confirmButton = { TextButton(onClick = {
+                pianoDaEliminare = null
+                vm.eliminaPiano(p.id) { errore ->
+                    if (errore != null) messaggio = testoPianoErrore.format(errore)
+                    else pianiServer = pianiServer?.filter { it.id != p.id }?.takeIf { it.isNotEmpty() }
+                }
+            }) { Text(stringResource(R.string.elimina), color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = { pianoDaEliminare = null }) { Text(stringResource(R.string.annulla)) } })
+    }
+
     pianiServer?.let { lista ->
         AlertDialog(onDismissRequest = { pianiServer = null },
             title = { Text(stringResource(R.string.piani_sul_server)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     lista.forEach { p ->
-                        TextButton(onClick = {
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(modifier = Modifier.weight(1f), onClick = {
                             pianiServer = null
                             vm.scaricaPiano(p.id) { dati, errore ->
                                 if (dati == null) { messaggio = testoPianoErrore.format(errore ?: ""); return@scaricaPiano }
@@ -438,6 +454,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                             Text(stringResource(R.string.piano_server_riga, p.nome, p.blocchi, p.scatti),
                                  modifier = Modifier.fillMaxWidth())
                         }
+                        TextButton(onClick = { pianoDaEliminare = p }) {
+                            Text("✕", color = MaterialTheme.colorScheme.error)
+                        }
+                      }
                     }
                 }
             },
@@ -558,13 +578,15 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                         FilterChip(selected = scelto == i, onClick = { scelto = i },
                                    label = { Text(p.nome + (if (p.segueTerreno) " ⛰" else "") + (if (p.puntiSpeciali > 0) " ★" else "")) })
                     }
-                    TextButton(onClick = {
-                        PianiSalvati.dimentica(contesto)
-                        importati = emptyList(); scelto = -1; vertici = emptyList(); ripresa = null
-                        terrenoPiano = null
-                        messaggio = testoPianoDimenticato
-                    }) { Text(stringResource(R.string.dimentica_piano)) }
                 }
+                // Sta su una riga sua: in fondo a quella che scorre, con più blocchi, finiva fuori dallo
+                // schermo e sembrava che un piano non si potesse togliere (campo, 2026-09-20).
+                OutlinedButton(onClick = {
+                    PianiSalvati.dimentica(contesto)
+                    importati = emptyList(); scelto = -1; vertici = emptyList(); ripresa = null
+                    terrenoPiano = null
+                    messaggio = testoPianoDimenticato
+                }) { Text(stringResource(R.string.dimentica_piano), color = MaterialTheme.colorScheme.error) }
                 // Lo stato del terreno si dice SEMPRE: quando il piano non lo seguiva non compariva
                 // niente, e non si capiva se l'app non lo sapesse o il piano non lo volesse.
                 percorso?.let { p ->

@@ -397,3 +397,55 @@ def test_decollando_piu_in_basso_la_discesa_sul_decollo_non_finisce_nel_suolo(mo
     dal_suolo = dopo.quote[k] - (suolo(dopo.punti[k]) - piano["suoloDecolli"][prima.chiave]["suolo"])
     assert dopo.quote[k] > 12.0 and abs(dal_suolo - 5.0) < 0.3
     assert all(q == 60.0 for i, q in enumerate(dopo.quote) if dopo.sosta(i) is None)
+
+
+# ---- un decollo rimasto in un'altra regione
+
+def _piano_col_decollo_altrove(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    return {"nome": "altrove", "camera": "mini4pro", "alta": False, "minutiBatteria": 18,
+            "decollo": [40.17532, 15.03920],                       # Acciaroli: il volo è a Tell Tuqan
+            "blocchi": [{"tipo": "griglia", "nome": "A", "area": [list(p) for p in AREA], "quota": 40,
+                         "inclinazione": -90, "avanti": 80, "lato": 70, "orientamento": 0,
+                         "velocita": 5, "modo": "per_punto", "seguiTerreno": True}]}
+
+
+def test_un_decollo_a_chilometri_dal_volo_non_fa_da_riferimento(monkeypatch):
+    """Campo, 2026-09-20 (piano «test7»): il decollo era rimasto a 136 km, da un altro piano, e 500 m
+    più in basso. Ogni waypoint finiva al tetto di 500 m, qualunque quota si scrivesse."""
+    piano = _piano_col_decollo_altrove(monkeypatch)
+    assert pv.decollo_lontano(piano) > 1_000_000
+    progetta.applica_terreno(piano)
+    quote = piano["blocchi"][0]["quote"]
+    assert max(quote) < 80 and min(quote) >= 10                   # quote da rilievo, non il tetto
+    assert pv.calcola(piano)["decolloLontanoM"] > 1_000_000
+    # si ricorda il decollo dichiarato: «è stato spostato?» non deve rispondere sempre sì
+    assert piano["puntoDecollo"] == piano["decollo"] and progetta.decolli_da_rimisurare(piano) is False
+    assert pv.distanza(tuple(piano["riferimentoQuote"]), tuple(piano["blocchi"][0]["area"][0])) < 2000
+    # e la griglia resta attorno al sito, con la sua maglia fitta
+    assert piano["terreno"]["passoM"] <= 25.0
+
+
+def test_con_il_decollo_al_suo_posto_non_cambia_niente(monkeypatch):
+    piano = _piano_col_decollo_altrove(monkeypatch)
+    piano["decollo"] = [35.8240, 36.9570]
+    assert pv.decollo_lontano(piano) is None and pv.calcola(piano)["decolloLontanoM"] is None
+    progetta.applica_terreno(piano)
+    assert "riferimentoQuote" not in piano and piano["puntoDecollo"] == piano["decollo"]
+
+
+def test_quote_tutte_al_tetto_sono_un_pericolo_da_dire():
+    avvisi = progetta.avvisi_di_quota([500.0] * 12, [594.0] * 12, 85.0)
+    assert avvisi[0]["alTetto"] is True and avvisi[0]["pericolo"] is True
+
+
+def test_un_decollo_di_tratta_lontano_non_sposta_le_quote(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    piano = _piano_col_decollo_altrove(monkeypatch)
+    piano["decollo"] = [35.8240, 36.9570]
+    progetta.applica_terreno(piano)
+    prima = pv.tratte_del_piano(piano)[0]
+    piano["decolli"] = {prima.chiave: [40.17532, 15.03920]}
+    progetta.rinfresca_terreno(piano)
+    assert pv.tratte_del_piano(piano)[0].percorso.quote == prima.percorso.quote
+    assert piano["terreno"]["passoM"] <= 25.0
