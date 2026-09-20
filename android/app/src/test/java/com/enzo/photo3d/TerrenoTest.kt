@@ -97,3 +97,27 @@ class TerrenoTest {
         assertNull(TerrenoDelPiano.da("non è json"))
     }
 }
+
+/** Da dove si contano le quote: dal decollo, non da dove il drone sta sospeso. */
+class DecolloVeroTest {
+    private val casa = PuntoVolo(35.8200, 36.9500)
+    private val sospeso = PuntoVolo(35.8290, 36.9500)       // un chilometro più a nord, sopra il tell
+
+    @Test
+    fun `a terra il decollo e dove sta il drone`() {
+        assertEquals(sospeso, decolloVero(inVolo = false, casa = casa, posizione = sospeso))
+        assertEquals(null, decolloVero(inVolo = false, casa = casa, posizione = null))
+    }
+
+    @Test
+    fun `in aria il decollo e la casa, non il punto dove sta sospeso`() {
+        // il caso chiesto sul campo: Ferma a mezz'aria, scendo, scatto, Riprendi. Lo zero delle quote
+        // è rimasto al decollo: usare la posizione attuale sposterebbe tutto del dislivello fra i due
+        assertEquals(casa, decolloVero(inVolo = true, casa = casa, posizione = sospeso))
+    }
+
+    @Test
+    fun `in aria senza casa non si corregge niente`() {
+        assertEquals(null, decolloVero(inVolo = true, casa = null, posizione = sospeso))
+    }
+}

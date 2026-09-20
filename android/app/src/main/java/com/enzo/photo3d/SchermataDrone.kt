@@ -389,7 +389,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         trattaScelta = numero
         occupato = true
         // dopo il cambio batteria si può aver spostato il decollo: le quote si riportano a dove si è ora
-        val (daVolare, correzione) = riportaAlDecollo(t.percorso, terrenoPiano, vm.drone.posizioneDrone())
+        val (daVolare, correzione) = riportaAlDecollo(t.percorso, terrenoPiano,
+                        decolloVero(telemetria.inVolo, telemetria.casa, vm.drone.posizioneDrone()))
         val nota = testoCorrezione(contesto, correzione)
         vm.drone.riprendiMissione(idSessione, t.numero, daVolare, raggiunto.coerceAtLeast(0), dove,
                                   camera.codici) { _, testo ->
@@ -755,7 +756,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             // Le quote di un volo che segue il terreno dipendono da dove si decolla: qui si dice, PRIMA
             // di preparare, dove si è rispetto al punto previsto e che cosa succede alle quote.
             (tratta?.percorso ?: percorso)?.let { p ->
-                val anteprima = riportaAlDecollo(p, terrenoPiano, posizioneViva).second
+                val anteprima = riportaAlDecollo(p, terrenoPiano,
+                                                 decolloVero(telemetria.inVolo, telemetria.casa, posizioneViva)).second
                 testoCorrezione(contesto, anteprima)?.let { riga ->
                     Text(riga, style = MaterialTheme.typography.bodySmall,
                          color = if (anteprima is CorrezioneDecollo.Fatta) MaterialTheme.colorScheme.tertiary
@@ -799,7 +801,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     occupato = true
                     ripresa = null
                     // le quote si contano da dove il drone decolla davvero: si riportano a quel punto
-                    val (daVolare, correzione) = riportaAlDecollo(t.percorso, terrenoPiano, vm.drone.posizioneDrone())
+                    val (daVolare, correzione) = riportaAlDecollo(t.percorso, terrenoPiano,
+                        decolloVero(telemetria.inVolo, telemetria.casa, vm.drone.posizioneDrone()))
                     val nota = testoCorrezione(contesto, correzione)
                     if (correzione is CorrezioneDecollo.Fatta && kotlin.math.abs(correzione.scartoMetri) >= 2.0 ||
                         correzione is CorrezioneDecollo.FuoriArea || correzione is CorrezioneDecollo.SenzaTerreno) {
@@ -1134,6 +1137,14 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
     val chiudiTasto: @Composable (Modifier) -> Unit = { mod ->
         OutlinedButton(onClick = chiudi, modifier = mod) { Text(stringResource(R.string.vv_chiudi)) }
     }
+    // Una foto a mano: dopo un «Ferma» ci si avvicina a un dettaglio coi comandi del telecomando e
+    // lo si fotografa da qui, senza doversi chiedere in che modo è rimasta la camera.
+    val fotoTasto: @Composable (Modifier) -> Unit = { mod ->
+        if (missione.fase == FaseMissione.INTERROTTA) {
+            OutlinedButton(enabled = collegato, onClick = { drone.scattaUnaFoto { _, testo -> riferisci(testo) } },
+                           modifier = mod) { Text(stringResource(R.string.foto_a_mano)) }
+        }
+    }
     val riprendiTasto: @Composable (Modifier) -> Unit = { mod ->
         if (riprendi != null) {
             Button(enabled = collegato, onClick = { riprendi(riferisci) }, modifier = mod) {
@@ -1162,6 +1173,7 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
                         ferma(Modifier.fillMaxWidth())
                         casa(Modifier.fillMaxWidth())
                         riprendiTasto(Modifier.fillMaxWidth())
+                        fotoTasto(Modifier.fillMaxWidth())
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             scambia(Modifier.weight(1f)); chiudiTasto(Modifier.weight(1f))
                         }
@@ -1181,6 +1193,7 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
                         ferma(Modifier.weight(1f)); casa(Modifier.weight(1f))
                     }
                     riprendiTasto(Modifier.fillMaxWidth())
+                    fotoTasto(Modifier.fillMaxWidth())
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         scambia(Modifier.weight(1f)); chiudiTasto(Modifier.weight(1f))
                     }

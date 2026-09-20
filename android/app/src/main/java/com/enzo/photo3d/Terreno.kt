@@ -56,6 +56,18 @@ data class TerrenoDelPiano(
     }
 }
 
+/**
+ * Il punto da cui il drone conta le sue quote: dove è DECOLLATO, non dove si trova.
+ *
+ * A terra le due cose coincidono. In aria no: lo zero dell'altimetro resta quello del decollo finché
+ * il drone non atterra, quindi se si ferma la missione a mezz'aria e la si riprende, le quote vanno
+ * riferite alla «casa», non al punto in cui il drone sta sospeso. Usare la posizione attuale, su un
+ * terreno mosso, sposterebbe le quote di decine di metri. Se in volo la casa non si conosce, meglio
+ * nessuna correzione che una sbagliata.
+ */
+fun decolloVero(inVolo: Boolean, casa: PuntoVolo?, posizione: PuntoVolo?): PuntoVolo? =
+    if (inVolo) casa else posizione
+
 /** Che cosa è successo riportando le quote al punto di decollo vero: va detto al pilota. */
 sealed interface CorrezioneDecollo {
     /** Il piano non segue il terreno: le quote sono uguali ovunque si decolli. */

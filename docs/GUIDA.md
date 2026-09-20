@@ -549,6 +549,16 @@ punti 9–17 · 14 min», con le frecce per scegliere quale caricare.
    cui riprendere si rilegge dal disco a ogni tentativo: se il primo non va a buon fine, il secondo
    riparte comunque da dove eri rimasto, non da capo.
 
+   **Fermarsi per un dettaglio, e poi riprendere.** A metà volo puoi premere **Ferma**: il drone
+   resta sospeso dov'è e i comandi tornano al telecomando. Scendi, avvicinati a quello che ti
+   interessa e premi **📷 Scatta una foto** nella vista di volo (o il tasto del telecomando; se il
+   volo scattava a tempo usa il tasto dell'app, che rimette la camera in scatto singolo — col
+   telecomando partirebbe una raffica). Poi **Riprendi**: il drone **risale in verticale** alla
+   quota della rotta, torna venti metri prima del punto in cui l'avevi fermato e continua. Il punto
+   ricordato è quello del Ferma, non dove hai portato il drone a mano; e le quote restano riferite
+   al punto da cui è decollato, perché lo zero dell'altimetro non cambia finché non atterra. La
+   foto fatta a mano finisce con le altre quando scarichi.
+
    **Sul telefono si vede se il blocco segue il terreno**: sul pulsante del blocco compare **⛰**, e
    sotto c'è scritto fra quali quote va oppure «Quota fissa: N m». Se leggi «quota fissa» e invece
    volevi il terreno, accendi la spunta **nel blocco** dentro il pianificatore, **salva di nuovo il

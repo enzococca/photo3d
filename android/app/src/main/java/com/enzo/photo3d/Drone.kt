@@ -572,8 +572,10 @@ class DroneManager(private val app: Application) {
     /** Quanti scatti ha fatto l'ultimo volo di questa sessione, anche ad app riaperta. */
     private fun scattiDelVolo(idSessione: String?): Int {
         val vivi = _missione.value.scatti
-        if (vivi > 0 || idSessione == null) return vivi
-        return preferenze.getInt("missione.$idSessione.scatti", 0)
+        if (idSessione == null) return vivi
+        // tutte le tratte della sessione, non solo l'ultima: quelle già volate più quella in corso
+        val inCorso = if (vivi > 0) vivi else preferenze.getInt("missione.$idSessione.scatti", 0)
+        return preferenze.getInt("missione.$idSessione.scattiPrima", 0) + inCorso
     }
 
     // ---- Il rientro automatico a batteria bassa.
@@ -874,9 +876,20 @@ class DroneManager(private val app: Application) {
      * Quando è partito il volo di questa sessione: serve a scaricare dalla scheda solo le foto di
      * oggi. Sopravvive alla chiusura dell'app, perché le foto si prendono spesso dopo, a casa.
      */
+    /**
+     * L'ora del PRIMO decollo della sessione, e resta quella. Prima ogni avvio la riscriveva: dopo un
+     * «Riprendi», o alla quinta batteria, «solo le foto di questo volo» avrebbe scaricato soltanto
+     * l'ultimo pezzo e lasciato sulla scheda tutto quel che era stato scattato prima.
+     */
     private fun ricordaInizioVolo(idSessione: String?) {
         val id = idSessione ?: return
-        preferenze.edit().putLong("missione.$id.decollo", System.currentTimeMillis()).apply()
+        val edit = preferenze.edit()
+        if (preferenze.getLong("missione.$id.decollo", 0L) <= 0L) {
+            edit.putLong("missione.$id.decollo", System.currentTimeMillis())
+        }
+        // gli scatti delle tratte già volate si sommano: servono a sapere quante foto sono di questa sessione
+        val prima = preferenze.getInt("missione.$id.scattiPrima", 0) + preferenze.getInt("missione.$id.scatti", 0)
+        edit.putInt("missione.$id.scattiPrima", prima).putInt("missione.$id.scatti", 0).apply()
     }
 
     /**
@@ -1034,6 +1047,34 @@ class DroneManager(private val app: Application) {
                 }
                 override fun onFailure(errore: IDJIError) { avvisaCamera(errore) }
             })
+    }
+
+    /**
+     * Una foto sola, a mano: per il dettaglio che si vuole riprendere da vicino dopo un «Ferma».
+     * La camera può essere rimasta in modo «a intervallo» (col tasto del telecomando partirebbe una
+     * raffica): qui la si mette in scatto singolo, si scatta, e alla ripresa la missione rimette il
+     * modo che le serve.
+     */
+    fun scattaUnaFoto(al: (Boolean, String) -> Unit) {
+        if (pilotaParrot) { al(false, app.getString(R.string.foto_a_mano_non_disponibile)); return }
+        fermaScatto()
+        val gestore = KeyManager.getInstance()
+        fun scatta() {
+            gestore.performAction(KeyTools.createKey(CameraKey.KeyStartShootPhoto), EmptyMsg(),
+                object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
+                    override fun onSuccess(esito: EmptyMsg?) { al(true, app.getString(R.string.foto_a_mano_fatta)) }
+                    override fun onFailure(errore: IDJIError) { al(false, errore.description()) }
+                })
+        }
+        // Il modo si tocca SOLO se è «a intervallo». Nei voli per punto la camera sta nel modo scelto
+        // dal pilota (magari 48 MP): cambiarlo qui vorrebbe dire finire il volo a 12 MP senza saperlo.
+        if (valore(CameraKey.KeyCameraMode) == CameraMode.PHOTO_INTERVAL) {
+            gestore.setValue(KeyTools.createKey(CameraKey.KeyCameraMode), CameraMode.PHOTO_NORMAL,
+                object : CommonCallbacks.CompletionCallback {
+                    override fun onSuccess() { scatta() }
+                    override fun onFailure(errore: IDJIError) { al(false, errore.description()) }
+                })
+        } else scatta()
     }
 
     /** Fa partire lo scatto a tempo, una volta sola per volo. */

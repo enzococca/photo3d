@@ -270,4 +270,7 @@
     <string name="decollo_fuori_area">Attenzione: sei a %1$d m dal decollo previsto, fuori dall’area di cui si conoscono le quote. Le quote non si possono correggere: decolla più vicino al punto previsto.</string>
     <string name="decollo_senza_terreno">Questo piano segue il terreno ma non porta con sé le quote: le altezze sono giuste solo decollando dal punto previsto. Risalvalo dal pianificatore per sistemarlo.</string>
     <string name="decollo_senza_posizione">Posizione del drone sconosciuta: le quote restano quelle del punto di decollo previsto.</string>
+    <string name="foto_a_mano">📷 Scatta una foto</string>
+    <string name="foto_a_mano_fatta">Foto scattata</string>
+    <string name="foto_a_mano_non_disponibile">Lo scatto a mano non c’è con questo drone: usa il tasto del telecomando</string>
 </resources>

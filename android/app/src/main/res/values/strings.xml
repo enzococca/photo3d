@@ -270,4 +270,7 @@
     <string name="decollo_fuori_area">Careful: you are %1$d m from the planned take-off, outside the area whose elevations are known. Heights cannot be corrected: take off closer to the planned point.</string>
     <string name="decollo_senza_terreno">This plan follows the terrain but does not carry the elevations: heights are right only if you take off from the planned point. Save it again from the planner to fix this.</string>
     <string name="decollo_senza_posizione">Drone position unknown: heights stay those of the planned take-off point.</string>
+    <string name="foto_a_mano">📷 Take one photo</string>
+    <string name="foto_a_mano_fatta">Photo taken</string>
+    <string name="foto_a_mano_non_disponibile">Manual shot is not available with this drone: use the controller button</string>
 </resources>
