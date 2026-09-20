@@ -131,3 +131,10 @@ h3 { font-size: 13px; margin: 8px 0 0; }
   border: 2px solid #5d4300; color: #3a2a00; font-size: 12px; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
 .speciale-icona.libero { background: #fff; }
 .speciale-icona.male { border-color: #b3261e; color: #b3261e; }
+
+/* ---- i target a terra */
+.target-box { margin-top: 10px; padding: 8px 10px; border-radius: 8px; border: 1px solid #cfd8dc; background: #f6f9fb; font-size: 12.5px; }
+.target-box .riga { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.target-box input[type=number] { width: 64px; margin-left: 6px; }
+.bottone-file { display: inline-block; padding: 5px 10px; border-radius: 6px; border: 1px solid #b8c2c8; background: #fff; cursor: pointer; }
+.bottone-file:hover { background: #eef3f6; }

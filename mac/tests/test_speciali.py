@@ -332,3 +332,37 @@ def test_gli_altri_formati_portano_il_solo_rilievo():
     pi = piano([speciale("panoramica")])
     litchi = formati_volo.file_per_tratta(pi, "litchi")[0][1].decode()
     assert len(litchi.strip().splitlines()) == 1 + 6           # intestazione e i sei waypoint del rilievo
+
+
+# ------------------------------------------------------------------ la scaletta sui target
+
+def test_la_scaletta_fotografa_a_ogni_gradino_scendendo():
+    p, esiti = pv.con_speciali(rotta("per_punto"), [speciale(discesa={"modo": "decollo", "metri": 10}, scaletta=True)])
+    assert esiti[0]["gradini"] == [36.0, 21.6, 13.0]
+    k = next(i for i, s in enumerate(p.soste) if s and s.capo)
+    assert [p.quota_del_punto(i) for i in range(k, k + 6)] == [60.0, 36.0, 21.6, 13.0, 10.0, 60.0]
+    assert [("foto" in p.soste[i].azioni) for i in range(k, k + 6)] == [False, True, True, True, True, False]
+    # ogni gradino è a un metro in pianta dal precedente (DJI rifiuta i waypoint troppo vicini) e
+    # nessuno, tranne il primo e l'ultimo, è un posto da cui ripartire
+    assert all(0.9 < pv.distanza(p.punti[i], p.punti[i + 1]) < 2.1 for i in range(k, k + 5))
+    assert [p.soste[i].bassa for i in range(k, k + 6)] == [False, True, True, True, True, False]
+    assert p.da_ripresa(k + 3).punti[0] == p.punti[k]
+    # ogni foto somiglia alla precedente: mai più di 1,7 volte più fine
+    quote = [60.0, 36.0, 21.6, 13.0, 10.0]
+    assert all(a / b < 1.7 for a, b in zip(quote, quote[1:]))
+
+
+def test_senza_scaletta_la_discesa_resta_di_tre_waypoint():
+    p, esiti = pv.con_speciali(rotta(), [speciale(discesa={"modo": "decollo", "metri": 10})])
+    assert "gradini" not in esiti[0] and len(p.punti) == 6 + 2
+
+
+def test_i_gradini_della_scaletta_si_contano_dal_suolo():
+    # il target sta venti metri più su del decollo: a 60 m sul decollo il drone è a 40 dal suolo
+    g = piano_del_suolo(lambda lat, lon: 320.0 if lon > BASE[1] + 0.0003 else 300.0)
+    _, esiti = pv.con_speciali(rotta(), [speciale(discesa={"modo": "suolo", "metri": 10}, scaletta=True)],
+                               pv.suolo_della_griglia(g), g["suoloRiferimento"])
+    assert esiti[0]["quotaBassa"] == 30.0
+    dal_suolo = [40.0] + [round(z - 20.0, 1) for z in esiti[0]["gradini"]] + [10.0]
+    assert dal_suolo == [40.0, 24.0, 14.4, 10.0]
+    assert all(a / b < 1.7 for a, b in zip(dal_suolo, dal_suolo[1:]))

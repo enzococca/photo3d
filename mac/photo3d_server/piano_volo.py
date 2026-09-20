@@ -593,6 +593,7 @@ PASSO_DI_TRASFERIMENTO = 25.0       # andando a un punto libero sopra un terreno
 RAGGIO_GIRO_VIDEO = 5.0
 PUNTI_GIRO_VIDEO = 12
 VELOCITA_GIRO_VIDEO = 1.0
+RAPPORTO_SCALETTA = 0.6             # scendendo su un target, ogni gradino è a sei decimi del precedente
 INCLINAZIONE_PANORAMICA = -10.0
 INCLINAZIONE_GIRO_VIDEO = -15.0
 
@@ -735,9 +736,30 @@ def con_speciali(p: Percorso, speciali: list[dict], suolo=None,
                     esito["avvisi"].append("nessun_effetto")     # quel waypoint la foto la fa già
                     return [(dove, alta, Sosta(capo=True, rilievo=True, **comune))]
                 return [(dove, alta, Sosta(azioni=("foto",), ferma=True, capo=True, rilievo=agganciato, **comune))]
+            # La scaletta: scendendo si fotografa a ogni gradino (60 → 36 → 22 → 13 → 10 m). Serve ai
+            # target a terra: una foto sola da dieci metri, cinque volte più fine del rilievo, fatica
+            # ad agganciarsi alle altre, e un target visto in una foto sola non ha una posizione.
+            # Così ogni foto somiglia alla precedente, e il target si vede più volte. I gradini
+            # stanno a un metro l'uno dall'altro in pianta, alternati, con l'ultimo sul punto.
+            gradini: list[tuple[Punto, float, Sosta]] = []
+            if bassa is not None and sp.get("scaletta"):
+                # i gradini si contano DAL SUOLO, se lo si conosce: è la distanza dal suolo a fare il
+                # dettaglio della foto, e su un target in cima al tell contarli dal decollo farebbe
+                # il primo salto troppo lungo
+                suolo_qui = (relativo(sposta(dove, gradi, PASSO_FRA_WAYPOINT)) if relativo else None) or 0.0
+                livelli, z = [], alta - suolo_qui
+                while z * RAPPORTO_SCALETTA > (bassa - suolo_qui) + 2.0:
+                    z *= RAPPORTO_SCALETTA
+                    livelli.append(round(z + suolo_qui, 1))
+                for j, z in enumerate(livelli):
+                    passi = 2 if (len(livelli) - j) % 2 else 1          # …+2, +1, +2, e il punto basso a +1
+                    gradini.append((sposta(dove, gradi, passi * PASSO_FRA_WAYPOINT), z,
+                                    Sosta(azioni=(pausa, "foto"), ferma=True, inclinazione=camera, **giu, **comune)))
+                esito["gradini"] = livelli
             return [
                 (dove, alta, Sosta(azioni=(f"camera:{_num(camera)}",) if camera is not None else (), ferma=True,
                                    capo=True, rilievo=agganciato, inclinazione=camera, **comune)),
+                *gradini,
                 (sposta(dove, gradi, PASSO_FRA_WAYPOINT), quota_azione,
                  Sosta(azioni=(pausa, "foto"), ferma=True, inclinazione=camera, **giu, **comune)),
                 (sposta(dove, gradi, 2 * PASSO_FRA_WAYPOINT), alta,

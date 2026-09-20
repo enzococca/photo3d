@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import traceback
@@ -309,6 +310,97 @@ def apply_gcp(chunk, doc, ms, session_dir, out):
         return None
 
 
+MIN_TARGETS_FOR_GCP = 3
+
+
+def apply_targets(chunk, doc, ms, session_dir, out):
+    """I GCP che si fanno da soli: Metashape riconosce i target codificati nelle foto (circolari a
+    12 bit, quelli che stampa lui) e qui si abbinano, per numero, alle coordinate misurate sul campo
+    (target_list.json). Si fa DOPO l'allineamento e PRIMA della nuvola densa, perché con i GCP
+    l'allineamento si può ottimizzare: è quello che toglie la «cupola» ai rilievi a picco.
+
+    Mai bloccante: senza file non fa niente, e se qualcosa va storto resta un INFO nel log e
+    l'elaborazione continua con le coordinate del GPS delle foto.
+    """
+    path = os.path.join(session_dir, "target_list.json")
+    if not os.path.isfile(path):
+        return None
+    try:
+        with open(path) as fh:
+            dati = json.load(fh)
+        misurati = {int(t["codice"]): t for t in dati.get("targets", [])}
+        if not misurati:
+            return None
+        chunk.detectMarkers(target_type=ms.CircularTarget12bit, tolerance=50)
+        visti, abbinati = [], []
+        for marker in chunk.markers:
+            numeri = re.findall(r"\d+", marker.label or "")
+            if not numeri:
+                continue
+            codice = int(numeri[-1])
+            visti.append(codice)
+            t = misurati.get(codice)
+            if t is None:
+                marker.reference.enabled = False
+                continue
+            marker.label = "%s (target %d)" % (t.get("nome") or codice, codice)
+            marker.reference.location = ms.Vector([float(t["est"]), float(t["nord"]), float(t["quota"])])
+            marker.reference.enabled = True
+            abbinati.append((codice, marker))
+        info = {"crs": dati.get("crs"), "measured": len(misurati), "detected": len(visti),
+                "matched": sorted(c for c, _ in abbinati),
+                "missing": sorted(c for c in misurati if c not in visti)}
+        out.write("INFO target: %d misurati, %d riconosciuti nelle foto, %d abbinati%s\n" % (
+            len(misurati), len(visti), len(abbinati),
+            (" (mancano: %s)" % ", ".join(str(c) for c in info["missing"])) if info["missing"] else ""))
+        if len(abbinati) < MIN_TARGETS_FOR_GCP:
+            for _, marker in abbinati:
+                marker.reference.enabled = False
+            out.write("INFO target: ne servono almeno %d per georeferenziare; restano le coordinate del GPS\n"
+                      % MIN_TARGETS_FOR_GCP)
+            info["used"] = False
+            doc.save()
+            return info
+        crs_label = str(dati.get("crs") or "")
+        if crs_label.upper().startswith("EPSG:"):
+            nuovo = ms.CoordinateSystem("EPSG::" + crs_label.split(":")[-1])
+            # le foto hanno il GPS in gradi: restano lette come gradi anche se il progetto passa in metri
+            if is_georeferenced(chunk) and hasattr(chunk, "camera_crs") and getattr(chunk, "crs", None) is not None:
+                chunk.camera_crs = chunk.crs
+            chunk.crs = nuovo
+            if hasattr(chunk, "marker_crs"):
+                chunk.marker_crs = nuovo
+        # il GPS di un drone senza RTK sbaglia di metri (e la quota di decine): coi target misurati
+        # non deve più tirare da nessuna parte
+        for cam in chunk.cameras:
+            riferimento = getattr(cam, "reference", None)
+            if riferimento is not None:
+                riferimento.enabled = False
+        chunk.updateTransform()
+        if len(abbinati) >= 4 and hasattr(chunk, "optimizeCameras"):
+            chunk.optimizeCameras()
+            chunk.updateTransform()
+            info["optimized"] = True
+        errori = {}
+        for codice, marker in abbinati:
+            try:
+                stimato = chunk.crs.project(chunk.transform.matrix.mulp(marker.position))
+                errori[codice] = round((stimato - marker.reference.location).norm(), 3)
+            except Exception:  # noqa: BLE001 - l'errore è un'informazione in più, non un motivo per fermarsi
+                continue
+        if errori:
+            info["errorsM"] = errori
+            info["rmsM"] = round((sum(e * e for e in errori.values()) / len(errori)) ** 0.5, 3)
+            out.write("INFO target: errore medio %.3f m (%s)\n" % (
+                info["rmsM"], ", ".join("%d: %.3f" % (c, e) for c, e in sorted(errori.items()))))
+        info["used"] = True
+        doc.save()
+        return info
+    except Exception as exc:  # noqa: BLE001 - i target non devono uccidere il job
+        out.write("INFO target non applicati: %s\n" % exc)
+        return None
+
+
 def apply_scale(chunk, doc, ms, session_dir, out):
     """Mette il modello in scala reale, se scale.json lo chiede. Mai bloccante: al peggio
     il modello resta in unità arbitrarie con un INFO nel log.
@@ -512,6 +604,8 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
                 "loro, poca sovrapposizione o soggetto senza dettagli riconoscibili." % (aligned, total, needed)
             )
 
+    target_info = apply_targets(chunk, doc, ms, session_dir, out)
+
     chunk.buildDepthMaps(
         downscale=cfg["depth_downscale"],
         filter_mode=ms.MildFiltering,
@@ -604,6 +698,8 @@ def run(session_dir: str, preset_name: str, ms, out=None) -> Dict[str, Any]:
         result["scale"] = scale_info
     if gcp_info:
         result["gcp"] = gcp_info
+    if target_info:
+        result["targets"] = target_info
     with open(os.path.join(ms_dir, "result.json"), "w") as fh:
         json.dump(result, fh, indent=2)
     out.write("RESULT %s\n" % json.dumps(result))

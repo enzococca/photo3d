@@ -88,6 +88,14 @@
     </div>
     <div id="blocchi"></div>
     <p id="totale" class="totale"></p>
+    <div class="target-box" id="targetBox">
+      <div class="riga"><b data-t="targetTitolo">Target a terra (GCP)</b>
+        <label class="bottone-file"><span data-t="targetImporta">Importa il file dei target…</span><input type="file" id="targetFile" accept=".csv,.txt,.tsv" hidden></label></div>
+      <p class="messaggio" data-t="targetSpiega">Il file del GNSS: nome, coordinate e quota, in gradi o in UTM. Su ogni target nasce un punto speciale: il drone scende a scaletta, fotografando a ogni gradino. Elaborando con Metashape i target codificati si riconoscono da soli e si abbinano a queste coordinate per numero.</p>
+      <div class="riga"><label><span data-t="targetMetri">Metri dal suolo</span><input type="number" id="targetMetri" min="5" max="60" step="1" value="10"></label>
+        <button id="targetTogli" class="pericolo" data-t="targetTogli" hidden>Togli i target</button></div>
+      <p id="targetStato" class="messaggio"></p>
+    </div>
   </details>
 
   <!-- 5 · IL TERRENO -->

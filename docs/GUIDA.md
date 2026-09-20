@@ -527,6 +527,33 @@ missione sul Mini 4 Pro vanno visti volare una volta, in un campo libero e con u
 prudente (30 m), prima di fidarsene sul sito. Litchi, QGroundControl e Parrot ricevono il solo
 rilievo: le azioni dei punti speciali in quei formati non ci stanno.
 
+### I target a terra: dal file del GNSS ai GCP, senza cliccare le foto
+
+Un GCP è un punto di cui conosci le coordinate perché le hai misurate. Quindi dove stanno i target
+lo sai prima di volare: il drone non li deve cercare, ci deve andare.
+
+1. **Stampa i target codificati** di Metashape (*Tools → Markers → Print Markers*, circolari a
+   12 bit), più grandi che puoi. A spanne, coi pixel del Mini 4 Pro: un A4 da 10 m, un A3 da 15.
+   **Provalo prima di partire**: fotografa un target da quella distanza e guarda se Metashape lo
+   riconosce (*Tools → Markers → Detect Markers*). Mettili a terra e misurali col GNSS, segnando per
+   ognuno il **numero** del target.
+2. Nel pianificatore, passo 4, **Importa il file dei target**: un CSV con nome, coordinate e quota.
+   Va bene in gradi o in UTM (WGS84), con o senza intestazione, con la virgola o col punto, con
+   l'est prima del nord o il contrario: l'ordine si capisce dai numeri e dal sito, e se resta un
+   dubbio te lo dice. Il numero del target si legge dal nome (`T12`, `target 3`, `GCP_07`).
+3. Su ogni target nasce un **punto speciale**: alla fine del blocco il drone li visita uno a uno e
+   scende **a scaletta** — da 60 m fotografa a 36, 22, 13 e 10 m dal suolo. Una foto sola da dieci
+   metri, sei volte più fine del rilievo, faticherebbe ad agganciarsi alle altre, e un target visto
+   in una foto sola non ha una posizione; così ogni foto somiglia alla precedente.
+4. Elaborando con **Metashape** non devi fare niente: se le foto sono state scattate sopra i target
+   di un piano salvato, il server li usa da solo. Dopo l'allineamento riconosce i target codificati,
+   li abbina alle coordinate **per numero**, passa il progetto nel tuo sistema (UTM), mette da parte
+   il GPS del drone, ottimizza l'allineamento e scrive nel registro l'errore su ogni target. Ne
+   servono almeno **tre** riconosciuti; con meno restano le coordinate del GPS.
+
+Cinque target costano un paio di minuti di volo. Con WebODM i target codificati non si
+riconoscono: lì i GCP si danno ancora a mano, dall'app.
+
 ### Quota, sovrapposizioni, scatto e minuti di volo
 
 ![Parametri e stima del volo](img/drone-parametri.jpg)

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import io
 import re
 import threading
@@ -15,6 +16,7 @@ from pydantic import BaseModel, Field
 from . import VERSION
 from . import config as config_mod
 from .config import ENGINE_NAMES, PRESET_NAMES, Settings, destinations
+from . import target
 from .engines import install as engine_install
 from .engines import registry as engine_registry
 import shutil
@@ -435,6 +437,76 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             raise HTTPException(status_code=404, detail="Nessun punto GCP")
         return st["gcpPoints"]
 
+    def _piani_coi_target() -> list[tuple[str, dict]]:
+        """I piani salvati che portano dei target, dal più recente."""
+        voci = []
+        for v in piani.elenca():
+            piano = piani.carica(v["id"])
+            if piano and (piano.get("target") or {}).get("punti"):
+                voci.append((v["id"], piano))
+        return sorted(voci, key=lambda x: str(x[1].get("salvato") or ""), reverse=True)
+
+    def _target_del_sito(session_id: str) -> None:
+        """Prima di elaborare: se la sessione non ha i suoi target ma le foto sono state scattate sopra
+        quelli di un piano salvato, si usano quelli. Chi vola un piano coi target non deve ricordarsi
+        di nient'altro; chi non li vuole li toglie dalla sessione. Mai bloccante."""
+        try:
+            st = storage.status(session_id)
+            cartella = Path(st["directory"])
+            if (cartella / target.FILE_DELLA_SESSIONE).exists() or st.get("targets") is False:
+                return
+            voci = _piani_coi_target()
+            if not voci:
+                return
+            trovato = target.del_sito([p for _, p in voci], target.posizioni_delle_foto(cartella / "photos"))
+            if trovato is None:
+                return
+            id_piano = next(i for i, p in voci if p.get("target") is trovato)
+            quanti = target.scrivi_nella_sessione(cartella, trovato)
+            storage.update(session_id, targets={"piano": id_piano, "quanti": quanti, "crs": trovato.get("crs")})
+        except Exception:  # noqa: BLE001 - i target sono un di più: l'elaborazione parte comunque
+            return
+
+    @app.put("/api/sessions/{session_id}/targets")
+    def put_targets(session_id: str, corpo: dict) -> dict:
+        """I target misurati di questa sessione: da un piano salvato (`piano`) o scritti qui
+        (`crs` e `punti`). Metashape li abbina per numero ai target codificati che riconosce nelle
+        foto, e i GCP si fanno da soli."""
+        st = _status_or_404(session_id)
+        if corpo.get("piano"):
+            piano = piani.carica(str(corpo["piano"]))
+            dati = (piano or {}).get("target")
+            if not dati or not dati.get("punti"):
+                raise HTTPException(status_code=404, detail="Quel piano non ha target")
+        else:
+            dati = {"crs": str(corpo.get("crs") or "EPSG:4326"), "punti": corpo.get("punti") or []}
+        try:
+            quanti = target.scrivi_nella_sessione(Path(st["directory"]), dati)
+        except (KeyError, TypeError, ValueError) as e:
+            raise HTTPException(status_code=400, detail=f"Target non validi: {e}")
+        if quanti < 3:
+            (Path(st["directory"]) / target.FILE_DELLA_SESSIONE).unlink(missing_ok=True)
+            raise HTTPException(status_code=422, detail="Servono almeno tre target con numero e quota")
+        info = {"piano": corpo.get("piano"), "quanti": quanti, "crs": dati.get("crs")}
+        storage.update(session_id, targets=info)
+        return info
+
+    @app.get("/api/sessions/{session_id}/targets")
+    def get_targets(session_id: str) -> dict:
+        st = _status_or_404(session_id)
+        f = Path(st["directory"]) / target.FILE_DELLA_SESSIONE
+        if not f.is_file():
+            raise HTTPException(status_code=404, detail="Nessun target per questa sessione")
+        return json.loads(f.read_text())
+
+    @app.delete("/api/sessions/{session_id}/targets")
+    def delete_targets(session_id: str) -> dict:
+        """Via i target da questa sessione, e che non tornino da soli alla prossima elaborazione."""
+        st = _status_or_404(session_id)
+        target.scrivi_nella_sessione(Path(st["directory"]), None)
+        storage.update(session_id, targets=False)
+        return {"quanti": 0}
+
     @app.put("/api/sessions/{session_id}/gcp")
     async def put_gcp(session_id: str, request: Request):
         st = _status_or_404(session_id)
@@ -489,6 +561,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         if body.rulerLengthMM is not None:
             updates["rulerLengthMM"] = body.rulerLengthMM
         data = storage.update(session_id, **updates)
+        _target_del_sito(session_id)
         queue.enqueue(session_id)
         return data
 
@@ -950,6 +1023,42 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             raise HTTPException(status_code=503, detail=str(e))
         except (KeyError, TypeError, ValueError, ZeroDivisionError, OSError) as e:
             raise HTTPException(status_code=400, detail=f"Quote non applicate: {e}")
+
+    @app.post("/api/piano/target/importa")
+    def importa_target(corpo: dict) -> dict:
+        """Il file dei target misurati (CSV, in gradi o in UTM) entra nel piano: su ogni target
+        nasce un punto speciale con la discesa a scaletta, e le coordinate restano nel piano per
+        fare da GCP quando si elabora."""
+        piano = corpo.get("piano") or {}
+        vicino = corpo.get("vicino") or piano.get("decollo")
+        if not vicino:
+            for b in piano.get("blocchi", []):
+                punti = b.get("area") or b.get("punti") or ([b["centro"]] if b.get("centro") else [])
+                if punti:
+                    vicino = punti[0]
+                    break
+        try:
+            letti = target.leggi_csv(str(corpo.get("testo") or ""),
+                                     vicino_a=(float(vicino[0]), float(vicino[1])) if vicino else None,
+                                     epsg=int(corpo["epsg"]) if corpo.get("epsg") else None,
+                                     ordine=corpo.get("ordine"))
+            blocco = corpo.get("blocco")
+            target.metti_nel_piano(piano, letti, int(blocco) if blocco is not None else None,
+                                   float(corpo.get("metri") or target.METRI_DAL_SUOLO))
+        except target.ErroreTarget as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise HTTPException(status_code=400, detail=f"File dei target non leggibile: {e}")
+        try:
+            progetta.misura_il_suolo(piano, dem=_dem_del_piano(piano, corpo))   # le discese sono «dal suolo»
+        except Exception:  # noqa: BLE001 - senza rete i target entrano lo stesso: l'avviso resta sotto ognuno
+            pass
+        return {"piano": piano, "target": letti, "conti": piano_volo.calcola(piano)}
+
+    @app.post("/api/piano/target/togli")
+    def togli_target(corpo: dict) -> dict:
+        piano = target.togli_dal_piano(corpo.get("piano") or {})
+        return {"piano": piano, "conti": piano_volo.calcola(piano)}
 
     @app.post("/api/piano/terreno/suolo")
     def suolo_per_i_punti_speciali(corpo: dict) -> dict:

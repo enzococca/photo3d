@@ -200,6 +200,22 @@
                  'Say what you want to obtain: altitude, overlaps and passes are chosen for you, with the reasons.'],
     progObiettivo: ['Che cosa vuoi ottenere', 'What you want to obtain'], progValore: ['Risoluzione', 'Resolution'],
     progSegui: ['segui il terreno', 'follow the terrain'],
+    targetTitolo: ['Target a terra (GCP)', 'Ground targets (GCP)'],
+    targetImporta: ['Importa il file dei target…', 'Import the target file…'],
+    targetSpiega: ['Il file del GNSS: nome, coordinate e quota, in gradi o in UTM. Su ogni target nasce un punto speciale: il drone scende a scaletta, fotografando a ogni gradino. Elaborando con Metashape i target codificati si riconoscono da soli e si abbinano a queste coordinate per numero.',
+      'The GNSS file: name, coordinates and height, in degrees or UTM. Each target gets a special point: the drone descends in steps, shooting at each one. When processing with Metashape the coded targets are recognised automatically and matched to these coordinates by number.'],
+    targetMetri: ['Metri dal suolo', 'Metres above ground'],
+    targetTogli: ['Togli i target', 'Remove the targets'],
+    targetStato: ['%1 target nel piano (%2) · %3 possono fare da GCP', '%1 targets in the plan (%2) · %3 can serve as GCPs'],
+    targetNessuno: ['Nessun target nel piano.', 'No targets in the plan.'],
+    targetSenzaBlocchi: ['Prima disegna un blocco: i punti speciali dei target vanno messi in un volo.', 'Draw a block first: the target special points need a flight to live in.'],
+    tav_ordine_incerto: ['non so se le colonne sono lat,lon o lon,lat: controlla sulla mappa che i punti cadano sul sito', 'cannot tell whether the columns are lat,lon or lon,lat: check on the map that the points fall on the site'],
+    tav_zona_dedotta: ['coordinate in metri: ho preso la zona UTM del sito', 'coordinates in metres: I assumed the UTM zone of the site'],
+    tav_senza_quota: ['qualche target non ha la quota: ci si vola sopra, ma non può fare da GCP', 'some targets have no height: they are flown over, but cannot serve as GCPs'],
+    tav_senza_codice: ['qualche target non ha un numero nel nome: non si potrà abbinare a un target codificato', 'some targets have no number in their name: they cannot be matched to a coded target'],
+    tav_codice_doppio: ['due target hanno lo stesso numero', 'two targets share the same number'],
+    tav_lontani_dal_sito: ['i target cadono a più di 5 km dal sito: controlla il sistema di coordinate', 'the targets fall more than 5 km from the site: check the coordinate system'],
+    spGradini: ['foto a %1 m scendendo', 'photos at %1 m on the way down'],
     speciali: ['Punti speciali', 'Special points'],
     piuSpeciale: ['＋ Punto speciale', '＋ Special point'],
     s_piuSpeciale: ['Clicca sulla mappa dove il drone deve fare qualcosa di diverso: scendere per una foto di dettaglio (un target, uno scavo), una panoramica, un video. Vicino a un waypoint si aggancia alla rotta; altrove resta libero e si visita alla fine del blocco',
@@ -631,9 +647,10 @@
         const riga = document.querySelector(`[data-esito="${i}-${es.id}"]`);
         if (!riga) return;
         const dove = es.waypoint == null ? t('spLibero') : t('spSulWaypoint', es.waypoint + 1);
-        const quota = es.quotaBassa == null ? t('spResta', num(es.quota, 0))
+        let quota = es.quotaBassa == null ? t('spResta', num(es.quota, 0))
           : `${t('spScende', num(es.quotaBassa, 0))}${es.dalSuolo == null ? '' : ' ' + t('spDalSuolo', num(es.dalSuolo, 0))}`;
         const video = ['giro_video', 'video_inizio', 'video_fine'].includes(es.tipo) ? `<div class="nota">${t('spVideoNota')}</div>` : '';
+        if (es.gradini && es.gradini.length) quota += ` · ${t('spGradini', es.gradini.map(g => num(g, 0)).join(', '))}`;
         riga.innerHTML = `${dove} · ${quota}${(es.avvisi || []).map(a => `<div class="avviso">⚠ ${t('av_' + a)}</div>`).join('')}${video}`;
       });
     });
@@ -757,6 +774,41 @@
     rendi();
     ricalcola();
   });
+  // ---------------------------------------------------------------- i target a terra
+  let targetAvvisi = [];
+  function mostraTarget() {
+    const punti = (piano.target && piano.target.punti) || [];
+    $('targetTogli').hidden = !punti.length;
+    const buoni = punti.filter(p => p.codice != null && p.quota != null).length;
+    $('targetStato').innerHTML = (punti.length ? t('targetStato', punti.length, piano.target.crs, buoni) : t('targetNessuno')) +
+      targetAvvisi.map(a => `<div class="avviso">⚠ ${t('tav_' + a)}</div>`).join('');
+  }
+  $('targetFile').addEventListener('change', async e => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    if (!piano.blocchi.length) { messaggio(t('targetSenzaBlocchi'), true); return; }
+    try {
+      const c = mappa.getCenter();
+      const r = await json('/api/piano/target/importa', { piano, testo: await f.text(), blocco: scelto >= 0 ? scelto : null,
+        metri: parseFloat($('targetMetri').value) || 10, vicino: [c.lat, c.lng], demSessione: piano.demSessione });
+      piano = r.piano; risultato = r.conti; targetAvvisi = r.target.avvisi || [];
+      localStorage.setItem('photo3d.piano.bozza', JSON.stringify(piano));
+      messaggio('');
+      rendi(); disegna(); mostraTarget();
+      if (piano.target.punti.length) mappa.fitBounds(L.latLngBounds(piano.target.punti.map(p => [p.lat, p.lon])).pad(0.6));
+      document.dispatchEvent(new Event('piano-ricalcolato'));
+    } catch (err) { messaggio(t('errore', err.message), true); }
+  });
+  $('targetTogli').onclick = async () => {
+    try {
+      const r = await json('/api/piano/target/togli', { piano });
+      piano = r.piano; risultato = r.conti; targetAvvisi = [];
+      rendi(); ricalcola(); mostraTarget();
+    } catch (err) { messaggio(t('errore', err.message), true); }
+  };
+  document.addEventListener('piano-ricalcolato', mostraTarget);
+
   $('piuGriglia').onclick = () => nuovoBlocco('griglia');
   $('piuAnello').onclick = () => nuovoBlocco('anello');
   $('piuPercorso').onclick = () => nuovoBlocco('percorso');

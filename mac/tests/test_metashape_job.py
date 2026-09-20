@@ -515,3 +515,100 @@ def test_se_il_dem_fallisce_il_modello_resta_buono(tmp_path):
     fuori = job.build_rasters(chunk, ms, str(tmp_path), out, lambda s: (lambda pct: None))
     assert "dem" not in fuori and fuori["orthophoto"].endswith("orthophoto.tif")
     assert "DEM non riuscito: memoria finita" in out.getvalue()
+
+
+# ------------------------------------------------------------------ i GCP dai target codificati
+
+class _Riferimento:
+    def __init__(self): self.location, self.enabled = None, True
+
+
+class _Marker:
+    def __init__(self, label, position=None):
+        self.label, self.reference, self.position = label, _Riferimento(), position or FakeVector([0.0, 0.0, 0.0])
+        self.reference.enabled = False
+
+
+def _chunk_con_target(log, etichette, foto_col_gps=True):
+    c = FakeChunk(log)
+    c.markers = []
+    c.cameras = [SimpleNamespace(reference=SimpleNamespace(location=(36.9, 35.8, 400.0) if foto_col_gps else None, enabled=True))
+                 for _ in range(4)]
+    c.crs, c.camera_crs, c.marker_crs = "WGS84", None, None
+    def detect(**kw):
+        log.append(("detectMarkers", kw))
+        c.markers = [_Marker(e) for e in etichette]
+    c.detectMarkers = detect
+    c.updateTransform = lambda: log.append(("updateTransform", {}))
+    c.optimizeCameras = lambda **kw: log.append(("optimizeCameras", kw))
+    return c
+
+
+def _ms_con_vettori(log):
+    ms = fake_metashape(log)
+    ms.Vector = FakeVector
+    ms.CoordinateSystem = lambda nome: "CRS(%s)" % nome
+    return ms
+
+
+def _target_list(cartella, codici):
+    (cartella / "target_list.json").write_text(json.dumps({"crs": "EPSG:32637", "targets": [
+        {"codice": k, "nome": "T%d" % k, "est": 315000.0 + k, "nord": 3966000.0 + k, "quota": 310.0 + k} for k in codici]}))
+
+
+def test_senza_il_file_dei_target_non_si_tocca_niente(session_dir):
+    log = []
+    assert job.apply_targets(_chunk_con_target(log, []), FakeDocument(log), _ms_con_vettori(log), str(session_dir), io.StringIO()) is None
+    assert log == []
+
+
+def test_i_target_riconosciuti_diventano_gcp_per_numero(session_dir):
+    _target_list(session_dir, [1, 2, 3, 4, 9])
+    log, out = [], io.StringIO()
+    chunk = _chunk_con_target(log, ["target 1", "target 2", "target 3", "target 4", "target 77"])
+    info = job.apply_targets(chunk, FakeDocument(log), _ms_con_vettori(log), str(session_dir), out)
+    assert info["matched"] == [1, 2, 3, 4] and info["missing"] == [9] and info["used"] is True
+    primo = chunk.markers[0]
+    assert list(primo.reference.location) == [315001.0, 3966001.0, 311.0] and primo.reference.enabled
+    assert primo.label == "T1 (target 1)"
+    assert chunk.markers[4].reference.enabled is False           # il 77 nessuno l'ha misurato: non è un GCP
+    # il progetto passa in UTM, ma il GPS delle foto resta letto come gradi — e non tira più
+    assert chunk.crs == "CRS(EPSG::32637)" and chunk.camera_crs == "WGS84" and chunk.marker_crs == "CRS(EPSG::32637)"
+    assert all(cam.reference.enabled is False for cam in chunk.cameras)
+    nomi = [n for n, _ in log]
+    assert nomi.index("detectMarkers") < nomi.index("updateTransform") < nomi.index("optimizeCameras")
+    assert "4 abbinati" in out.getvalue() and "mancano: 9" in out.getvalue()
+
+
+def test_con_meno_di_tre_target_restano_le_coordinate_del_gps(session_dir):
+    _target_list(session_dir, [1, 2, 3])
+    log, out = [], io.StringIO()
+    chunk = _chunk_con_target(log, ["target 1", "target 2"])
+    info = job.apply_targets(chunk, FakeDocument(log), _ms_con_vettori(log), str(session_dir), out)
+    assert info["used"] is False and info["matched"] == [1, 2]
+    assert chunk.crs == "WGS84" and all(cam.reference.enabled for cam in chunk.cameras)
+    assert not any(m.reference.enabled for m in chunk.markers)
+    assert "updateTransform" not in [n for n, _ in log]
+
+
+def test_i_target_si_cercano_prima_della_nuvola_densa(session_dir):
+    _target_list(session_dir, [1, 2, 3])
+    log = []
+    ms = _ms_con_vettori(log)
+
+    class Doc(FakeDocument):
+        def addChunk(self):
+            return _chunk_con_target(self.log, ["target 1", "target 2", "target 3"])
+
+    ms.Document = lambda: Doc(log)
+    res = job.run(str(session_dir), "medium", ms, out=io.StringIO())
+    nomi = [n for n, _ in log]
+    assert nomi.index("alignCameras") < nomi.index("detectMarkers") < nomi.index("buildDepthMaps")
+    assert res["targets"]["matched"] == [1, 2, 3]
+
+
+def test_un_target_list_rotto_non_ferma_l_elaborazione(session_dir):
+    (session_dir / "target_list.json").write_text("{non è json")
+    log, out = [], io.StringIO()
+    assert job.apply_targets(_chunk_con_target(log, []), FakeDocument(log), _ms_con_vettori(log), str(session_dir), out) is None
+    assert "target non applicati" in out.getvalue()
