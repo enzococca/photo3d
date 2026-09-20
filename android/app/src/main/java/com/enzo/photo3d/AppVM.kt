@@ -4,7 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -29,6 +31,19 @@ data class AvanzamentoInvio(val fatte: Int, val totale: Int, val byteFatti: Long
 
 /** 409 dalla creazione sessione: il motore open non è ancora sul server, proponi di installarlo. */
 data class ProponiInstallazione(val idSessione: String, val megaByte: Int)
+
+/**
+ * Lo stato da mostrare dopo una richiesta al server. Se il server risponde, è il suo. Se dice che la
+ * sessione non la conosce (404: mai inviata), niente. Ma se la richiesta è solo FALLITA — il Wi-Fi
+ * che singhiozza, il server occupato a elaborare — resta quello di prima: far sparire «Vedi il
+ * modello» per un pacchetto perso fa saltare la schermata, e sembra che il modello non ci sia più.
+ */
+fun statoDopoLaRichiesta(precedente: StatoServer?, esito: Result<StatoServer>?): StatoServer? {
+    if (esito == null) return precedente                       // nessun server a cui chiedere, adesso
+    esito.getOrNull()?.let { return it }
+    val errore = esito.exceptionOrNull()
+    return if (errore is ServerException && errore.codice == 404) null else precedente
+}
 
 class AppVM(app: Application) : AndroidViewModel(app) {
     val archivio = Archivio(app)
@@ -207,16 +222,42 @@ class AppVM(app: Application) : AndroidViewModel(app) {
     }
 
     /** Interroga lo stato finché la sessione non esce dalla coda (o l'utente lascia la pagina). */
+    /** Il giro che chiede lo stato al server: UNO solo alla volta, per la sessione che si sta guardando. */
+    private var giroDelloStato: Job? = null
+
+    /** Di quale sessione è lo `statoServer` di adesso: la scheda di un'altra non lo deve mostrare. */
+    val sessioneSeguita = MutableStateFlow<String?>(null)
+
+    /**
+     * Segue sul server la sessione che si sta guardando. Prima il giro non si fermava mai: aprendo
+     * una seconda sessione ne partiva un altro, e tutti scrivevano nello stesso `statoServer` — il
+     * blocco «Sul Mac: fatto…» compariva e spariva a ogni giro, con la griglia delle foto che saltava
+     * su e giù (video dal campo, 2026-09-20). Ora aprirne una ferma quella di prima.
+     */
     fun segui(id: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            while (true) {
-                val c = client() ?: break
-                val st = runCatching { c.stato(id) }.getOrNull()
+        giroDelloStato?.cancel()
+        statoServer.value = null                       // lo stato di un'altra sessione qui non c'entra
+        sessioneSeguita.value = id
+        giroDelloStato = viewModelScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                val c = client()
+                val esito = if (c == null) null else runCatching { c.stato(id) }
+                // nel frattempo si è passati a un'altra sessione: questa risposta non va scritta
+                if (!isActive || sessioneSeguita.value != id) break
+                val st = statoDopoLaRichiesta(statoServer.value, esito)
                 statoServer.value = st
                 if (st == null || st.status == "done" || st.status == "failed") delay(8000)
                 else delay(3000)
             }
         }
+    }
+
+    /** Uscendo dalla sessione si smette di chiedere: niente giri dimenticati in sottofondo. */
+    fun smettiDiSeguire() {
+        giroDelloStato?.cancel()
+        giroDelloStato = null
+        sessioneSeguita.value = null
+        statoServer.value = null
     }
 
     fun scaricaNuvola(id: String, al: (File?) -> Unit) {

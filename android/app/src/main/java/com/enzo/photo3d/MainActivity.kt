@@ -418,7 +418,10 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
     // mentre le foto salgono al Mac, o il Mac sta elaborando, lo schermo resta acceso: spegnendosi
     // il caricamento si interrompeva a metà
     val vistaSessione = androidx.compose.ui.platform.LocalView.current
-    val stato by vm.statoServer.collectAsState()
+    val statoGrezzo by vm.statoServer.collectAsState()
+    val seguita by vm.sessioneSeguita.collectAsState()
+    // solo lo stato di QUESTA sessione: aprendo un volo da 103 foto compariva «13 su 16» di un altro progetto
+    val stato = statoGrezzo.takeIf { seguita == id }
     val errore by vm.errore.collectAsState()
     val proponiInstallazione by vm.proponiInstallazione.collectAsState()
     val lavoroInCorso = invio != null || stato?.status in listOf("uploading", "queued", "processing")
@@ -443,7 +446,11 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
         }
         s.stato = "captured"; vm.archivio.salva(s); sessione = s; vm.ricarica()
     }
-    LaunchedEffect(id) { vm.segui(id) }
+    // si segue la sessione finché la si guarda, e uscendo si smette
+    DisposableEffect(id) {
+        vm.segui(id)
+        onDispose { vm.smettiDiSeguire() }
+    }
     val s = sessione ?: return
     var daEliminare by remember { mutableStateOf(false) }
     if (daEliminare) {
@@ -504,7 +511,10 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
             item {
                 stato?.let { st ->
                     Text(stringResource(R.string.stato_riga, stringResource(nomeStato(st.status))) +
-                         (st.stage?.let { " · $it ${st.progress.toInt()}%" } ?: ""))
+                         // la fase e la percentuale servono mentre lavora: a cose fatte ripeterebbero
+                         // lo stato in inglese («fatto · done 100%»)
+                         (st.stage?.takeIf { st.status == "processing" || st.status == "queued" }
+                             ?.let { " · $it ${st.progress.toInt()}%" } ?: ""))
                     st.error?.let { Text(it, color = MaterialTheme.colorScheme.error,
                                          style = MaterialTheme.typography.bodySmall) }
                     // I punti di controllo si segnano sulle foto che stanno già sul server: appena
