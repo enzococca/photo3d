@@ -265,6 +265,44 @@ def build_chunks_merge(doc, ms, photos, masks_dir, cfg, P, out, merge):
     return merged
 
 
+MIN_TARGETS_FOR_GCP = 3        # con meno di tre punti misurati un modello non si orienta
+
+
+def _switch_crs(chunk, ms, crs_label):
+    """Porta il progetto nel sistema dei punti misurati (EPSG) SENZA rovinare il GPS delle foto.
+
+    Le foto di un drone — e di un telefono — portano latitudine e longitudine in gradi. Cambiando
+    solo `chunk.crs` quei numeri verrebbero letti come metri nel sistema nuovo: 36,9 e 35,8
+    diventerebbero un punto a quattromila chilometri dai GCP, e con centinaia di foto contro pochi
+    marker la trasformazione andrebbe dietro alle foto. Si dice prima a Metashape che le camere
+    restano nel sistema di prima (`camera_crs`), poi si cambia quello del progetto.
+    Torna True se il sistema è stato cambiato."""
+    if not str(crs_label or "").upper().startswith("EPSG:"):
+        return False
+    nuovo = ms.CoordinateSystem("EPSG::" + str(crs_label).split(":")[-1])
+    vecchio = getattr(chunk, "crs", None)
+    if is_georeferenced(chunk) and vecchio is not None and hasattr(chunk, "camera_crs") \
+            and getattr(chunk, "camera_crs", None) is None:
+        chunk.camera_crs = vecchio
+    chunk.crs = nuovo
+    if hasattr(chunk, "marker_crs"):
+        chunk.marker_crs = nuovo
+    return True
+
+
+def _set_gps_aside(chunk):
+    """Con almeno tre punti misurati il GPS delle foto non deve più tirare da nessuna parte: quello
+    di un drone senza RTK sbaglia di metri (e la quota di decine), quello di un telefono al chiuso
+    di più. Torna quante camere sono state messe da parte."""
+    quante = 0
+    for cam in getattr(chunk, "cameras", []):
+        riferimento = getattr(cam, "reference", None)
+        if riferimento is not None and getattr(riferimento, "enabled", False):
+            riferimento.enabled = False
+            quante += 1
+    return quante
+
+
 def apply_gcp(chunk, doc, ms, session_dir, out):
     """Georeferenzia col gcp_list.txt (stesso file di ODM): marker con proiezioni in pixel
     RAW + coordinate reali + updateTransform. Mai bloccante: al peggio un INFO nel log."""
@@ -298,19 +336,20 @@ def apply_gcp(chunk, doc, ms, session_dir, out):
         if not markers:
             out.write("INFO GCP: nessun marker utilizzabile\n")
             return None
-        if crs_label.upper().startswith("EPSG:"):
-            code = crs_label.split(":")[-1]
-            chunk.crs = ms.CoordinateSystem("EPSG::" + code)
+        _switch_crs(chunk, ms, crs_label)
+        # con meno di tre marker i GCP da soli non bastano a orientare il modello: il GPS resta
+        da_parte = _set_gps_aside(chunk) if len(markers) >= MIN_TARGETS_FOR_GCP else 0
         chunk.updateTransform()
         doc.save()
-        out.write("INFO GCP: %d marker, sistema %s, trasformazione aggiornata\n" % (len(markers), crs_label))
-        return {"markers": len(markers), "crs": crs_label}
+        out.write("INFO GCP: %d marker, sistema %s, trasformazione aggiornata%s\n" % (
+            len(markers), crs_label, (" (GPS di %d foto messo da parte)" % da_parte) if da_parte else ""))
+        info = {"markers": len(markers), "crs": crs_label}
+        if da_parte:
+            info["gpsSetAside"] = da_parte          # solo se è successo: la risposta di sempre resta quella
+        return info
     except Exception as exc:  # noqa: BLE001 - la georeferenziazione non deve uccidere il job
         out.write("INFO GCP non applicati: %s\n" % exc)
         return None
-
-
-MIN_TARGETS_FOR_GCP = 3
 
 
 def apply_targets(chunk, doc, ms, session_dir, out):
@@ -361,21 +400,8 @@ def apply_targets(chunk, doc, ms, session_dir, out):
             info["used"] = False
             doc.save()
             return info
-        crs_label = str(dati.get("crs") or "")
-        if crs_label.upper().startswith("EPSG:"):
-            nuovo = ms.CoordinateSystem("EPSG::" + crs_label.split(":")[-1])
-            # le foto hanno il GPS in gradi: restano lette come gradi anche se il progetto passa in metri
-            if is_georeferenced(chunk) and hasattr(chunk, "camera_crs") and getattr(chunk, "crs", None) is not None:
-                chunk.camera_crs = chunk.crs
-            chunk.crs = nuovo
-            if hasattr(chunk, "marker_crs"):
-                chunk.marker_crs = nuovo
-        # il GPS di un drone senza RTK sbaglia di metri (e la quota di decine): coi target misurati
-        # non deve più tirare da nessuna parte
-        for cam in chunk.cameras:
-            riferimento = getattr(cam, "reference", None)
-            if riferimento is not None:
-                riferimento.enabled = False
+        _switch_crs(chunk, ms, dati.get("crs"))
+        _set_gps_aside(chunk)
         chunk.updateTransform()
         if len(abbinati) >= 4 and hasattr(chunk, "optimizeCameras"):
             chunk.optimizeCameras()

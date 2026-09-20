@@ -612,3 +612,85 @@ def test_un_target_list_rotto_non_ferma_l_elaborazione(session_dir):
     log, out = [], io.StringIO()
     assert job.apply_targets(_chunk_con_target(log, []), FakeDocument(log), _ms_con_vettori(log), str(session_dir), out) is None
     assert "target non applicati" in out.getvalue()
+
+
+# ------------------------------------------------------------------ i GCP a mano, con foto che hanno il GPS
+
+def _chunk_per_gcp(log, foto_col_gps):
+    c = FakeChunk(log)
+    c.markers = []
+    class Camera:                        # le proiezioni dei marker usano la camera come chiave
+        def __init__(self, k):
+            self.label = "IMG_000%d" % k
+            self.reference = SimpleNamespace(location=(36.9, 35.8, 400.0) if foto_col_gps else None, enabled=foto_col_gps)
+    c.cameras = [Camera(k) for k in range(1, 5)]
+    c.crs, c.camera_crs, c.marker_crs = "WGS84", None, None
+    def add_marker():
+        m = SimpleNamespace(label="", reference=SimpleNamespace(location=None, enabled=False), projections={})
+        c.markers.append(m)
+        return m
+    c.addMarker = add_marker
+    c.updateTransform = lambda: log.append(("updateTransform", {"crs": c.crs, "camera_crs": c.camera_crs}))
+    return c
+
+
+def _ms_per_gcp(log):
+    ms = _ms_con_vettori(log)
+    ms.Marker = SimpleNamespace(Projection=lambda punto, fissato: ("proiezione", list(punto), fissato))
+    return ms
+
+
+def _gcp_list(cartella, quanti):
+    righe = ["EPSG:32637"] + ["%d %d %d 100 200 IMG_000%d.jpg" % (315000 + k, 3966000 + k, 310 + k, k) for k in range(1, quanti + 1)]
+    (cartella / "gcp_list.txt").write_text("\n".join(righe) + "\n")
+
+
+def test_coi_gcp_a_mano_il_gps_delle_foto_resta_in_gradi_e_si_mette_da_parte(session_dir):
+    """Il difetto: cambiando solo il sistema del progetto, lat e lon delle foto venivano letti come
+    metri UTM — un punto a migliaia di chilometri dai GCP, con centinaia di foto a tirare da quella parte."""
+    _gcp_list(session_dir, 3)
+    log, out = [], io.StringIO()
+    chunk = _chunk_per_gcp(log, foto_col_gps=True)
+    info = job.apply_gcp(chunk, FakeDocument(log), _ms_per_gcp(log), str(session_dir), out)
+    assert info["markers"] == 3 and info["gpsSetAside"] == 4
+    # quando si aggiorna la trasformazione le camere sono già dichiarate nel LORO sistema
+    assert ("updateTransform", {"crs": "CRS(EPSG::32637)", "camera_crs": "WGS84"}) in log
+    assert chunk.marker_crs == "CRS(EPSG::32637)"
+    assert all(cam.reference.enabled is False for cam in chunk.cameras)
+    assert "GPS di 4 foto messo da parte" in out.getvalue()
+
+
+def test_con_due_soli_gcp_il_gps_resta_ma_nel_suo_sistema(session_dir):
+    _gcp_list(session_dir, 2)
+    log = []
+    chunk = _chunk_per_gcp(log, foto_col_gps=True)
+    info = job.apply_gcp(chunk, FakeDocument(log), _ms_per_gcp(log), str(session_dir), io.StringIO())
+    assert "gpsSetAside" not in info and all(cam.reference.enabled for cam in chunk.cameras)
+    assert chunk.camera_crs == "WGS84" and chunk.crs == "CRS(EPSG::32637)"
+
+
+def test_senza_gps_nelle_foto_i_gcp_a_mano_funzionano_come_prima(session_dir):
+    _gcp_list(session_dir, 3)
+    log = []
+    chunk = _chunk_per_gcp(log, foto_col_gps=False)
+    info = job.apply_gcp(chunk, FakeDocument(log), _ms_per_gcp(log), str(session_dir), io.StringIO())
+    assert info == {"markers": 3, "crs": "EPSG:32637"}           # la risposta di sempre
+    assert chunk.crs == "CRS(EPSG::32637)" and chunk.camera_crs is None      # niente da proteggere
+
+
+def test_dopo_i_target_i_gcp_a_mano_non_scambiano_il_sistema_delle_camere(session_dir):
+    _target_list(session_dir, [1, 2, 3])
+    _gcp_list(session_dir, 3)
+    log = []
+    chunk = _chunk_per_gcp(log, foto_col_gps=True)
+    def detect(**kw):
+        chunk.markers = [_Marker("target %d" % k) for k in (1, 2, 3)]
+    chunk.detectMarkers = detect
+    chunk.optimizeCameras = lambda **kw: None
+    ms = _ms_per_gcp(log)
+    dei_target = job.apply_targets(chunk, FakeDocument(log), ms, str(session_dir), io.StringIO())
+    a_mano = job.apply_gcp(chunk, FakeDocument(log), ms, str(session_dir), io.StringIO())
+    assert dei_target["used"] is True and a_mano["markers"] == 3          # tutti e due applicati davvero
+    # il progetto era già in UTM quando sono arrivati i GCP a mano: le camere restano in gradi
+    assert chunk.camera_crs == "WGS84" and chunk.crs == "CRS(EPSG::32637)"
+    assert len(chunk.markers) == 6
