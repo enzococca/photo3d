@@ -44,12 +44,20 @@ struct ServerWindowContent: View {
 
     // MARK: - Stato e bottone
 
+    /// «Photo3D Server 1.9.37»: la versione installata, quella del tag con cui è stata fatta la build.
+    static var versione: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        return "v\(v)"
+    }
+
     private var header: some View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Circle().fill(statusColor).frame(width: 12, height: 12)
                     Text(statusText).font(.title3.weight(.semibold))
+                    Text(Self.versione).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
                 if !server.addresses.isEmpty {
                     ForEach(server.addresses, id: \.self) { address in
@@ -219,7 +227,10 @@ struct ServerWindowContent: View {
             Text(String(localized: "Plan grids, orbits and legs per battery on the big screen; the Android app fetches the plan from the server or imports the KML/KMZ."))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
-                Button(String(localized: "Plan a flight…")) { apriPianificatore() }
+                Button(String(localized: "Plan a flight…")) { apriPagina("/piano") }
+                    .disabled(!server.isRunning)
+                // i punti di controllo si segnano sulle foto già arrivate: schermo grande e mouse
+                Button(String(localized: "Ground control points (GCP)…")) { apriPagina("/gcp") }
                     .disabled(!server.isRunning)
                 if !server.isRunning {
                     Text(String(localized: "Start the server first.")).font(.caption).foregroundStyle(.secondary)
@@ -228,8 +239,8 @@ struct ServerWindowContent: View {
         }
     }
 
-    private func apriPianificatore() {
-        var indirizzo = "http://127.0.0.1:\(settings.port)/piano"
+    private func apriPagina(_ percorso: String) {
+        var indirizzo = "http://127.0.0.1:\(settings.port)\(percorso)"
         if access.tokenAttivo, let token = access.token.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
             indirizzo += "?token=\(token)"
         }

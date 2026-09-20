@@ -23,6 +23,8 @@ mac/.pytest_cache/
 mac/.ruff_cache/
 mac/build/
 mac/dist/
+# la versione del rilascio, scritta da chi impacchetta (mai nel repository)
+mac/photo3d_server/_versione.py
 
 # Secrets / local config
 .env

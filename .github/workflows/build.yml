@@ -46,6 +46,12 @@ jobs:
         with: { ref: "${{ inputs.tag }}" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
+      - name: Versione del rilascio nel server
+        shell: bash
+        run: |
+          VERSIONE="${TAG:-$GITHUB_REF_NAME}"; VERSIONE="${VERSIONE#v}"
+          case "$VERSIONE" in *.*.*) ;; *) VERSIONE="0.0.0-ci" ;; esac
+          printf 'VERSIONE = "%s"\n' "$VERSIONE" > mac/photo3d_server/_versione.py
       - name: Dipendenze
         run: |
           python -m pip install --upgrade pip pyinstaller
@@ -78,6 +84,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: "${{ inputs.tag }}" }
+      - name: Versione del rilascio nel server
+        shell: bash
+        run: |
+          VERSIONE="${TAG:-$GITHUB_REF_NAME}"; VERSIONE="${VERSIONE#v}"
+          case "$VERSIONE" in *.*.*) ;; *) VERSIONE="0.0.0-ci" ;; esac
+          printf 'VERSIONE = "%s"\n' "$VERSIONE" > mac/photo3d_server/_versione.py
       - name: Dipendenze
         run: |
           apt-get update -qq && apt-get install -y -qq binutils dpkg-dev

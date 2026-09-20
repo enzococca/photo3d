@@ -48,6 +48,8 @@ targets:
           rsync -a --exclude '__pycache__' --exclude '*.pyc' \
             "$SRC/photo3d_server" "$DST/"
           cp "$SRC/pyproject.toml" "$SRC/uv.lock" "$DST/"
+          # il server dice la versione del rilascio (quella dell'app), non lo 0.1.0 fisso di una volta
+          printf 'VERSIONE = "%s"\n' "$MARKETING_VERSION" > "$DST/photo3d_server/_versione.py"
         basedOnDependencyAnalysis: false
 schemes:
   Photo3DServer:
