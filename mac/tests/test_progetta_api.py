@@ -299,3 +299,41 @@ def test_senza_rete_il_piano_vecchio_si_serve_com_e(app, storage, monkeypatch):
     monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: None)
     r = app.get("/api/piani/offline/piano.kml")
     assert r.status_code == 200 and "<kml" in r.text
+
+
+# ---- i punti speciali
+
+def _piano_con_un_punto_speciale(discesa):
+    return {"nome": "speciali", "camera": "mini4pro", "minutiBatteria": 18, "decollo": [35.8240, 36.9570],
+            "blocchi": [{"tipo": "griglia", "nome": "A", "area": AREA, "quota": 60, "inclinazione": -90,
+                         "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5, "modo": "per_punto",
+                         "speciali": [{"id": "s1", "nome": "Target", "tipo": "foto", "punto": [35.8290, 36.9570],
+                                       "aggancio": False, "discesa": discesa}]}]}
+
+
+def test_la_pagina_chiede_il_suolo_per_i_punti_speciali(app, monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_finta(300.0))
+    piano = _piano_con_un_punto_speciale({"modo": "suolo", "metri": 12})
+    prima = app.post("/api/piano/calcola", json=piano).json()["blocchi"][0]["speciali"][0]
+    assert prima["avvisi"] == ["senza_terreno"]
+    r = app.post("/api/piano/terreno/suolo", json={"piano": piano})
+    assert r.status_code == 200
+    d = r.json()
+    assert d["piano"]["terreno"]["righe"] > 2 and not d["piano"]["blocchi"][0].get("seguiTerreno")
+    dopo = d["conti"]["blocchi"][0]["speciali"][0]
+    assert dopo["avvisi"] == [] and dopo["quotaBassa"] == 12.0 and dopo["dalSuolo"] == 12.0
+
+
+def test_salvando_un_piano_con_una_discesa_dal_suolo_il_terreno_si_misura_da_solo(app, monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: tegola_finta(300.0))
+    r = app.put("/api/piani/speciali", json=_piano_con_un_punto_speciale({"modo": "suolo", "metri": 12}))
+    assert r.status_code == 200 and r.json()["piano"]["terreno"]
+    kml = app.get("/api/piani/speciali/piano.kml")
+    assert kml.status_code == 200 and "photo3d:soste" in kml.text and "photo3d:terreno" in kml.text
+    assert "segue il terreno" not in kml.text
+
+
+def test_senza_rete_il_suolo_non_si_inventa(app, monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", lambda z, x, y: None)
+    r = app.post("/api/piano/terreno/suolo", json={"piano": _piano_con_un_punto_speciale({"modo": "suolo", "metri": 12})})
+    assert r.status_code == 503

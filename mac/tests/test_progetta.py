@@ -308,3 +308,70 @@ def test_un_piano_salvato_prima_prende_il_terreno_al_primo_salvataggio(monkeypat
     assert esito["rifatti"] == [0] and "terreno" in piano
     assert piano["blocchi"][0]["quote"] == quote                     # le quote restano quelle
     assert progetta.decolli_da_rimisurare(piano) is False
+
+
+# ---- il terreno per i punti speciali, anche quando nessun blocco lo segue
+
+def _piano_piatto_con_un_punto_speciale(discesa, decollo=(35.8240, 36.9570), dove=(35.8290, 36.9570)):
+    return {"nome": "tell", "camera": "mini4pro", "alta": False, "minutiBatteria": 18, "decollo": list(decollo),
+            "blocchi": [{"tipo": "griglia", "nome": "A", "area": [list(p) for p in AREA], "quota": 60,
+                         "inclinazione": -90, "avanti": 80, "lato": 70, "orientamento": 0, "velocita": 5,
+                         "modo": "per_punto",
+                         "speciali": [{"id": "s1", "nome": "Target", "tipo": "foto", "punto": list(dove),
+                                       "aggancio": False, "discesa": discesa}]}]}
+
+
+def test_un_punto_speciale_che_scende_fa_misurare_il_suolo_anche_a_un_volo_piano(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    piano = _piano_piatto_con_un_punto_speciale({"modo": "suolo", "metri": 12})
+    assert pv.esiti_degli_speciali(piano["blocchi"][0], piano)[0]["avvisi"] == ["senza_terreno"]
+    assert progetta.decolli_da_rimisurare(piano) is True
+    assert progetta.rinfresca_terreno(piano).get("suolo") is True
+    assert progetta.decolli_da_rimisurare(piano) is False
+    # il blocco NON è diventato un volo che segue il terreno: ha solo imparato dov'è il suolo
+    assert not piano["blocchi"][0].get("seguiTerreno") and not piano["blocchi"][0].get("quote")
+    esito = pv.esiti_degli_speciali(piano["blocchi"][0], piano)[0]
+    assert esito["avvisi"] == [] and abs(esito["dalSuolo"] - 12.0) < 0.1
+    # il punto sta a nord, più in alto del decollo: dodici metri dal suolo sono di più sul decollo
+    assert esito["quotaBassa"] > 15.0
+    volato = pv.percorsi_del_piano(piano)[0]
+    assert volato.quote_piane and not volato.segue_terreno
+
+
+def test_un_punto_speciale_messo_fuori_dal_terreno_noto_lo_fa_rimisurare(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    piano = _piano_piatto_con_un_punto_speciale({"modo": "suolo", "metri": 12})
+    progetta.rinfresca_terreno(piano)
+    piano["blocchi"][0]["speciali"][0]["punto"] = [35.8400, 36.9570]        # un chilometro più a nord
+    assert progetta.decolli_da_rimisurare(piano) is True
+    progetta.rinfresca_terreno(piano)
+    assert progetta.decolli_da_rimisurare(piano) is False
+
+
+def test_in_un_volo_piano_il_decollo_della_tratta_sposta_solo_le_quote_contate_dal_suolo(monkeypatch):
+    """Un volo a quota fissa vale da qualunque decollo; la discesa «a dodici metri dal suolo» no:
+    decollando dalla cima, più in alto, quella quota va abbassata del dislivello."""
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    piano = _piano_piatto_con_un_punto_speciale({"modo": "suolo", "metri": 12})
+    progetta.rinfresca_terreno(piano)
+    prima = pv.tratte_del_piano(piano)[-1]
+    piano["decolli"] = {prima.chiave: [35.8300, 36.9570]}
+    progetta.rinfresca_terreno(piano)
+    dopo = pv.tratte_del_piano(piano)[-1]
+    dislivello = piano["suoloDecolli"][prima.chiave]["suolo"] - piano["quotaDecollo"]
+    assert dislivello > 3.0
+    for i, (a, b) in enumerate(zip(prima.percorso.quote, dopo.percorso.quote)):
+        s = dopo.percorso.sosta(i)
+        if s and s.dal_suolo:
+            assert abs((a - b) - dislivello) < 0.2
+        else:
+            assert a == b == 60.0
+
+
+def test_spegnendo_il_terreno_resta_quello_che_serve_ai_punti_speciali(monkeypatch):
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    piano = _piano_piatto_con_un_punto_speciale({"modo": "suolo", "metri": 12})
+    piano["blocchi"][0]["seguiTerreno"] = True
+    progetta.applica_terreno(piano)
+    progetta.togli_terreno(piano)
+    assert piano.get("terreno") and not piano["blocchi"][0].get("quote")

@@ -951,6 +951,21 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         except (KeyError, TypeError, ValueError, ZeroDivisionError, OSError) as e:
             raise HTTPException(status_code=400, detail=f"Quote non applicate: {e}")
 
+    @app.post("/api/piano/terreno/suolo")
+    def suolo_per_i_punti_speciali(corpo: dict) -> dict:
+        """Misura il terreno attorno al sito senza far seguire il terreno a nessun blocco: i punti
+        speciali che scendono devono sapere dov'è il suolo, per contare i metri da lì e per non
+        toccarlo. Il piano torna indietro con la sua griglia, e i conti con le quote basse vere."""
+        piano = corpo.get("piano") or {}
+        dem = _dem_del_piano(piano, corpo)
+        try:
+            esito = progetta.misura_il_suolo(piano, dem=dem)
+            return {"piano": piano, "suolo": esito, "conti": piano_volo.calcola(piano)}
+        except terreno.ErroreTerreno as e:
+            raise HTTPException(status_code=503, detail=str(e))
+        except (KeyError, TypeError, ValueError, ZeroDivisionError, OSError) as e:
+            raise HTTPException(status_code=400, detail=f"Terreno non misurato: {e}")
+
     @app.get("/api/piano/ai")
     def ai_com_e_messa() -> dict:
         """Se l'AI è pronta e da dove viene la chiave. La chiave non esce mai da qui: solo le ultime
@@ -1013,7 +1028,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             risposta = {"id": piani.salva(piano)}
             # solo se c'era qualcosa da rifare: la risposta di sempre resta quella che i telefoni
             # conoscono, e la pagina riceve il piano sistemato quando serve
-            if terreno_rifatto["rifatti"] or terreno_rifatto["falliti"]:
+            if terreno_rifatto["rifatti"] or terreno_rifatto["falliti"] or terreno_rifatto.get("suolo"):
                 risposta.update({"terreno": terreno_rifatto, "piano": piano})
             return risposta
         except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
@@ -1034,7 +1049,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         piano = piani.carica(id_piano)
         if piano is not None:
             try:
-                if _quote_in_ordine(piano)["rifatti"]:
+                esito = _quote_in_ordine(piano)
+                if esito["rifatti"] or esito.get("suolo"):
                     for chiave in ("salvato", "riassunto"):
                         piano.pop(chiave, None)
                     piani.salva(piano)

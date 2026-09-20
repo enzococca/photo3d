@@ -194,6 +194,9 @@ def griglia_del_terreno(piano: dict, dem, z: int, scarto: Optional[float], suolo
         if pv.attivo(b):
             p, _ = pv.percorso_da_blocco({k: v for k, v in b.items() if k != "quote"}, piano)
             punti += p.punti
+            for sp in b.get("speciali") or []:
+                if sp.get("punto"):
+                    punti.append((float(sp["punto"][0]), float(sp["punto"][1])))
     for d in (piano.get("decolli") or {}).values():
         punti.append((float(d[0]), float(d[1])))
     if len(punti) < 2:
@@ -280,21 +283,9 @@ def quote_del_suolo(punti: list[pv.Punto], dem, z: int, scarto: Optional[float])
     return fuori
 
 
-def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = None,
-                    dem=None) -> dict:
-    """Dà a ogni waypoint la sua quota, per restare alla stessa distanza dal suolo.
-
-    Le quote del terreno arrivano dalle tegole aperte; il punto di decollo fa da riferimento, perché
-    è a quello che il drone riferisce le sue quote.
-
-    Si lavora **blocco per blocco**: ognuno ha la sua spunta «segui il terreno», perché in un piano
-    capita di volerla su una griglia che sale sul tell e non su un anello che gira a quota fissa
-    attorno al rilievo. Con `solo` si rifà un blocco soltanto (quello che l'utente ha appena
-    spuntato); senza, tutti quelli che la chiedono — e se nessuno la chiede, tutti quelli accesi,
-    perché allora è il piano intero a volerla.
-    """
-    # il dettaglio scelto per questo piano: quanto fitto leggere le quote
-    z = z if z is not None else terreno.zoom_del_dettaglio(piano.get("dettaglioTerreno"))
+def _riferimento_e_suolo(piano: dict, z: int, dem) -> tuple[pv.Punto, float, Optional[float]]:
+    """Il punto a cui sono riferite le quote (il decollo, o il primo waypoint se non c'è), la quota
+    del suolo lì e lo scarto fra il DEM dell'utente e le tegole libere."""
     blocchi = piano.get("blocchi", [])
     riferimento = pv.decollo_del_piano(piano)
     if riferimento is None:
@@ -324,6 +315,58 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
         suolo_decollo = terreno.quota(riferimento[0], riferimento[1], z)
     if suolo_decollo is None:
         raise terreno.ErroreTerreno("quota del decollo non disponibile")
+    return riferimento, suolo_decollo, scarto
+
+
+def _decolli_e_griglia(piano: dict, dem, z: int, scarto: Optional[float], suolo_decollo: float,
+                       riferimento: pv.Punto) -> None:
+    """Quel che il piano si porta dietro del terreno: il suolo sotto ogni decollo e la griglia attorno al sito."""
+    piano["quotaDecollo"] = round(suolo_decollo, 1)
+    piano["puntoDecollo"] = [riferimento[0], riferimento[1]]
+    # Le quote del file sono riferite al punto da cui il drone decolla davvero. Con i decolli per
+    # tratta quel punto cambia: dalla cima del tell o dalla piana ci sono venti metri, e le stesse
+    # quote darebbero venti metri di errore sulla distanza dal suolo. Qui si misura il suolo sotto
+    # ogni decollo; la correzione si applica quando si generano le tratte.
+    suolo_decolli = {}
+    for chiave, d in (piano.get("decolli") or {}).items():
+        punto = (float(d[0]), float(d[1]))
+        q = quote_del_suolo([punto], dem, z, scarto)[0]
+        if q is not None:
+            suolo_decolli[chiave] = {"punto": [punto[0], punto[1]], "suolo": round(q, 1)}
+    piano["suoloDecolli"] = suolo_decolli
+    # il terreno attorno al sito viaggia col piano: serve al telefono per riportare le quote al
+    # punto in cui il drone decolla davvero, e ai punti speciali per sapere dov'è il suolo
+    griglia = griglia_del_terreno(piano, dem, z, scarto, suolo_decollo, riferimento)
+    if griglia is not None:
+        piano["terreno"] = griglia
+
+
+def misura_il_suolo(piano: dict, z: Optional[int] = None, dem=None) -> dict:
+    """Misura il terreno attorno al sito SENZA far seguire il terreno a nessun blocco: serve ai
+    punti speciali che scendono, per contare i metri dal suolo e per non toccarlo."""
+    z = z if z is not None else terreno.zoom_del_dettaglio(piano.get("dettaglioTerreno"))
+    riferimento, suolo_decollo, scarto = _riferimento_e_suolo(piano, z, dem)
+    _decolli_e_griglia(piano, dem, z, scarto, suolo_decollo, riferimento)
+    return {"quotaDecollo": round(suolo_decollo, 1), "griglia": piano.get("terreno") is not None}
+
+
+def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = None,
+                    dem=None) -> dict:
+    """Dà a ogni waypoint la sua quota, per restare alla stessa distanza dal suolo.
+
+    Le quote del terreno arrivano dalle tegole aperte; il punto di decollo fa da riferimento, perché
+    è a quello che il drone riferisce le sue quote.
+
+    Si lavora **blocco per blocco**: ognuno ha la sua spunta «segui il terreno», perché in un piano
+    capita di volerla su una griglia che sale sul tell e non su un anello che gira a quota fissa
+    attorno al rilievo. Con `solo` si rifà un blocco soltanto (quello che l'utente ha appena
+    spuntato); senza, tutti quelli che la chiedono — e se nessuno la chiede, tutti quelli accesi,
+    perché allora è il piano intero a volerla.
+    """
+    # il dettaglio scelto per questo piano: quanto fitto leggere le quote
+    z = z if z is not None else terreno.zoom_del_dettaglio(piano.get("dettaglioTerreno"))
+    blocchi = piano.get("blocchi", [])
+    riferimento, suolo_decollo, scarto = _riferimento_e_suolo(piano, z, dem)
     chiesti = [i for i, b in enumerate(blocchi) if pv.attivo(b) and b.get("seguiTerreno")]
     if solo is not None:
         da_fare = [solo] if 0 <= solo < len(blocchi) else []
@@ -349,24 +392,7 @@ def applica_terreno(piano: dict, z: Optional[int] = None, solo: Optional[int] = 
     if not tutte:
         raise ValueError("nessun blocco da far seguire al terreno")
     piano["seguiTerreno"] = any(b.get("seguiTerreno") for b in blocchi)
-    piano["quotaDecollo"] = round(suolo_decollo, 1)
-    piano["puntoDecollo"] = [riferimento[0], riferimento[1]]
-    # Le quote del file sono riferite al punto da cui il drone decolla davvero. Con i decolli per
-    # tratta quel punto cambia: dalla cima del tell o dalla piana ci sono venti metri, e le stesse
-    # quote darebbero venti metri di errore sulla distanza dal suolo. Qui si misura il suolo sotto
-    # ogni decollo; la correzione si applica quando si generano le tratte.
-    suolo_decolli = {}
-    for chiave, d in (piano.get("decolli") or {}).items():
-        punto = (float(d[0]), float(d[1]))
-        q = quote_del_suolo([punto], dem, z, scarto)[0]
-        if q is not None:
-            suolo_decolli[chiave] = {"punto": [punto[0], punto[1]], "suolo": round(q, 1)}
-    piano["suoloDecolli"] = suolo_decolli
-    # il terreno attorno al sito viaggia col piano: serve al telefono per riportare le quote al
-    # punto in cui il drone decolla davvero
-    griglia = griglia_del_terreno(piano, dem, z, scarto, suolo_decollo, riferimento)
-    if griglia is not None:
-        piano["terreno"] = griglia
+    _decolli_e_griglia(piano, dem, z, scarto, suolo_decollo, riferimento)
     avvisi = avvisi_di_quota(tutte, suoli_visti, suolo_decollo)
     esito = {"avvisi": avvisi, "punti": punti, "blocchi": len(da_fare), "quotaDecollo": round(suolo_decollo, 1),
              "minima": round(min(tutte), 1), "massima": round(max(tutte), 1), "zoom": z,
@@ -399,10 +425,14 @@ def decolli_da_rimisurare(piano: dict) -> bool:
     """Un decollo per tratta aggiunto o spostato dopo il calcolo: il suo suolo va rimisurato.
     Vale anche per un piano salvato prima che il terreno viaggiasse col piano: segue il terreno ma
     non si porta dietro la griglia, e il telefono non potrebbe riportare le quote al decollo vero."""
-    if not any(b.get("seguiTerreno") and b.get("quote") for b in piano.get("blocchi", [])):
+    if not any(b.get("seguiTerreno") and b.get("quote") for b in piano.get("blocchi", [])) \
+            and not pv.speciali_che_vogliono_il_suolo(piano):
         return False
     if not piano.get("terreno") or not piano.get("puntoDecollo"):
         return True
+    if any(_fuori_dalla_griglia(piano["terreno"], sp["punto"]) for b in piano.get("blocchi", [])
+           for sp in b.get("speciali") or [] if sp.get("punto")):
+        return True                     # un punto speciale messo fuori dal terreno che si conosce
     noti = piano.get("suoloDecolli") or {}
     for chiave, d in (piano.get("decolli") or {}).items():
         voce = noti.get(chiave)
@@ -415,14 +445,27 @@ def decolli_da_rimisurare(piano: dict) -> bool:
     return False
 
 
+def _fuori_dalla_griglia(g: dict, punto) -> bool:
+    lat, lon = float(punto[0]), float(punto[1])
+    return not (g["sud"] <= lat <= g["sud"] + g["passoLat"] * (g["righe"] - 1)
+                and g["ovest"] <= lon <= g["ovest"] + g["passoLon"] * (g["colonne"] - 1))
+
+
 def rinfresca_terreno(piano: dict, dem=None) -> dict:
     """Rifà le quote dei blocchi che le hanno vecchie: si chiama prima di salvare e di esportare,
     così un file che dice «segue il terreno» lo segue davvero."""
     vecchi = blocchi_con_quote_vecchie(piano)
+    rifatti, falliti = [], []
     if not vecchi and decolli_da_rimisurare(piano):
         # il riferimento è cambiato: si rifanno tutti i blocchi che seguono il terreno
         vecchi = [i for i, b in enumerate(piano.get("blocchi", [])) if b.get("seguiTerreno")]
-    rifatti, falliti = [], []
+        if not vecchi:
+            # nessun blocco segue il terreno, ma i punti speciali lo vogliono conoscere
+            try:
+                misura_il_suolo(piano, dem=dem)
+                return {"rifatti": [], "falliti": [], "suolo": True}
+            except (terreno.ErroreTerreno, OSError, ValueError) as e:
+                return {"rifatti": [], "falliti": [{"blocco": None, "motivo": str(e)}]}
     for i in vecchi:
         try:
             applica_terreno(piano, solo=i, dem=dem)
@@ -442,7 +485,7 @@ def togli_terreno(piano: dict, solo: Optional[int] = None) -> dict:
         if b.pop("quote", None):
             quanti += 1
         b.pop("seguiTerreno", None)
-    if not any(b.get("seguiTerreno") for b in blocchi):
+    if not any(b.get("seguiTerreno") for b in blocchi) and not pv.speciali_che_vogliono_il_suolo(piano):
         for chiave in ("seguiTerreno", "quotaDecollo", "puntoDecollo", "suoloDecolli", "terreno"):
             piano.pop(chiave, None)
     return {"blocchi": quanti}

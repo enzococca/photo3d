@@ -268,6 +268,81 @@ def anello(centro: Punto, raggio_m: float, vertici: int = 36) -> list[Punto]:
 
 # ------------------------------------------------------------------ il percorso
 
+@dataclass(frozen=True)
+class Sosta:
+    """Che cosa fa il drone su un waypoint che non è uno qualunque.
+
+    È quel che resta di un punto speciale (una foto di dettaglio, una panoramica, un video) dopo
+    che è entrato nella rotta. Si usano solo mattoni che DJI Fly scrive di suo — un waypoint, la
+    sua quota, dove guarda il muso, un'azione — perché sul Mini 4 Pro sono quelli che si sa che
+    funzionano: una panoramica è un anello di waypoint, non una sequenza di azioni su un punto.
+    """
+    azioni: tuple[str, ...] = ()       # «foto», «video_inizio», «video_fine», «camera:-45», «pausa:3»
+    direzione: Optional[float] = None  # dove guarda il muso, gradi da nord in senso orario; None = lungo la rotta
+    ferma: Optional[bool] = None       # True si ferma sul punto, False passa in curva, None come il resto della rotta
+    velocita: Optional[float] = None   # m/s da qui al punto dopo; None = quella della rotta
+    inclinazione: Optional[float] = None   # la camera su questo punto; None = quella della rotta
+    bassa: bool = False                # sotto la quota di crociera: di qui non si parte e non si riprende
+    dal_suolo: bool = False            # quota contata dal suolo: segue il decollo vero anche in un volo piano
+    capo: bool = False                 # il primo waypoint del punto speciale: da qui si può ripartire
+    rilievo: bool = False              # è anche un punto del rilievo: scattando per punto fa la sua foto
+    speciale: str = ""                 # il nome del punto speciale a cui appartiene
+    tipo: str = ""
+
+    def json(self, i: int) -> dict:
+        d: dict = {"i": i, "azioni": list(self.azioni)}
+        for chiave, valore in (("direzione", self.direzione), ("ferma", self.ferma), ("velocita", self.velocita),
+                               ("inclinazione", self.inclinazione)):
+            if valore is not None:
+                d[chiave] = valore
+        for chiave, valore in (("bassa", self.bassa), ("dalSuolo", self.dal_suolo), ("capo", self.capo),
+                               ("rilievo", self.rilievo)):
+            if valore:
+                d[chiave] = True
+        if self.speciale:
+            d["speciale"] = self.speciale
+        if self.tipo:
+            d["tipo"] = self.tipo
+        return d
+
+    @staticmethod
+    def da_json(d: dict) -> "Sosta":
+        def numero(chiave: str) -> Optional[float]:
+            v = d.get(chiave)
+            return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+        ferma = d.get("ferma")
+        return Sosta(azioni=tuple(str(a) for a in d.get("azioni") or ()), direzione=numero("direzione"),
+                     ferma=ferma if isinstance(ferma, bool) else None, velocita=numero("velocita"),
+                     inclinazione=numero("inclinazione"), bassa=bool(d.get("bassa")),
+                     dal_suolo=bool(d.get("dalSuolo")), capo=bool(d.get("capo")), rilievo=bool(d.get("rilievo")),
+                     speciale=str(d.get("speciale") or ""), tipo=str(d.get("tipo") or ""))
+
+    @property
+    def secondi(self) -> float:
+        """Quanto ci si ferma qui, a spanne: serve alla stima dei minuti e delle batterie."""
+        t = 0.0
+        for a in self.azioni:
+            if a.startswith("pausa:"):
+                t += _numero_di(a, 2.0)
+            elif a == "foto":
+                t += 3.0
+            else:
+                t += 2.0
+        return t
+
+
+def _numero_di(azione: str, se_manca: float) -> float:
+    """«camera:-45» → -45."""
+    try:
+        return float(azione.split(":", 1)[1])
+    except (IndexError, ValueError):
+        return se_manca
+
+
+VELOCITA_VERTICALE = 3.0        # m/s, per stimare il tempo di una discesa e della risalita
+MARGINE_PUNTI_SPECIALI = 16     # waypoint lasciati liberi in una tratta perché un punto speciale non si spezza
+
+
 @dataclass
 class Percorso:
     nome: str
@@ -283,6 +358,66 @@ class Percorso:
     # Il volo che segue il terreno: una quota per ogni punto, invece della sola `quota`. Il KMZ le
     # scrive punto per punto (wpml:executeHeight), quindi il GSD resta costante anche in salita.
     quote: Optional[list[float]] = None
+    # I punti speciali entrati nella rotta: una voce per waypoint, None dove è un punto qualunque.
+    soste: Optional[list[Optional[Sosta]]] = None
+    # Le quote per punto ci sono solo per le discese dei punti speciali: il volo resta a quota fissa,
+    # e non va né chiamato «segue il terreno» né spostato col punto di decollo.
+    quote_piane: bool = False
+
+    @property
+    def segue_terreno(self) -> bool:
+        return self.quote is not None and not self.quote_piane
+
+    def sosta(self, i: int) -> Optional[Sosta]:
+        s = self.soste
+        return s[i] if s is not None and 0 <= i < len(s) else None
+
+    def _soste_da(self, da: int, a: int) -> Optional[list[Optional[Sosta]]]:
+        return self.soste[da:a] if self.soste else None
+
+    def inizio_sicuro(self, i: int) -> int:
+        """Da dove si può davvero ripartire: mai da metà di un punto speciale. Ripartire dal punto
+        basso di una discesa vorrebbe dire arrivarci in orizzontale a quella quota, attraverso il
+        sito; si torna al primo waypoint del punto speciale, che è a quota di crociera."""
+        while i > 0 and (s := self.sosta(i)) is not None and not s.capo:
+            i -= 1
+        return i
+
+    @property
+    def in_video(self) -> list[bool]:
+        """I waypoint fra «avvia video» e «ferma video», estremi compresi: lì non si fotografa."""
+        dentro, out = False, []
+        for i in range(len(self.punti)):
+            azioni = s.azioni if (s := self.sosta(i)) else ()
+            if "video_inizio" in azioni:
+                dentro = True
+            out.append(dentro)
+            if "video_fine" in azioni:
+                dentro = False
+        return out
+
+    def scatta_da_solo(self, i: int, in_video: Optional[list[bool]] = None) -> bool:
+        """Scattando per punto, questo waypoint fa la foto del rilievo? I waypoint aggiunti dai
+        punti speciali no (hanno le loro azioni), e nemmeno quelli dentro un video."""
+        s = self.sosta(i)
+        if s is not None and not s.rilievo:
+            return False
+        return not (in_video if in_video is not None else self.in_video)[i]
+
+    @property
+    def foto_speciali(self) -> int:
+        return sum(s.azioni.count("foto") for s in (self.soste or []) if s)
+
+    @property
+    def secondi_soste(self) -> float:
+        """Il tempo che i punti speciali aggiungono: le azioni, e le discese con le loro risalite."""
+        if not self.soste:
+            return 0.0
+        t = sum(s.secondi for s in self.soste if s)
+        for i in range(1, len(self.punti)):
+            if self.sosta(i) or self.sosta(i - 1):
+                t += abs(self.quota_del_punto(i) - self.quota_del_punto(i - 1)) / VELOCITA_VERTICALE
+        return t
 
     def quota_del_punto(self, i: int) -> float:
         """La quota del waypoint: quella sua se il volo segue il terreno, altrimenti quella unica."""
@@ -327,26 +462,31 @@ class Percorso:
 
     def scatti(self) -> int:
         if self.modo == "per_punto":
-            return len(self.punti)
-        return round(self.lunghezza / max(self.passo_effettivo, 0.5)) + 1
+            if not self.soste:
+                return len(self.punti)
+            video = self.in_video
+            return sum(1 for i in range(len(self.punti)) if self.scatta_da_solo(i, video)) + self.foto_speciali
+        return round(self.lunghezza / max(self.passo_effettivo, 0.5)) + 1 + self.foto_speciali
 
     def da_ripresa(self, raggiunto: int) -> "Percorso":
         """Quel che resta da volare dopo l'ultimo waypoint raggiunto: si riparte da lì, così la
         strisciata interrotta si rifà per intero. Almeno due punti, perché sia ancora una rotta."""
         if len(self.punti) < 2:
             return self
-        i = min(max(raggiunto, 0), len(self.punti) - 2)
-        return replace(self, punti=self.punti[i:], quote=self._quote_da(i, len(self.punti)), scatti_dichiarati=None)
+        i = self.inizio_sicuro(min(max(raggiunto, 0), len(self.punti) - 2))
+        return replace(self, punti=self.punti[i:], quote=self._quote_da(i, len(self.punti)),
+                       soste=self._soste_da(i, len(self.punti)), scatti_dichiarati=None)
 
     def minuti(self) -> float:
-        return (self.lunghezza / max(self.velocita_effettiva, 0.1) + self.svolte * SECONDI_PER_SVOLTA) / 60.0
+        return (self.lunghezza / max(self.velocita_effettiva, 0.1) + self.svolte * SECONDI_PER_SVOLTA
+                + self.secondi_soste) / 60.0
 
     def batterie(self, minuti_batteria: float) -> float:
         return self.minuti() / max(minuti_batteria, 1.0)
 
     def avvisi(self, minuti_batteria: float) -> list[str]:
         a = []
-        if self.quote:
+        if self.segue_terreno:
             # seguendo il terreno la distanza dal suolo resta quella voluta: il problema non è la
             # legge, è che un DJI di serie non sale oltre 120 m sopra il decollo
             if self.quota_massima > 120:
@@ -371,14 +511,21 @@ class Percorso:
             return [Tratta(1, 1, 0, max(0, n - 1), self)]
         limite = max(minuti_batteria, 1.0) * 60.0
         v = max(self.velocita_effettiva, 0.1)
+        if self.soste:
+            # un punto speciale non si spezza fra due batterie: il taglio aspetta che finisca, e per
+            # restare comunque sotto il tetto di waypoint se ne lascia libero qualcuno
+            max_punti = max(10, max_punti - MARGINE_PUNTI_SPECIALI)
         svolta = [1 <= i < n - 1 and proietta(self.punti[i], self.punti[i - 1], self.punti[i + 1])[1] > 1.0
                   for i in range(n)]
         intervalli: list[tuple[int, int]] = []
         inizio, tempo, i = 0, 0.0, 1
         while i < n:
             costo = distanza(self.punti[i - 1], self.punti[i]) / v + (SECONDI_PER_SVOLTA if svolta[i] else 0.0)
+            if (s := self.sosta(i)) is not None:
+                costo += s.secondi + abs(self.quota_del_punto(i) - self.quota_del_punto(i - 1)) / VELOCITA_VERTICALE
             troppi = i - inizio + 1 > max_punti
-            if (tempo + costo > limite or troppi) and i - 1 > inizio:
+            dentro_uno_speciale = s is not None and not s.capo
+            if (tempo + costo > limite or troppi) and i - 1 > inizio and not dentro_uno_speciale:
                 intervalli.append((inizio, i - 1))
                 tempo = 0.0
                 if self.modo == "intervallo":
@@ -393,7 +540,8 @@ class Percorso:
         totale = len(intervalli)
         return [Tratta(k + 1, totale, da, a,
                        replace(self, nome=self.nome if totale == 1 else f"{self.nome} {k + 1}/{totale}",
-                               punti=self.punti[da:a + 1], quote=self._quote_da(da, a + 1), scatti_dichiarati=None))
+                               punti=self.punti[da:a + 1], quote=self._quote_da(da, a + 1),
+                               soste=self._soste_da(da, a + 1), scatti_dichiarati=None))
                 for k, (da, a) in enumerate(intervalli)]
 
     def json(self, minuti_batteria: float, cam: Camera, alta: bool, tipo: str = "percorso",
@@ -411,7 +559,9 @@ class Percorso:
             "lunghezzaM": round(self.lunghezza), "minuti": round(self.minuti(), 1),
             "batterie": round(self.batterie(minuti_batteria), 1),
             "gsdCm": round(cam.gsd_cm(self.quota, alta), 2),
-            "seguiTerreno": self.quote is not None,
+            "seguiTerreno": self.segue_terreno,
+            "soste": [s.json(i) for i, s in enumerate(self.soste or []) if s],
+            "quote": [round(q, 1) for q in self.quote] if self.quote else None,
             "quotaMin": round(min(self.quote), 1) if self.quote else self.quota,
             "quotaMax": round(self.quota_massima, 1),
             "waypoint": len(self.punti),
@@ -428,6 +578,263 @@ class Tratta:
     da: int
     a: int
     percorso: Percorso
+
+
+# ------------------------------------------------------------------ punti speciali
+
+TIPI_SPECIALI = ("foto", "panoramica", "giro_video", "video_inizio", "video_fine")
+DISTANZA_MINIMA_DAL_SUOLO = 5.0     # più giù di così non si scende da soli
+QUOTA_MINIMA_SPECIALE = 5.0         # e mai sotto i cinque metri sopra il decollo
+PASSO_FRA_WAYPOINT = 1.0            # DJI rifiuta due waypoint a meno di mezzo metro: se ne tiene uno
+PASSO_DI_TRASFERIMENTO = 25.0       # andando a un punto libero sopra un terreno mosso, un waypoint ogni tanto
+RAGGIO_GIRO_VIDEO = 5.0
+PUNTI_GIRO_VIDEO = 12
+VELOCITA_GIRO_VIDEO = 1.0
+INCLINAZIONE_PANORAMICA = -10.0
+INCLINAZIONE_GIRO_VIDEO = -15.0
+
+
+def rotta_gradi(a: Punto, b: Punto) -> float:
+    """La direzione da `a` a `b`, in gradi da nord in senso orario."""
+    nord = (b[0] - a[0]) * METRI_PER_GRADO
+    est = (b[1] - a[1]) * metri_per_grado_lon(a[0])
+    return math.degrees(math.atan2(est, nord)) % 360.0
+
+
+def sposta(p: Punto, gradi: float, metri: float) -> Punto:
+    """Il punto a `metri` da `p` nella direzione data."""
+    r = math.radians(gradi)
+    return (p[0] + metri * math.cos(r) / METRI_PER_GRADO, p[1] + metri * math.sin(r) / metri_per_grado_lon(p[0]))
+
+
+def _gradi_wpml(gradi: float) -> float:
+    """La direzione come la vuole il WPML: da -180 a 180."""
+    g = gradi % 360.0
+    return round(g - 360.0 if g > 180.0 else g, 1)
+
+
+def suolo_della_griglia(g: Optional[dict]):
+    """Da una griglia del terreno (quella che il piano si porta dietro) alla funzione che dà la
+    quota del suolo in un punto: interpolata fra i quattro nodi vicini, None fuori o dove manca."""
+    if not g or not g.get("quote"):
+        return None
+    sud, ovest, passo_lat, passo_lon = g["sud"], g["ovest"], g["passoLat"], g["passoLon"]
+    righe, colonne, quote = int(g["righe"]), int(g["colonne"]), g["quote"]
+    if righe < 2 or colonne < 2 or len(quote) != righe * colonne:
+        return None
+
+    def suolo(p: Punto) -> Optional[float]:
+        fr, fc = (p[0] - sud) / passo_lat, (p[1] - ovest) / passo_lon
+        if fr < 0 or fc < 0 or fr > righe - 1 or fc > colonne - 1:
+            return None
+        r0, c0 = min(int(fr), righe - 2), min(int(fc), colonne - 2)
+        tr, tc = fr - r0, fc - c0
+        nodi = [quote[r0 * colonne + c0], quote[r0 * colonne + c0 + 1],
+                quote[(r0 + 1) * colonne + c0], quote[(r0 + 1) * colonne + c0 + 1]]
+        noti = [q for q in nodi if q is not None]
+        if not noti:
+            return None
+        if len(noti) < 4:
+            return sum(noti) / len(noti)
+        return (nodi[0] * (1 - tr) * (1 - tc) + nodi[1] * (1 - tr) * tc
+                + nodi[2] * tr * (1 - tc) + nodi[3] * tr * tc)
+    return suolo
+
+
+def _limita(x: float, minimo: float, massimo: float) -> float:
+    return min(massimo, max(minimo, x))
+
+
+def con_speciali(p: Percorso, speciali: list[dict], suolo=None,
+                 suolo_decollo: Optional[float] = None) -> tuple[Percorso, list[dict]]:
+    """Fa entrare i punti speciali nella rotta, e dice che cosa ne è venuto.
+
+    Un punto **agganciato** si fa sul waypoint della rotta più vicino, quando il drone ci passa.
+    Un punto **libero** si visita alla fine del blocco, dal più vicino: il rilievo si vola intero e
+    senza deviazioni, poi il drone fa il giro dei punti liberi e torna a casa.
+
+    La **discesa** è verticale, mai in diagonale: il drone arriva sopra il punto alla quota di
+    crociera, scende, fa quel che deve e risale prima di ripartire. Scendere volando verso il punto
+    vorrebbe dire attraversare il sito a bassa quota. La quota bassa si dà in due modi: metri sopra
+    il decollo (la decide il pilota) o metri dal suolo (serve il terreno del piano). In tutti e due
+    i casi, se il terreno si conosce, non si scende sotto i cinque metri dal suolo.
+    """
+    validi = [sp for sp in speciali or [] if sp.get("tipo") in TIPI_SPECIALI and sp.get("punto")
+              and sp.get("attivo", True) is not False]
+    if not validi or not p.punti:
+        return p, []
+    relativo = None
+    if suolo is not None and suolo_decollo is not None:
+        def relativo(q: Punto) -> Optional[float]:            # il suolo lì, contato dal decollo
+            z = suolo(q)
+            return None if z is None else z - suolo_decollo
+    intervallo = p.intervallo
+    pausa = f"pausa:{_num(intervallo + 1)}" if intervallo else "pausa:2"
+    esiti: list[dict] = []
+
+    def crociera(q: Punto) -> float:
+        if not p.segue_terreno:
+            return p.quota
+        r = relativo(q) if relativo else None
+        if r is None:
+            return p.quota_massima                 # terreno sconosciuto lì: alti, che non fa danni
+        return round(_limita(p.quota + r, QUOTA_MINIMA_VOLO, QUOTA_MASSIMA_VOLO), 1)
+
+    def quota_bassa(sp: dict, q: Punto, alta: float, esito: dict) -> tuple[Optional[float], bool]:
+        d = sp.get("discesa") or {}
+        modo = d.get("modo")
+        if modo not in ("decollo", "suolo"):
+            return None, False
+        try:
+            metri = float(d.get("metri"))
+        except (TypeError, ValueError):
+            return None, False
+        r = relativo(q) if relativo else None
+        if modo == "suolo":
+            if r is None:
+                esito["avvisi"].append("senza_terreno")    # non si sa dov'è il suolo: non si scende
+                return None, False
+            metri = max(metri, DISTANZA_MINIMA_DAL_SUOLO)
+            bassa = r + metri
+        else:
+            bassa = metri
+            if r is None:
+                esito["avvisi"].append("suolo_sconosciuto")    # si scende, ma tocca al pilota sapere cosa c'è sotto
+            elif bassa - r < DISTANZA_MINIMA_DAL_SUOLO:
+                bassa = r + DISTANZA_MINIMA_DAL_SUOLO
+                esito["avvisi"].append("alzato")
+        if bassa < QUOTA_MINIMA_SPECIALE:
+            bassa = QUOTA_MINIMA_SPECIALE
+            esito["avvisi"].append("sotto_il_decollo")
+        bassa = round(bassa, 1)
+        if bassa > alta - 1.0:
+            esito["avvisi"].append("gia_bassa")
+            return None, False
+        esito["quotaBassa"] = bassa
+        esito["dalSuolo"] = None if r is None else round(bassa - r, 1)
+        return bassa, modo == "suolo"
+
+    def waypoint_dello_speciale(sp: dict, dove: Punto, gradi: float, alta: float, agganciato: bool,
+                                esito: dict) -> list[tuple[Punto, float, Sosta]]:
+        """I waypoint di un punto speciale: `dove` è il primo (sulla rotta, se agganciato), gli
+        altri si allontanano di un metro alla volta nella direzione `gradi`."""
+        tipo, nome = sp["tipo"], str(sp.get("nome") or sp["tipo"])
+        comune = dict(speciale=nome, tipo=tipo)
+        if tipo in ("video_inizio", "video_fine"):
+            return [(dove, alta, Sosta(azioni=(tipo,), capo=True, rilievo=agganciato, **comune))]
+        bassa, dal_suolo = quota_bassa(sp, sposta(dove, gradi, PASSO_FRA_WAYPOINT), alta, esito)
+        quota_azione = bassa if bassa is not None else alta
+        giu = dict(bassa=bassa is not None, dal_suolo=dal_suolo)
+        if tipo == "foto":
+            voluta = sp.get("inclinazione")
+            camera = float(voluta) if voluta is not None and abs(float(voluta) - p.inclinazione) > 0.5 else None
+            if bassa is None and camera is None:
+                if p.modo == "per_punto" and agganciato:
+                    esito["avvisi"].append("nessun_effetto")     # quel waypoint la foto la fa già
+                    return [(dove, alta, Sosta(capo=True, rilievo=True, **comune))]
+                return [(dove, alta, Sosta(azioni=("foto",), ferma=True, capo=True, rilievo=agganciato, **comune))]
+            return [
+                (dove, alta, Sosta(azioni=(f"camera:{_num(camera)}",) if camera is not None else (), ferma=True,
+                                   capo=True, rilievo=agganciato, inclinazione=camera, **comune)),
+                (sposta(dove, gradi, PASSO_FRA_WAYPOINT), quota_azione,
+                 Sosta(azioni=(pausa, "foto"), ferma=True, inclinazione=camera, **giu, **comune)),
+                (sposta(dove, gradi, 2 * PASSO_FRA_WAYPOINT), alta,
+                 Sosta(azioni=(f"camera:{_num(p.inclinazione)}",) if camera is not None else (), ferma=True, **comune)),
+            ]
+        # panoramica a foto e giro a video: un anello di waypoint col muso verso l'esterno
+        video = tipo == "giro_video"
+        voluta = sp.get("inclinazione")
+        camera = float(voluta) if voluta is not None else (INCLINAZIONE_GIRO_VIDEO if video else INCLINAZIONE_PANORAMICA)
+        if video:
+            n, raggio = PUNTI_GIRO_VIDEO, RAGGIO_GIRO_VIDEO
+        else:
+            n = int(_limita(float(sp.get("scatti") or 8), 4, 16))
+            raggio = max(1.5, 1.2 * PASSO_FRA_WAYPOINT / (2 * math.sin(math.pi / n)))
+        out = [(dove, alta, Sosta(azioni=(f"camera:{_num(camera)}",), ferma=True, capo=True, rilievo=agganciato,
+                                  inclinazione=camera, **comune))]
+        prima = dove
+        if bassa is not None:
+            prima = sposta(dove, gradi, PASSO_FRA_WAYPOINT)
+            out.append((prima, quota_azione, Sosta(ferma=True, inclinazione=camera, **giu, **comune)))
+        centro = sposta(prima, gradi, PASSO_FRA_WAYPOINT + raggio)
+        for k in range(n + 1 if video else n):
+            angolo = gradi + 180.0 + 360.0 * (k % n) / n
+            if video:
+                azioni = ("video_inizio",) if k == 0 else ("video_fine",) if k == n else ()
+                sosta = Sosta(azioni=azioni, direzione=_gradi_wpml(angolo), ferma=k in (0, n),
+                              velocita=VELOCITA_GIRO_VIDEO, inclinazione=camera, **giu, **comune)
+            else:
+                sosta = Sosta(azioni=(pausa, "foto") if intervallo else ("foto",), direzione=_gradi_wpml(angolo),
+                              ferma=True, velocita=VELOCITA_GIRO_VIDEO, inclinazione=camera, **giu, **comune)
+            out.append((sposta(centro, angolo, raggio), quota_azione, sosta))
+        # si risale sopra il punto da cui si era scesi, e la camera torna com'era
+        out.append((prima if bassa is not None else sposta(dove, gradi + 90.0, PASSO_FRA_WAYPOINT), alta,
+                    Sosta(azioni=(f"camera:{_num(p.inclinazione)}",), ferma=True, **comune)))
+        return out
+
+    # ---- chi è agganciato a quale waypoint, e chi è libero
+    agganciati: dict[int, list[dict]] = {}
+    liberi: list[dict] = []
+    for sp in validi:
+        punto = (float(sp["punto"][0]), float(sp["punto"][1]))
+        if sp.get("aggancio", True) or sp["tipo"] in ("video_inizio", "video_fine"):
+            k = min(range(len(p.punti)), key=lambda i: distanza(p.punti[i], punto))
+            agganciati.setdefault(k, []).append(sp)
+        else:
+            liberi.append(sp)
+
+    punti: list[Punto] = []
+    quote: list[float] = []
+    soste: list[Optional[Sosta]] = []
+
+    def aggiungi(voci: list[tuple[Punto, float, Optional[Sosta]]]) -> None:
+        for q, z, s_ in voci:
+            punti.append(q)
+            quote.append(round(z, 1))
+            soste.append(s_)
+
+    for i, q in enumerate(p.punti):
+        qui = agganciati.get(i)
+        if not qui:
+            aggiungi([(q, p.quota_del_punto(i), None)])
+            continue
+        gradi = (rotta_gradi(q, p.punti[i + 1]) if i + 1 < len(p.punti)
+                 else rotta_gradi(p.punti[i - 1], q) if i > 0 else 0.0)
+        for n_, sp in enumerate(qui):
+            # più punti speciali sullo stesso waypoint: il primo è il waypoint, gli altri poco più avanti
+            dove = q if n_ == 0 else sposta(q, gradi, 4.0 * n_ + RAGGIO_GIRO_VIDEO * 2 * n_)
+            esito = {"id": sp.get("id"), "nome": sp.get("nome"), "tipo": sp["tipo"], "waypoint": i,
+                     "quota": p.quota_del_punto(i), "quotaBassa": None, "dalSuolo": None, "avvisi": []}
+            aggiungi(waypoint_dello_speciale(sp, dove, gradi, p.quota_del_punto(i), n_ == 0, esito))
+            esiti.append(esito)
+
+    # ---- i punti liberi, alla fine, dal più vicino
+    da_fare = list(liberi)
+    while da_fare:
+        ultimo = punti[-1]
+        sp = min(da_fare, key=lambda x: distanza(ultimo, (float(x["punto"][0]), float(x["punto"][1]))))
+        da_fare.remove(sp)
+        meta = (float(sp["punto"][0]), float(sp["punto"][1]))
+        gradi = rotta_gradi(ultimo, meta) if distanza(ultimo, meta) > 0.5 else 0.0
+        alta = crociera(meta)
+        # sopra un terreno mosso il trasferimento segue il suolo anche lui, o fra due punti bassi
+        # il drone taglierebbe dritto sopra (o dentro) quel che c'è in mezzo
+        if p.segue_terreno and relativo:
+            tratto = distanza(ultimo, meta)
+            passi = int(tratto // PASSO_DI_TRASFERIMENTO)
+            for k in range(1, passi):
+                medio = interpola(ultimo, meta, k / passi)
+                aggiungi([(medio, crociera(medio), None)])
+        esito = {"id": sp.get("id"), "nome": sp.get("nome"), "tipo": sp["tipo"], "waypoint": None,
+                 "quota": alta, "quotaBassa": None, "dalSuolo": None, "avvisi": []}
+        # il punto giusto è quello dell'azione: ci si ferma un metro prima, così la discesa cade sul punto
+        dove = sposta(meta, gradi + 180.0, PASSO_FRA_WAYPOINT) if sp["tipo"] == "foto" else meta
+        aggiungi(waypoint_dello_speciale(sp, dove, gradi, alta, False, esito))
+        esiti.append(esito)
+
+    serve_la_quota = p.quote is not None or any(abs(z - p.quota) > 0.05 for z in quote)
+    return replace(p, punti=punti, quote=quote if serve_la_quota else None, soste=soste,
+                   quote_piane=serve_la_quota and p.quote is None, scatti_dichiarati=None), esiti
 
 
 # ------------------------------------------------------------------ KMZ (WPML di DJI)
@@ -534,6 +941,46 @@ def _gruppo(id_: int, indice: int, modo: str, azione: str) -> str:
             "          </wpml:actionTrigger>\n" + azione + "        </wpml:actionGroup>\n")
 
 
+def _azione(id_: int, funzione: str, parametri: str) -> str:
+    return ("            <wpml:action>\n"
+            f"              <wpml:actionId>{id_}</wpml:actionId>\n"
+            f"              <wpml:actionActuatorFunc>{funzione}</wpml:actionActuatorFunc>\n"
+            "              <wpml:actionActuatorFuncParam>\n" + parametri +
+            "              </wpml:actionActuatorFuncParam>\n"
+            "            </wpml:action>\n")
+
+
+def _azione_camera(id_: int, gradi: float) -> str:
+    return _azione(id_, "gimbalRotate",
+                   "                <wpml:gimbalHeadingYawBase>aircraft</wpml:gimbalHeadingYawBase>\n"
+                   "                <wpml:gimbalRotateMode>absoluteAngle</wpml:gimbalRotateMode>\n"
+                   "                <wpml:gimbalPitchRotateEnable>1</wpml:gimbalPitchRotateEnable>\n"
+                   f"                <wpml:gimbalPitchRotateAngle>{_num(gradi)}</wpml:gimbalPitchRotateAngle>\n"
+                   "                <wpml:gimbalRollRotateEnable>0</wpml:gimbalRollRotateEnable>\n"
+                   "                <wpml:gimbalRollRotateAngle>0</wpml:gimbalRollRotateAngle>\n"
+                   "                <wpml:gimbalYawRotateEnable>0</wpml:gimbalYawRotateEnable>\n"
+                   "                <wpml:gimbalYawRotateAngle>0</wpml:gimbalYawRotateAngle>\n"
+                   "                <wpml:gimbalRotateTimeEnable>0</wpml:gimbalRotateTimeEnable>\n"
+                   "                <wpml:gimbalRotateTime>0</wpml:gimbalRotateTime>\n"
+                   "                <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>\n")
+
+
+def _azione_della_sosta(id_: int, azione: str, extra: str) -> str:
+    """Un'azione di un punto speciale nella forma del WPML; stringa vuota se non la si conosce."""
+    carico = "                <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>\n"
+    if azione == "foto":
+        return _azione(id_, "takePhoto", carico + extra)
+    if azione == "video_inizio":
+        return _azione(id_, "startRecord", carico + extra)
+    if azione == "video_fine":
+        return _azione(id_, "stopRecord", carico)
+    if azione.startswith("camera:"):
+        return _azione_camera(id_, _numero_di(azione, -90.0))
+    if azione.startswith("pausa:"):
+        return _azione(id_, "hover", f"                <wpml:hoverTime>{_num(max(1.0, _numero_di(azione, 2.0)))}</wpml:hoverTime>\n")
+    return ""
+
+
 def _placemarks(p: Percorso, cam: Camera, template: bool = False) -> str:
     """I Placemark dei waypoint, uguali nei due file del KMZ; nel template gli Enterprise vogliono
     anche la quota nella forma della specifica (height, ellipsoidHeight)."""
@@ -544,7 +991,25 @@ def _placemarks(p: Percorso, cam: Camera, template: bool = False) -> str:
     out: list[str] = []
     gruppo = azione = 0
     suffisso = re.sub(r"[^A-Za-z0-9]", "", p.nome)[:8] or "P3D"
+    extra = ("" if not cam.enterprise else
+             f"                <wpml:fileSuffix>{_xml(suffisso)}</wpml:fileSuffix>\n"
+             "                <wpml:useGlobalPayloadLensIndex>1</wpml:useGlobalPayloadLensIndex>\n")
+    in_video = p.in_video
     for i, (lat, lon) in enumerate(p.punti):
+        sosta = p.sosta(i)
+        # un punto speciale può volere il muso fisso (le foto di una panoramica), fermarsi o no, e
+        # andare piano: tutto il resto della rotta resta com'era
+        v_punto = sosta.velocita if sosta and sosta.velocita else v
+        if sosta and sosta.direzione is not None:
+            heading_punto, angolo, angolo_acceso = "smoothTransition", _num(round(sosta.direzione, 1)), 1
+        else:
+            heading_punto, angolo, angolo_acceso = heading, "0", 0
+        if sosta and sosta.ferma is not None:
+            svolta_punto = ("toPointAndStopWithDiscontinuityCurvature" if sosta.ferma
+                            else "toPointAndPassWithContinuityCurvature")
+        else:
+            svolta_punto = modo_svolta
+        camera_punto = sosta.inclinazione if sosta and sosta.inclinazione is not None else p.inclinazione
         out.append("      <Placemark>\n        <Point>\n          <coordinates>\n"
                    f"            {lon:.8f},{lat:.8f}\n          </coordinates>\n        </Point>\n"
                    f"        <wpml:index>{i}</wpml:index>\n")
@@ -556,58 +1021,41 @@ def _placemarks(p: Percorso, cam: Camera, template: bool = False) -> str:
                        "        <wpml:useGlobalHeadingParam>0</wpml:useGlobalHeadingParam>\n"
                        "        <wpml:useGlobalTurnParam>0</wpml:useGlobalTurnParam>\n")
         out.append(f"        <wpml:executeHeight>{_num(p.quota_del_punto(i))}</wpml:executeHeight>\n"
-                   f"        <wpml:waypointSpeed>{_num(v)}</wpml:waypointSpeed>\n"
+                   f"        <wpml:waypointSpeed>{_num(v_punto)}</wpml:waypointSpeed>\n"
                    "        <wpml:waypointHeadingParam>\n"
-                   f"          <wpml:waypointHeadingMode>{heading}</wpml:waypointHeadingMode>\n"
-                   "          <wpml:waypointHeadingAngle>0</wpml:waypointHeadingAngle>\n"
+                   f"          <wpml:waypointHeadingMode>{heading_punto}</wpml:waypointHeadingMode>\n"
+                   f"          <wpml:waypointHeadingAngle>{angolo}</wpml:waypointHeadingAngle>\n"
                    f"          <wpml:waypointPoiPoint>{poi}</wpml:waypointPoiPoint>\n"
-                   "          <wpml:waypointHeadingAngleEnable>0</wpml:waypointHeadingAngleEnable>\n"
+                   f"          <wpml:waypointHeadingAngleEnable>{angolo_acceso}</wpml:waypointHeadingAngleEnable>\n"
                    "          <wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode>\n"
                    "          <wpml:waypointHeadingPoiIndex>0</wpml:waypointHeadingPoiIndex>\n"
                    "        </wpml:waypointHeadingParam>\n"
                    "        <wpml:waypointTurnParam>\n"
-                   f"          <wpml:waypointTurnMode>{modo_svolta}</wpml:waypointTurnMode>\n"
+                   f"          <wpml:waypointTurnMode>{svolta_punto}</wpml:waypointTurnMode>\n"
                    "          <wpml:waypointTurnDampingDist>0</wpml:waypointTurnDampingDist>\n"
                    "        </wpml:waypointTurnParam>\n"
                    f"        <wpml:useStraightLine>{dritto}</wpml:useStraightLine>\n")
         if i == 0:
             gruppo += 1
             azione += 1
-            out.append(_gruppo(gruppo, i, modo_gruppo,
-                "            <wpml:action>\n"
-                f"              <wpml:actionId>{azione}</wpml:actionId>\n"
-                "              <wpml:actionActuatorFunc>gimbalRotate</wpml:actionActuatorFunc>\n"
-                "              <wpml:actionActuatorFuncParam>\n"
-                "                <wpml:gimbalHeadingYawBase>aircraft</wpml:gimbalHeadingYawBase>\n"
-                "                <wpml:gimbalRotateMode>absoluteAngle</wpml:gimbalRotateMode>\n"
-                "                <wpml:gimbalPitchRotateEnable>1</wpml:gimbalPitchRotateEnable>\n"
-                f"                <wpml:gimbalPitchRotateAngle>{_num(p.inclinazione)}</wpml:gimbalPitchRotateAngle>\n"
-                "                <wpml:gimbalRollRotateEnable>0</wpml:gimbalRollRotateEnable>\n"
-                "                <wpml:gimbalRollRotateAngle>0</wpml:gimbalRollRotateAngle>\n"
-                "                <wpml:gimbalYawRotateEnable>0</wpml:gimbalYawRotateEnable>\n"
-                "                <wpml:gimbalYawRotateAngle>0</wpml:gimbalYawRotateAngle>\n"
-                "                <wpml:gimbalRotateTimeEnable>0</wpml:gimbalRotateTimeEnable>\n"
-                "                <wpml:gimbalRotateTime>0</wpml:gimbalRotateTime>\n"
-                "                <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>\n"
-                "              </wpml:actionActuatorFuncParam>\n"
-                "            </wpml:action>\n"))
-        if p.modo == "per_punto":
+            out.append(_gruppo(gruppo, i, modo_gruppo, _azione_camera(azione, p.inclinazione)))
+        if p.modo == "per_punto" and p.scatta_da_solo(i, in_video):
             gruppo += 1
             azione += 1
-            extra = ("" if not cam.enterprise else
-                     f"                <wpml:fileSuffix>{_xml(suffisso)}</wpml:fileSuffix>\n"
-                     "                <wpml:useGlobalPayloadLensIndex>1</wpml:useGlobalPayloadLensIndex>\n")
-            out.append(_gruppo(gruppo, i, modo_gruppo,
-                "            <wpml:action>\n"
-                f"              <wpml:actionId>{azione}</wpml:actionId>\n"
-                "              <wpml:actionActuatorFunc>takePhoto</wpml:actionActuatorFunc>\n"
-                "              <wpml:actionActuatorFuncParam>\n"
-                "                <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>\n"
-                + extra +
-                "              </wpml:actionActuatorFuncParam>\n"
-                "            </wpml:action>\n"))
+            out.append(_gruppo(gruppo, i, modo_gruppo, _azione_della_sosta(azione, "foto", extra)))
+        if sosta and sosta.azioni:
+            # le azioni del punto speciale stanno in un gruppo solo, nell'ordine in cui sono scritte
+            scritte = []
+            for a in sosta.azioni:
+                testo = _azione_della_sosta(azione + 1, a, extra)
+                if testo:
+                    azione += 1
+                    scritte.append(testo)
+            if scritte:
+                gruppo += 1
+                out.append(_gruppo(gruppo, i, modo_gruppo, "".join(scritte)))
         out.append("        <wpml:waypointGimbalHeadingParam>\n"
-                   f"          <wpml:waypointGimbalPitchAngle>{_num(p.inclinazione)}</wpml:waypointGimbalPitchAngle>\n"
+                   f"          <wpml:waypointGimbalPitchAngle>{_num(camera_punto)}</wpml:waypointGimbalPitchAngle>\n"
                    "          <wpml:waypointGimbalYawAngle>0</wpml:waypointGimbalYawAngle>\n"
                    "        </wpml:waypointGimbalHeadingParam>\n      </Placemark>\n")
     return "".join(out)
@@ -641,8 +1089,11 @@ def kmz(p: Percorso, cam: Camera, adesso_ms: Optional[int] = None) -> bytes:
 def _descrizione(p: Percorso) -> str:
     """La riga che l'app Android sa rileggere: quota, camera, scatti, minuti, velocità, intervallo."""
     coda = f", scatto ogni {_num(p.intervallo)} s" if p.intervallo else ", uno scatto per punto"
-    if p.quote:
+    if p.segue_terreno:
         coda += f", segue il terreno da {_num(min(p.quote))} a {_num(max(p.quote))} m"
+    quanti = len({s_.speciale for s_ in p.soste or [] if s_})
+    if quanti:
+        coda += f", {quanti} punti speciali"
     if p.poi:
         coda += f", mira {p.poi[0]:.7f},{p.poi[1]:.7f}"
     return (f"quota {_num(p.quota)} m, camera {_num(p.inclinazione)} gradi, {p.scatti()} scatti, "
@@ -652,6 +1103,8 @@ def _descrizione(p: Percorso) -> str:
 # Il nome con cui il terreno del piano viaggia dentro il KML: Google Earth e QGIS lo ignorano,
 # l'app Android lo cerca per riportare le quote al punto in cui il drone decolla davvero.
 DATO_TERRENO = "photo3d:terreno"
+# E quello dei punti speciali di una rotta: che cosa fa il drone su quali waypoint.
+DATO_SOSTE = "photo3d:soste"
 
 
 def kml(percorsi: list[Percorso], titolo: str, decolli: Optional[list[tuple[str, Punto]]] = None,
@@ -667,7 +1120,11 @@ def kml(percorsi: list[Percorso], titolo: str, decolli: Optional[list[tuple[str,
                    f"<Point><coordinates>{lon:.7f},{lat:.7f},0</coordinates></Point></Placemark>\n")
     for p in percorsi:
         coord = " ".join(f"{lon:.7f},{lat:.7f},{_num(p.quota_del_punto(i))}" for i, (lat, lon) in enumerate(p.punti))
+        soste = [s_.json(i) for i, s_ in enumerate(p.soste or []) if s_]
+        dati = (f'<ExtendedData><Data name="{DATO_SOSTE}"><value>'
+                f'{_xml(json.dumps(soste, separators=(",", ":")))}</value></Data></ExtendedData>\n' if soste else "")
         out.append(f"<Placemark><name>{_xml(p.nome)}</name><description>{_xml(_descrizione(p))}</description>\n"
+                   + dati +
                    "<LineString><altitudeMode>relativeToGround</altitudeMode><tessellate>1</tessellate>"
                    f"<coordinates>{coord} </coordinates></LineString></Placemark>\n")
         if p.poi:
@@ -767,18 +1224,39 @@ def _quote_per_punto(quote: list[Optional[float]], punti: list[Punto],
 
 def _costruisci(nome: str, punti: list[Punto], quota: float, inclinazione: Optional[float],
                 velocita: Optional[float], scatti: Optional[int], cam: Camera, avanti: float, alta: bool,
-                mira: Optional[Punto] = None, quote: Optional[list[float]] = None) -> Percorso:
+                mira: Optional[Punto] = None, quote: Optional[list[float]] = None,
+                soste: Optional[list[Optional[Sosta]]] = None, quote_piane: bool = False) -> Percorso:
     # una traccia chiusa è un anello, anche disegnato a mano con pochi vertici: si guarda il centro
-    chiuso = len(punti) >= 4 and distanza(punti[0], punti[-1]) < 3.0
+    chiuso = len(punti) >= 4 and distanza(punti[0], punti[-1]) < 3.0 and not soste
     anello_ = punti[:-1] if chiuso else punti
     # con una quota per punto la rotta non si semplifica: togliere un punto toglierebbe la sua quota
-    tenuti = punti if quote else semplifica(punti, 1.0)
-    return Percorso(nome=nome, punti=tenuti, quota=quota, quote=quote,
+    # (e con i punti speciali toglierebbe i waypoint che li fanno)
+    tenuti = punti if quote or soste else semplifica(punti, 1.0)
+    return Percorso(nome=nome, punti=tenuti, quota=quota, quote=quote, soste=soste, quote_piane=quote_piane,
                     inclinazione=inclinazione if inclinazione is not None else -90.0,
                     velocita=velocita if velocita is not None else 5.0,
                     passo_foto=cam.impronta_corta(quota) * (1 - avanti), modo="intervallo",
                     poi=mira or (centroide(anello_) if chiuso else None),
                     intervallo_minimo=cam.intervallo_minimo(alta), scatti_dichiarati=scatti)
+
+
+def _soste_lette(pm: ET.Element, quanti: int) -> Optional[list[Optional[Sosta]]]:
+    """I punti speciali che la rotta si porta dietro nel KML; niente se non tornano coi punti."""
+    for dato in _figli(pm, "Data"):
+        if dato.get("name") != DATO_SOSTE:
+            continue
+        try:
+            voci = json.loads(_testo(dato, "value") or "[]")
+        except ValueError:
+            return None
+        soste: list[Optional[Sosta]] = [None] * quanti
+        for v in voci if isinstance(voci, list) else []:
+            i = v.get("i") if isinstance(v, dict) else None
+            if not isinstance(i, int) or not 0 <= i < quanti:
+                return None                     # il file è di un'altra rotta: meglio niente che a caso
+            soste[i] = Sosta.da_json(v)
+        return soste if any(soste) else None
+    return None
 
 
 def _locale(el: ET.Element) -> str:
@@ -809,15 +1287,17 @@ def leggi_kml(nome: str, testo: str, cam: Camera, avanti: float = 0.8, alta: boo
             if len(letti) < 2:
                 continue
             punti_letti = [p for p, _ in letti]
-            per_punto = _quote_per_punto([q for _, q in letti], punti_letti,
-                                         SEGNO_TERRENO in descrizione.lower())
+            dichiarato = SEGNO_TERRENO in descrizione.lower()
+            per_punto = _quote_per_punto([q for _, q in letti], punti_letti, dichiarato)
+            soste = _soste_lette(pm, len(punti_letti))
             quote = sorted(q for _, q in letti if q is not None and q > 0.5)
             quota = _numero_dopo(descrizione, "quota") or (quote[len(quote) // 2] if quote else quota_se_manca)
             scatti = _numero_dopo(descrizione, "scatti", prima=True)
             percorsi.append(_costruisci(nome_voce, punti_letti, quota,
                                         _numero_dopo(descrizione, "camera"), _numero_dopo(descrizione, "velocit"),
                                         int(round(scatti)) if scatti else None, cam, avanti, alta,
-                                        mira=_mira(descrizione), quote=per_punto))
+                                        mira=_mira(descrizione), quote=per_punto, soste=soste,
+                                        quote_piane=per_punto is not None and soste is not None and not dichiarato))
         for poligono in _figli(pm, "Polygon"):
             esterno = (_figli(poligono, "outerBoundaryIs") or [poligono])[0]
             coord = _testo(esterno, "coordinates")
@@ -1000,6 +1480,35 @@ def percorso_da_blocco(b: dict, piano: dict) -> tuple[Percorso, list[Punto]]:
     return con_quote(Percorso(nome, punti, poi=poi, **comuni)), []
 
 
+def _terreno_per_gli_speciali(piano: dict):
+    g = piano.get("terreno")
+    suolo = suolo_della_griglia(g)
+    return (suolo, float(g["suoloRiferimento"])) if suolo and g.get("suoloRiferimento") is not None else (None, None)
+
+
+def percorso_volato(b: dict, piano: dict) -> tuple[Percorso, list[Punto]]:
+    """Il percorso che il drone vola davvero: quello del blocco, coi suoi punti speciali dentro."""
+    p, perimetro = percorso_da_blocco(b, piano)
+    if not b.get("speciali"):
+        return p, perimetro
+    return con_speciali(p, b["speciali"], *_terreno_per_gli_speciali(piano))[0], perimetro
+
+
+def esiti_degli_speciali(b: dict, piano: dict) -> list[dict]:
+    """Che cosa è venuto fuori da ogni punto speciale: a che waypoint, a che quota, con che avvisi."""
+    if not b.get("speciali"):
+        return []
+    p, _ = percorso_da_blocco(b, piano)
+    return con_speciali(p, b["speciali"], *_terreno_per_gli_speciali(piano))[1]
+
+
+def speciali_che_vogliono_il_suolo(piano: dict) -> bool:
+    """C'è una discesa da fare e il piano non si porta dietro il terreno? Allora va misurato: per i
+    «metri dal suolo» è indispensabile, per i «metri sul decollo» è il controllo che non si tocchi."""
+    return any((sp.get("discesa") or {}).get("modo") in ("decollo", "suolo")
+               for b in piano.get("blocchi", []) if attivo(b) for sp in b.get("speciali") or [])
+
+
 def attivo(b: dict) -> bool:
     """Un blocco si può spegnere senza toglierlo: resta nel piano ma non vola, non conta e non si esporta."""
     return b.get("attivo", True) is not False
@@ -1012,9 +1521,12 @@ def calcola(piano: dict) -> dict:
     minuti_batteria = float(piano.get("minutiBatteria", 18))
     blocchi = []
     for b in piano.get("blocchi", []):
-        p, perimetro = percorso_da_blocco(b, piano)
+        p, perimetro = percorso_volato(b, piano)
         voce = p.json(minuti_batteria, cam, bool(b.get("alta", alta)), b.get("tipo", "griglia"), perimetro)
         voce["attivo"] = attivo(b)
+        voce["speciali"] = esiti_degli_speciali(b, piano)
+        # i waypoint del rilievo, senza quelli aggiunti dai punti speciali: la pagina aggancia a questi
+        voce["puntiRilievo"] = [list(q) for q in percorso_da_blocco(b, piano)[0].punti] if b.get("speciali") else None
         blocchi.append(voce)
     accesi = [x for x in blocchi if x["attivo"]]
     return {
@@ -1040,7 +1552,7 @@ def aree_attive(piano: dict) -> list[list[Punto]]:
 def percorsi_del_piano(piano: dict, solo_attivi: bool = True) -> list[Percorso]:
     """I percorsi da volare: di regola solo i blocchi accesi, che sono quelli che escono nei file."""
     blocchi = blocchi_attivi(piano) if solo_attivi else piano.get("blocchi", [])
-    return [percorso_da_blocco(b, piano)[0] for b in blocchi]
+    return [percorso_volato(b, piano)[0] for b in blocchi]
 
 
 def slug(nome: str) -> str:
@@ -1090,8 +1602,15 @@ def _riferito_al_suo_decollo(p: Percorso, piano: dict, chiave: str, decollo: Opt
     if generale is None or not voce or distanza(tuple(voce["punto"]), decollo) > 2.0:
         return p                       # suolo del decollo sconosciuto o spostato: meglio non toccare
     scarto = float(generale) - float(voce["suolo"])
-    return replace(p, quote=[round(min(QUOTA_MASSIMA_VOLO, max(QUOTA_MINIMA_VOLO, q + scarto)), 1)
-                             for q in p.quote])
+    nuove = []
+    for i, q in enumerate(p.quote):
+        s_ = p.sosta(i)
+        if p.quote_piane and not (s_ and s_.dal_suolo):
+            nuove.append(q)                # volo a quota fissa: vale da qualunque decollo
+            continue
+        minima = QUOTA_MINIMA_SPECIALE if s_ and s_.bassa else QUOTA_MINIMA_VOLO
+        nuove.append(round(min(QUOTA_MASSIMA_VOLO, max(minima, q + scarto)), 1))
+    return replace(p, quote=nuove)
 
 
 def tratte_del_piano(piano: dict) -> list[TrattaDelPiano]:
@@ -1104,7 +1623,7 @@ def tratte_del_piano(piano: dict) -> list[TrattaDelPiano]:
     attivi = [(i, b) for i, b in enumerate(piano.get("blocchi", [])) if attivo(b)]
     out: list[TrattaDelPiano] = []
     for k, (i, b) in enumerate(attivi):
-        p, _ = percorso_da_blocco(b, piano)
+        p, _ = percorso_volato(b, piano)
         tratte = p.tratte(minuti)
         for t in tratte:
             nome = f"{base}-{k + 1}-{slug(p.nome)}" if len(attivi) > 1 else base
