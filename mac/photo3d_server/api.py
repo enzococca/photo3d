@@ -79,6 +79,7 @@ class GCPPointBody(BaseModel):
     east: float
     north: float
     alt: float
+    name: Optional[str] = None      # il nome del punto: la pagina /gcp lo ritrova riaprendo la sessione
 
 
 class GCPPointsBody(BaseModel):
@@ -507,6 +508,55 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         storage.update(session_id, targets=False)
         return {"quanti": 0}
 
+    @app.get("/api/sessions/{session_id}/foto")
+    def elenco_foto(session_id: str) -> dict:
+        """Le foto della sessione con la loro posizione, i GCP già segnati e i punti misurati che si
+        conoscono per questo sito (i target di un piano salvato): quel che serve alla pagina /gcp."""
+        st = _status_or_404(session_id)
+        cartella = Path(st["directory"])
+        foto = target.foto_con_posizione(cartella / "photos")
+        misurati = None
+        f = cartella / target.FILE_DELLA_SESSIONE
+        try:
+            voci = _piani_coi_target()
+            trovato = target.del_sito([p for _, p in voci], [(x["lat"], x["lon"]) for x in foto if x["lat"] is not None])
+            if trovato:
+                misurati = {"crs": trovato.get("crs"), "punti": trovato.get("punti", [])}
+        except Exception:  # noqa: BLE001 - i punti già noti sono una comodità
+            misurati = None
+        return {"id": session_id, "nome": st.get("name"), "stato": st.get("status"), "motore": st.get("engine") or "metashape",
+                "foto": foto, "gcp": st.get("gcpPoints"), "misurati": misurati, "targetAutomatici": f.is_file()}
+
+    @app.get("/api/sessions/{session_id}/foto/{nome}")
+    def una_foto(session_id: str, nome: str, lato: int = 0):
+        """Una foto della sessione: intera, o rimpicciolita e raddrizzata con `lato` (il lato lungo in pixel)."""
+        st = _status_or_404(session_id)
+        if not PHOTO_NAME_RE.match(nome):
+            raise HTTPException(status_code=400, detail="Nome di foto non valido")
+        cartella = Path(st["directory"])
+        f = cartella / "photos" / nome
+        if not f.is_file():
+            raise HTTPException(status_code=404, detail="Foto sconosciuta")
+        if lato > 0:
+            try:
+                f = target.anteprima(f, cartella / "anteprime", lato)
+            except Exception as e:  # noqa: BLE001
+                raise HTTPException(status_code=500, detail=f"Anteprima non riuscita: {e}")
+        return FileResponse(f, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.post("/api/gcp/leggi")
+    def leggi_punti_misurati(corpo: dict) -> dict:
+        """Il file dei punti misurati (lo stesso CSV dei target) letto per la pagina dei GCP."""
+        vicino = corpo.get("vicino")
+        try:
+            return target.leggi_csv(str(corpo.get("testo") or ""),
+                                    vicino_a=(float(vicino[0]), float(vicino[1])) if vicino else None,
+                                    epsg=int(corpo["epsg"]) if corpo.get("epsg") else None, ordine=corpo.get("ordine"))
+        except target.ErroreTarget as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        except (KeyError, IndexError, TypeError, ValueError) as e:
+            raise HTTPException(status_code=400, detail=f"File non leggibile: {e}")
+
     @app.put("/api/sessions/{session_id}/gcp")
     async def put_gcp(session_id: str, request: Request):
         st = _status_or_404(session_id)
@@ -615,6 +665,14 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             testo = testo.replace(f"/piano/static/{nome}", f"/piano/static/{nome}?v={versione}")
         return testo
 
+    @app.get("/gcp", response_class=HTMLResponse)
+    def pagina_gcp() -> str:
+        """I punti di controllo segnati a mano sulle foto: dal computer, col mouse e lo schermo grande,
+        o dall'app Android che la apre dentro di sé."""
+        testo = (WEB / "gcp.html").read_text(encoding="utf-8")
+        versione = int((WEB / "gcp.js").stat().st_mtime)
+        return testo.replace("/visore/gcp.js", f"/visore/gcp.js?v={versione}")
+
     @app.get("/modello", response_class=HTMLResponse)
     def pagina_modello() -> str:
         """Il modello ricostruito, girabile col dito: la apre l'app Android e qualunque browser."""
@@ -628,7 +686,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
     def file_visore(percorso: str):
         """three.js e il codice del visore: stanno nel pacchetto, quindi funziona anche senza rete."""
         radice = WEB.resolve()
-        f = (radice / "visore" / percorso).resolve() if percorso != "modello.js" else (radice / "modello.js").resolve()
+        f = (radice / percorso).resolve() if percorso in ("modello.js", "gcp.js") else (radice / "visore" / percorso).resolve()
         if radice not in f.parents or not f.is_file():
             raise HTTPException(status_code=404, detail="File sconosciuto")
         return FileResponse(f, headers={"Cache-Control": "no-cache"})

@@ -201,6 +201,7 @@
     progObiettivo: ['Che cosa vuoi ottenere', 'What you want to obtain'], progValore: ['Risoluzione', 'Resolution'],
     progSegui: ['segui il terreno', 'follow the terrain'],
     targetTitolo: ['Target a terra (GCP)', 'Ground targets (GCP)'],
+    gcpAMano: ['Dopo il volo: segna i GCP a mano sulle foto →', 'After the flight: mark GCPs by hand on the photos →'],
     targetImporta: ['Importa il file dei target…', 'Import the target file…'],
     targetSpiega: ['Il file del GNSS: nome, coordinate e quota, in gradi o in UTM. Su ogni target nasce un punto speciale: il drone scende a scaletta, fotografando a ogni gradino. Elaborando con Metashape i target codificati si riconoscono da soli e si abbinano a queste coordinate per numero.',
       'The GNSS file: name, coordinates and height, in degrees or UTM. Each target gets a special point: the drone descends in steps, shooting at each one. When processing with Metashape the coded targets are recognised automatically and matched to these coordinates by number.'],

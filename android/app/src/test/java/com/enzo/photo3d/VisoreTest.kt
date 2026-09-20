@@ -25,6 +25,15 @@ class VisoreTest {
     }
 
     @Test
+    fun `la pagina dei GCP si apre sulla sessione, col token e anche dal tunnel`() {
+        val inRete = VisoreModello.indirizzoGcp(Servente("Mac", "192.168.1.20", 8765), "segreto", "ABC-1")
+        assertEquals("http://192.168.1.20:8765/gcp?sessione=ABC-1&token=segreto", inRete)
+        val daFuori = VisoreModello.indirizzoGcp(Servente("Mac", "https://casa.example.org/", 443), "", "ABC-1")
+        assertEquals("https://casa.example.org/gcp?sessione=ABC-1", daFuori)
+        assertNull(VisoreModello.indirizzoGcp(null, "segreto", "ABC-1"))
+    }
+
+    @Test
     fun `i caratteri strani non rompono l'indirizzo`() {
         val url = VisoreModello.indirizzo(Servente("m", "10.0.0.2", 8765), "a b&c", "S 4/5", "Città & dintorni")!!
         assertTrue(url.contains("sessione=S+4%2F5"))

@@ -470,6 +470,15 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
                          (st.stage?.let { " · $it ${st.progress.toInt()}%" } ?: ""))
                     st.error?.let { Text(it, color = MaterialTheme.colorScheme.error,
                                          style = MaterialTheme.typography.bodySmall) }
+                    // I punti di controllo si segnano sulle foto che stanno già sul server: appena
+                    // sono arrivate, prima o dopo l'elaborazione. La pagina è quella del server.
+                    if (st.status != "uploading") {
+                        OutlinedButton(onClick = {
+                            val indirizzo = VisoreModello.indirizzoGcp(vm.scoperta.attuale(), vm.scoperta.token, s.id)
+                            if (indirizzo == null) vm.errore.value = nessunServerTesto
+                            else VisoreModello.apri(context, indirizzo)
+                        }) { Text(stringResource(R.string.punti_di_controllo)) }
+                    }
                     if (st.status == "done") {
                         Text(stringResource(R.string.camere_facce,
                                  st.camerasAligned ?: 0, st.camerasTotal ?: 0, st.faces ?: 0))

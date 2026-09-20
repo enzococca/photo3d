@@ -552,7 +552,7 @@ lo sai prima di volare: il drone non li deve cercare, ci deve andare.
    servono almeno **tre** riconosciuti; con meno restano le coordinate del GPS.
 
 Cinque target costano un paio di minuti di volo. Con WebODM i target codificati non si
-riconoscono: lì i GCP si danno ancora a mano, dall'app.
+riconoscono: lì i GCP si danno a mano, dalla pagina dei GCP (passo 7).
 
 ### Quota, sovrapposizioni, scatto e minuti di volo
 
@@ -859,6 +859,23 @@ punto a terra e scrivi Est, Nord e Quota. Funziona con **entrambi** i motori; co
 drone la georeferenziazione avviene già col GPS.
 
 ![Punti di controllo e motore](img/gcp.jpg)
+
+**Dal computer o da Android: la pagina dei GCP.** Per i voli col drone è la via più comoda: nella
+finestra del server **Punti di controllo (GCP)…** (o `http://<il-server>:8765/gcp`), e nell'app
+Android il tasto **Punti di controllo (GCP)** dentro la sessione, appena le foto sono arrivate al
+server. È la stessa pagina, in tre passi:
+
+1. **I punti misurati**: importa il CSV del GNSS (lo stesso dei target: gradi o UTM, qualunque
+   ordine di colonne), premi **Usa i target del piano** se il piano salvato li ha già, o scrivili.
+2. **Segnali sulle foto**: scegli un punto e poi una foto. Le foto sono in ordine di **distanza dal
+   punto** (dal GPS scritto dentro), in verde quelle che quasi certamente lo inquadrano.
+   Ingrandisci — rotella o due dita: oltre il doppio della grandezza vera si vedono i pixel — e
+   tocca il centro del segnale; le **frecce** lo spostano di un pixel alla volta. Ogni punto va
+   segnato su almeno due foto, meglio tre o quattro; ne servono almeno tre.
+3. **Salva**, oppure **Salva e rielabora**. Riaprendo la pagina ritrovi tutto.
+
+Coi GCP il progetto passa nel tuo sistema di coordinate e, da tre punti in su, il GPS delle foto
+viene messo da parte: quello di un drone senza RTK sbaglia di metri, e la quota di decine.
 
 ## 8. Invia ed elabora
 

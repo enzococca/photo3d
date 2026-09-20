@@ -4,8 +4,10 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -20,6 +22,7 @@ import java.net.URLEncoder
 class VisoreModello : Activity() {
     companion object {
         private const val INDIRIZZO = "indirizzo"
+        private const val SCEGLI_FILE = 4711
 
         /** L'indirizzo della pagina del visore sul server, o null se non si sa a chi chiederlo. */
         fun indirizzo(servente: Servente?, token: String, idSessione: String, nome: String): String? {
@@ -31,12 +34,27 @@ class VisoreModello : Activity() {
             return base + q
         }
 
+        /**
+         * La pagina dei punti di controllo (GCP) di una sessione: si segnano sulle foto che stanno
+         * già sul server, quindi serve solo dopo «Invia al Mac». È la stessa pagina che si apre dal
+         * computer: qui si usa col dito, con lo zoom a due dita e il ritocco fine a frecce.
+         */
+        fun indirizzoGcp(servente: Servente?, token: String, idSessione: String): String? {
+            val s = servente ?: return null
+            val base = if (s.host.contains("://")) s.host.trimEnd('/') else "http://${s.host}:${s.porta}"
+            val q = StringBuilder("/gcp?sessione=").append(URLEncoder.encode(idSessione, "UTF-8"))
+            if (token.isNotBlank()) q.append("&token=").append(URLEncoder.encode(token, "UTF-8"))
+            return base + q
+        }
+
         fun apri(contesto: Context, indirizzo: String) {
             contesto.startActivity(Intent(contesto, VisoreModello::class.java).putExtra(INDIRIZZO, indirizzo))
         }
     }
 
     private var web: WebView? = null
+    /** Chi aspetta il file scelto dall'utente: la pagina dei GCP importa il CSV del GNSS. */
+    private var attesaFile: ValueCallback<Array<Uri>>? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(salvato: Bundle?) {
@@ -51,10 +69,36 @@ class VisoreModello : Activity() {
         w.settings.useWideViewPort = true
         w.settings.loadWithOverviewMode = true
         w.webViewClient = WebViewClient()
-        w.webChromeClient = WebChromeClient()        // serve al canvas WebGL
+        w.webChromeClient = object : WebChromeClient() {       // serve al canvas WebGL…
+            // …e a «Importa CSV»: una WebView da sola non sa aprire il selettore dei file
+            override fun onShowFileChooser(vista: WebView?, esito: ValueCallback<Array<Uri>>?,
+                                           parametri: FileChooserParams?): Boolean {
+                attesaFile?.onReceiveValue(null)
+                attesaFile = esito
+                return try {
+                    val scegli = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(Intent.createChooser(scegli, null), SCEGLI_FILE)
+                    true
+                } catch (e: Exception) {
+                    attesaFile = null
+                    false
+                }
+            }
+        }
         w.loadUrl(indirizzo)
         web = w
         setContentView(w)
+    }
+
+    @Deprecated("Activity semplice, senza le librerie di androidx: il vecchio giro basta e avanza")
+    override fun onActivityResult(codice: Int, esito: Int, dati: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(codice, esito, dati)
+        if (codice != SCEGLI_FILE) return
+        val scelto = if (esito == RESULT_OK) dati?.data else null
+        attesaFile?.onReceiveValue(if (scelto != null) arrayOf(scelto) else null)
+        attesaFile = null
     }
 
     override fun onDestroy() {

@@ -48,6 +48,8 @@ TRADUZIONI = {
     "Installa il motore gratuito": "Install the free engine",
     "Volo del drone": "Drone flight",
     "Pianifica il volo…": "Plan a flight…",
+    "Punti di controllo (GCP)…": "Ground control points (GCP)…",
+    "Avvia prima il server: la pagina dei GCP è sua.": "Start the server first: the GCP page is one of its pages.",
     "Griglie, anelli, tratte per batteria; KMZ e KML per l'app Android e per DJI Fly.":
         "Grids, orbits, legs per battery; KMZ and KML for the Android app and DJI Fly.",
     "Server": "Server",
@@ -270,6 +272,7 @@ class Finestra:
         rd = ttk.Frame(drone)
         rd.pack(fill="x", padx=8, pady=6)
         ttk.Button(rd, text=_("Pianifica il volo…"), command=self._apri_pianificatore).pack(side="left")
+        ttk.Button(rd, text=_("Punti di controllo (GCP)…"), command=self._apri_gcp).pack(side="left", padx=(6, 0))
         ttk.Label(rd, text=_("Griglie, anelli, tratte per batteria; KMZ e KML per l'app Android e per DJI Fly.")
                   ).pack(side="left", padx=10)
 
@@ -296,6 +299,16 @@ class Finestra:
             messagebox.showinfo("Photo3D Server", _("Avvia prima il server: il pianificatore è una sua pagina."))
             return
         indirizzo = "http://127.0.0.1:%d/piano" % int(self.porta.get())
+        if self.usa_token.get() and self.token.get():
+            indirizzo += "?token=" + self.token.get()
+        webbrowser.open(indirizzo)
+
+    def _apri_gcp(self) -> None:
+        """I punti di controllo si segnano sulle foto già arrivate: col mouse e lo schermo grande."""
+        if self._uvicorn is None:
+            messagebox.showinfo("Photo3D Server", _("Avvia prima il server: la pagina dei GCP è sua."))
+            return
+        indirizzo = "http://127.0.0.1:%d/gcp" % int(self.porta.get())
         if self.usa_token.get() and self.token.get():
             indirizzo += "?token=" + self.token.get()
         webbrowser.open(indirizzo)

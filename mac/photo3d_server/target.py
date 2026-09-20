@@ -274,6 +274,47 @@ def _gradi(valore, riferimento) -> Optional[float]:
         return None
 
 
+def foto_con_posizione(cartella: Path) -> list[dict]:
+    """Tutte le foto della sessione, con la posizione scritta dentro (se c'è): serve alla pagina dei
+    GCP per mettere in cima le foto scattate sopra il punto che si sta cercando."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return []
+    fuori = []
+    for f in sorted(Path(cartella).glob("*.[jJ][pP]*[gG]")):
+        voce = {"nome": f.name, "byte": f.stat().st_size, "lat": None, "lon": None, "quota": None}
+        try:
+            with Image.open(f) as img:
+                gps = img.getexif().get_ifd(0x8825)
+                voce["larghezza"], voce["altezza"] = img.size
+            lat, lon = _gradi(gps.get(2), gps.get(1)), _gradi(gps.get(4), gps.get(3))
+            if lat is not None and lon is not None and (lat or lon):
+                voce["lat"], voce["lon"] = round(lat, 7), round(lon, 7)
+                if gps.get(6) is not None:
+                    voce["quota"] = round(float(gps.get(6)) * (-1 if gps.get(5) in (1, b"\x01") else 1), 1)
+        except Exception:  # noqa: BLE001 - una foto illeggibile resta in elenco, senza posizione
+            pass
+        fuori.append(voce)
+    return fuori
+
+
+def anteprima(foto: Path, cartella: Path, lato: int) -> Path:
+    """La foto rimpicciolita e RADDRIZZATA (come la mostra un browser e come la conta il server
+    quando riporta i tocchi ai pixel veri), tenuta da parte per non rifarla a ogni richiesta."""
+    from PIL import Image, ImageOps
+    lato = int(min(4000, max(200, lato)))
+    cartella.mkdir(parents=True, exist_ok=True)
+    f = cartella / f"{foto.stem}_{lato}.jpg"
+    if f.is_file() and f.stat().st_mtime >= foto.stat().st_mtime:
+        return f
+    with Image.open(foto) as img:
+        dritta = ImageOps.exif_transpose(img)
+        dritta.thumbnail((lato, lato))
+        dritta.convert("RGB").save(f, "JPEG", quality=85)
+    return f
+
+
 def posizioni_delle_foto(cartella: Path, quante: int = 40) -> list[pv.Punto]:
     """Dove sono state scattate le foto, dal GPS scritto dentro: ne basta una manciata."""
     try:

@@ -197,6 +197,7 @@
     <string name="invio_sessione">Preparo la sessione sul Mac…</string>
     <string name="invio_foto_riga">Foto %1$d di %2$d · %3$s di %4$s</string>
     <string name="invio_finito_riga">Inviate: %1$d foto</string>
+    <string name="punti_di_controllo">Punti di controllo (GCP)</string>
     <string name="vedi_modello">Vedi il modello</string>
     <string name="stato_riga">Sul Mac: %1$s</string>
     <string name="stato_creata">sessione creata</string>
