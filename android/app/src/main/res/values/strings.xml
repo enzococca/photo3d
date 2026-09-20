@@ -246,6 +246,7 @@
     <string name="vv_terreno_si">plan %1$d m</string>
     <string name="vv_terreno_no">fixed height</string>
     <string name="tratta_sconosciuta">That leg is no longer in the plan: pick it again</string>
+    <string name="punti_speciali_nel_piano">★ %1$d special points: the drone descends to %2$d m above take-off, vertically, then climbs back</string>
     <string name="terreno_quota_fissa">Fixed height: %1$d m (this block does not follow the terrain)</string>
     <string name="niente_da_riprendere">Nothing to resume: no interrupted flight for this session</string>
     <string name="voce_rientro_rifiutato">Careful: the aircraft refused to return home. %1$s</string>

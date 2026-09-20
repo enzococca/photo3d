@@ -476,6 +476,57 @@ il KMZ si prova così:
 Se il passo 2 fallisce all'avvio, il ripiego è pronto: **Esporta KMZ**, copia il file nella
 cartella dei waypoint di DJI Fly e vola da lì, con lo scatto a tempo impostato a mano nella camera.
 
+### Punti speciali: una foto da vicino, una panoramica, un video
+
+In ogni blocco del pianificatore (passo 4) c'è **＋ Punto speciale**: si clicca sulla mappa il
+punto in cui il drone deve fare qualcosa di diverso dal rilievo.
+
+- **Foto di dettaglio**: scende, fotografa, risale. È quello che serve per un target, uno scavo,
+  un'iscrizione: da 12 m un target da 20 cm si legge benissimo, da 60 m è una macchia.
+- **Panoramica (foto da cucire)**: un giro di foto col muso verso l'esterno, 8 di serie (da 4 a 16),
+  da montare poi con un programma di stitching. Il Mini 4 Pro in missione non ha un «modo
+  panorama»: il giro è un piccolo anello di waypoint, un metro e mezzo di raggio.
+- **Panoramica a video**: un giro lento (cinque metri di raggio, un metro al secondo) con la
+  ripresa che parte e si ferma da sola.
+- **Avvia il video / Ferma il video**: su due waypoint della rotta, per filmare un tratto.
+
+**Agganciato o libero.** Cliccando vicino a un waypoint (entro una dozzina di metri) il punto si
+aggancia alla rotta: il drone lo fa passando di lì. Altrove resta **libero**: i punti liberi si
+visitano tutti **alla fine del blocco**, dal più vicino, così il rilievo si vola intero e senza
+deviazioni. La spunta «sul waypoint» cambia l'uno nell'altro.
+
+**La discesa** si sceglie in due modi:
+
+- **a metri dal suolo** — «portati a 12 m da terra». Usa le quote del terreno: la pagina le misura
+  da sola la prima volta (serve la rete), anche se il blocco vola a quota fissa, e il piano se le
+  porta dietro. Sul telefono questa quota segue il punto in cui decolli davvero.
+- **a metri sul decollo** — la quota che leggi sul telecomando, decisa da te.
+
+In tutti e due i casi la discesa è **verticale**: il drone arriva sopra il punto alla quota del
+volo, scende, fa quel che deve, risale e solo allora riparte. Non scende mai sotto i **cinque metri
+dal suolo** (se il terreno si conosce) né sotto i cinque metri sopra il decollo; se la quota che
+hai chiesto lo porterebbe più giù viene alzata, e sotto il punto lo leggi in rosso. Sotto ogni
+punto c'è scritto quel che succederà davvero: «sul waypoint 12 · scende a 23 m sul decollo (12 m
+dal suolo)».
+
+**Batterie e riprese.** Un punto speciale non si spezza fra due batterie, e dopo un Ferma non si
+riparte mai dal suo punto basso: si torna al suo primo waypoint, in quota, e lo si rifà.
+
+**Le foto, a tempo o per punto.** Scattando per punto la foto del punto speciale è un'azione del
+file, come tutte le altre. Scattando a tempo la fa lo stesso scatto a tempo: il drone si ferma sul
+punto un intervallo abbondante, e almeno uno scatto cade lì (un comando di scatto con la camera «a
+intervallo» farebbe partire una raffica). Vale anche col telecomando con lo schermo.
+
+**Il video ferma le foto.** Durante una ripresa la camera non fotografa. Dall'app Android la
+camera passa in video arrivando sul punto e torna da sola allo scatto del rilievo quando la ripresa
+finisce. Col telecomando con lo schermo (DJI Fly) lo scatto a tempo **va riavviato a mano** dopo il
+video: meglio mettere i video in un blocco a parte, o in fondo.
+
+**Da provare prima.** Le azioni sono scritte come le scrive DJI Fly, ma panoramica e video in
+missione sul Mini 4 Pro vanno visti volare una volta, in un campo libero e con una discesa
+prudente (30 m), prima di fidarsene sul sito. Litchi, QGroundControl e Parrot ricevono il solo
+rilievo: le azioni dei punti speciali in quei formati non ci stanno.
+
 ### Quota, sovrapposizioni, scatto e minuti di volo
 
 ![Parametri e stima del volo](img/drone-parametri.jpg)

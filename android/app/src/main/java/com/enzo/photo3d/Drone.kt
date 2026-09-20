@@ -394,6 +394,16 @@ class DroneManager(private val app: Application) {
     private var idSessioneCorrente: String? = null
     private var trattaCorrente: Int = 1
     private var scattoAcceso = false
+    /** Come sta la camera adesso: quella del rilievo, o messa apposta per un punto speciale. */
+    private var cameraMessa = CameraVoluta.RILIEVO
+    /** Il modo in cui il pilota aveva la camera prima del punto speciale (voli per punto): ci si torna. */
+    private var modoPrimaDelloSpeciale: CameraMode? = null
+    /** Dopo aver rimesso la camera a tempo le si dà un attimo, prima di farla ripartire. */
+    private var cameraProntaDalle = 0L
+    /** I waypoint di video già serviti in questo volo: finita la ripresa il drone è ancora lì vicino. */
+    private val videoFatti = mutableSetOf<Int>()
+    private var videoDalle = 0L
+    private var registrazioneVista = false
     private val preferenze by lazy { app.getSharedPreferences("photo3d", Context.MODE_PRIVATE) }
 
     // ---------- registrazione e collegamento
@@ -824,6 +834,10 @@ class DroneManager(private val app: Application) {
         val nome = nomeMissione ?: run { al(false, app.getString(R.string.prima_piano)); return }
         val percorso = percorsoCaricato
         // la camera si prepara a terra: modalità intervallo e cadenza; lo scatto parte sulla strisciata
+        cameraMessa = CameraVoluta.RILIEVO
+        modoPrimaDelloSpeciale = null
+        cameraProntaDalle = 0L
+        videoFatti.clear()
         if (percorso?.modoScatto == ModoScatto.INTERVALLO) preparaScattoIntervallo(percorso.intervallo ?: 3.0)
         WaypointMissionManager.getInstance().startMission(nome, object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
@@ -1085,10 +1099,14 @@ class DroneManager(private val app: Application) {
      */
     private fun assicuraScatto() {
         val p = percorsoCaricato ?: return
-        if (p.modoScatto != ModoScatto.INTERVALLO) return
         val m = _missione.value
         val locale = m.raggiunto - scartiRipresa
-        if (!deveScattare(m.fase, ultimoRientro || m.rientroChiesto, locale, p.punti, saltaVirate)) {
+        // i punti speciali vogliono la camera a modo loro, anche nei voli per punto
+        if (p.sosteValide != null && m.fase == FaseMissione.IN_VOLO && !(ultimoRientro || m.rientroChiesto)) {
+            if (p.puntiDiVideo.isNotEmpty() && !cameraPerIlVideo(p, locale)) return
+        }
+        if (p.modoScatto != ModoScatto.INTERVALLO) return
+        if (!deveScattare(m.fase, ultimoRientro || m.rientroChiesto, locale, p.punti, saltaVirate, p.sosteValide)) {
             fermaScatto()
             return
         }
@@ -1103,6 +1121,49 @@ class DroneManager(private val app: Application) {
                 }
                 override fun onFailure(errore: IDJIError) { scattoAcceso = false; avvisaCamera(errore) }
             })
+    }
+
+    /**
+     * Il video di un punto speciale: mette la camera in video quando il drone sta arrivando sul
+     * punto, e la rimette com'era quando la ripresa è finita. Torna true se la camera è quella del
+     * rilievo ed è pronta.
+     *
+     * Quando è finita lo dice la camera (`KeyIsRecording`), non il contatore dei waypoint: quello,
+     * dedotto dalla posizione, sui percorsi fitti corre qualche punto avanti al drone, e rimettere
+     * la camera in foto a metà ripresa la fermerebbe. Se la ripresa non parte affatto, dopo un
+     * minuto e mezzo si torna comunque al rilievo: meglio perdere un video che le foto del volo.
+     */
+    private fun cameraPerIlVideo(p: Percorso, locale: Int): Boolean {
+        val adesso = System.currentTimeMillis()
+        val gestore = KeyManager.getInstance()
+        fun metti(modo: CameraMode) = gestore.setValue(KeyTools.createKey(CameraKey.KeyCameraMode), modo,
+            object : CommonCallbacks.CompletionCallback {
+                override fun onSuccess() {}
+                override fun onFailure(errore: IDJIError) { avvisaCamera(errore) }
+            })
+        if (cameraMessa == CameraVoluta.RILIEVO) {
+            val k = p.videoInArrivo(locale, posizioneDrone())
+            if (k == null || k in videoFatti) return adesso >= cameraProntaDalle
+            videoFatti += k
+            fermaScatto()
+            modoPrimaDelloSpeciale = valore(CameraKey.KeyCameraMode)
+            metti(CameraMode.VIDEO_NORMAL)
+            cameraMessa = CameraVoluta.VIDEO
+            videoDalle = adesso
+            registrazioneVista = false
+            return false
+        }
+        val registra = valore(CameraKey.KeyIsRecording) == true
+        if (registra) registrazioneVista = true
+        val finita = registrazioneVista && !registra
+        val maiPartita = !registrazioneVista && adesso - videoDalle > 90_000
+        if (finita || maiPartita) {
+            if (p.modoScatto == ModoScatto.INTERVALLO) preparaScattoIntervallo(p.intervallo ?: 3.0)
+            else metti(modoPrimaDelloSpeciale?.takeIf { it != CameraMode.VIDEO_NORMAL } ?: CameraMode.PHOTO_NORMAL)
+            cameraMessa = CameraVoluta.RILIEVO
+            cameraProntaDalle = adesso + 1500
+        }
+        return false
     }
 
     private fun fermaScatto() {

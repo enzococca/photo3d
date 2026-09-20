@@ -70,10 +70,15 @@ fun indiceDallSdk(indice: Int, raggiunto: Int, punti: List<PuntoVolo>, saltoMass
  * camera continua a fotografare il nulla: spegnerla fa risparmiare scatti e batteria.
  * Se i tratti sono tutti uguali (un anello, un percorso a mano) non si spegne niente.
  */
-fun segmentoDiVirata(punti: List<PuntoVolo>, da: Int, quota: Double = 0.6): Boolean {
+fun segmentoDiVirata(punti: List<PuntoVolo>, da: Int, quota: Double = 0.6, soste: List<Sosta?>? = null): Boolean {
     if (da < 0 || da >= punti.lastIndex || punti.size < 4) return false
+    // I tratti di un punto speciale sono lunghi un metro: non sono virate (lì la camera deve
+    // lavorare) e non devono nemmeno entrare nella mediana, o tutta la griglia sembrerebbe «lunga».
+    fun speciale(i: Int) = soste?.getOrNull(i) != null || soste?.getOrNull(i + 1) != null
+    if (speciale(da)) return false
     val lunghezze = (0 until punti.lastIndex).map { distanzaMetri(punti[it], punti[it + 1]) }
-    val ordinate = lunghezze.sorted()
+    val ordinate = lunghezze.filterIndexed { i, _ -> !speciale(i) }.sorted()
+    if (ordinate.isEmpty()) return false
     val mediana = ordinate[ordinate.size / 2]
     if (mediana <= 1.0) return false
     return lunghezze[da] < mediana * quota
@@ -89,12 +94,12 @@ fun segmentoDiVirata(punti: List<PuntoVolo>, da: Int, quota: Double = 0.6): Bool
  * a missione finita e dopo un Ferma.
  */
 fun deveScattare(fase: FaseMissione, inRientro: Boolean, raggiunto: Int, punti: List<PuntoVolo>,
-                 saltaVirate: Boolean): Boolean {
+                 saltaVirate: Boolean, soste: List<Sosta?>? = null): Boolean {
     if (fase != FaseMissione.IN_VOLO) return false        // non si vola la rotta: niente foto
     if (inRientro) return false                           // tornando a casa si fotografa il nulla
     if (raggiunto < 0) return false                       // non è ancora arrivato al primo punto
     if (raggiunto >= punti.lastIndex) return false        // la rotta è finita
-    if (saltaVirate && segmentoDiVirata(punti, raggiunto)) return false
+    if (saltaVirate && segmentoDiVirata(punti, raggiunto, soste = soste)) return false
     return true
 }
 

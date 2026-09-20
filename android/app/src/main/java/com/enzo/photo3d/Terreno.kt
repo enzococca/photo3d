@@ -2,7 +2,11 @@ package com.enzo.photo3d
 
 import org.json.JSONObject
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.roundToInt
+
+/** Più giù di così un punto speciale non scende: cinque metri dal suolo. */
+const val DISTANZA_MINIMA_DAL_SUOLO = 5.0
 
 /**
  * Il terreno attorno al sito, che il piano si porta dietro.
@@ -91,12 +95,33 @@ sealed interface CorrezioneDecollo {
  */
 fun riportaAlDecollo(p: Percorso, terreno: TerrenoDelPiano?, qui: PuntoVolo?): Pair<Percorso, CorrezioneDecollo> {
     val quote = p.quoteValide ?: return p to CorrezioneDecollo.NonServe
+    // Un volo a quota fissa vale da qualunque decollo. Se ha quote per punto è per le discese dei
+    // punti speciali: quelle contate DAL SUOLO («a 12 m dal suolo») si spostano col decollo;
+    // quelle «sul decollo» le ha decise il pilota e restano, ma si controlla che da QUESTO decollo
+    // non finiscano a meno di cinque metri dal suolo.
+    if (p.quotePiane && p.sosteValide?.none { it?.bassa == true } != false) return p to CorrezioneDecollo.NonServe
     if (terreno == null) return p to CorrezioneDecollo.SenzaTerreno(null)
     if (qui == null) return p to CorrezioneDecollo.SenzaPosizione
     val distanza = distanzaMetri(qui, terreno.riferimento).roundToInt()
     val suoloQui = terreno.suolo(qui) ?: return p to CorrezioneDecollo.FuoriArea(distanza)
     val scarto = terreno.suoloRiferimento - suoloQui
-    if (kotlin.math.abs(scarto) < 0.5) return p to CorrezioneDecollo.Fatta(0.0, distanza)
-    val nuove = quote.map { (it + scarto).coerceAtLeast(10.0) }
+    if (kotlin.math.abs(scarto) < 0.5) {
+        // in un volo a quota fissa non c'era niente da confermare: dire «quote riportate» confonderebbe
+        return p to (if (p.quotePiane) CorrezioneDecollo.NonServe else CorrezioneDecollo.Fatta(0.0, distanza))
+    }
+    val nuove = quote.mapIndexed { i, q ->
+        val s = p.sosta(i)
+        when {
+            // volo piano, discesa «sul decollo»: la quota resta, ma mai a meno di cinque metri dal
+            // suolo visto da QUI — decollando più in basso del previsto quel punto scende con noi
+            p.quotePiane && s?.bassa == true && !s.dalSuolo ->
+                max(q, terreno.suolo(p.punti[i])?.let { it - suoloQui + DISTANZA_MINIMA_DAL_SUOLO } ?: q)
+            p.quotePiane && s?.dalSuolo != true -> q                 // volo piano: questa quota non dipende dal suolo
+            s?.bassa == true -> (q + scarto).coerceAtLeast(5.0)      // una discesa voluta: fino a cinque metri
+            else -> (q + scarto).coerceAtLeast(10.0)
+        }
+    }
+    // in un volo piano il rilievo non si è mosso: si dice «fatta» solo se qualche quota è cambiata
+    if (p.quotePiane && nuove == quote) return p to CorrezioneDecollo.NonServe
     return p.copy(quote = nuove) to CorrezioneDecollo.Fatta(scarto, distanza)
 }

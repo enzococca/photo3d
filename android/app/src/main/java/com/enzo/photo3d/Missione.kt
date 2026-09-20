@@ -138,6 +138,104 @@ private const val SECONDI_PER_SVOLTA = 4.0
 /** Quanti waypoint stanno in una missione senza mettere in difficoltà telecomando e drone. */
 const val MAX_PUNTI_PER_TRATTA = 100
 
+/** Metri al secondo in verticale, per stimare il tempo di una discesa e della risalita. */
+private const val VELOCITA_VERTICALE = 3.0
+
+/** Waypoint lasciati liberi in una tratta quando ci sono punti speciali, che non si spezzano fra due batterie. */
+private const val MARGINE_PUNTI_SPECIALI = 16
+
+/**
+ * Che cosa fa il drone su un waypoint che non è uno qualunque: è quel che resta di un punto
+ * speciale (una foto di dettaglio, una panoramica, un video) dopo che il server l'ha fatto entrare
+ * nella rotta. Stessa forma e stessi nomi di `Sosta` in piano_volo.py: viaggia nel KML.
+ */
+data class Sosta(
+    /** «foto», «video_inizio», «video_fine», «camera:-45», «pausa:3». */
+    val azioni: List<String> = emptyList(),
+    /** Dove guarda il muso, gradi da nord in senso orario (−180…180); null = lungo la rotta. */
+    val direzione: Double? = null,
+    /** true si ferma sul punto, false passa in curva, null come il resto della rotta. */
+    val ferma: Boolean? = null,
+    val velocita: Double? = null,
+    val inclinazione: Double? = null,
+    /** Sotto la quota di crociera: di qui non si parte e non si riprende. */
+    val bassa: Boolean = false,
+    /** Quota contata dal suolo: segue il decollo vero anche in un volo a quota fissa. */
+    val dalSuolo: Boolean = false,
+    /** Il primo waypoint del punto speciale: da qui si può ripartire. */
+    val capo: Boolean = false,
+    /** È anche un punto del rilievo: scattando per punto fa la sua foto. */
+    val rilievo: Boolean = false,
+    val speciale: String = "",
+    val tipo: String = "",
+) {
+    /** Quanto ci si ferma qui, a spanne: entra nella stima dei minuti. */
+    val secondi: Double get() = azioni.sumOf { a ->
+        when {
+            a.startsWith("pausa:") -> numeroDi(a, 2.0)
+            a == "foto" -> 3.0
+            else -> 2.0
+        }
+    }
+
+    fun json(i: Int): JSONObject = JSONObject().apply {
+        put("i", i)
+        put("azioni", JSONArray(azioni))
+        direzione?.let { put("direzione", it) }
+        ferma?.let { put("ferma", it) }
+        velocita?.let { put("velocita", it) }
+        inclinazione?.let { put("inclinazione", it) }
+        if (bassa) put("bassa", true)
+        if (dalSuolo) put("dalSuolo", true)
+        if (capo) put("capo", true)
+        if (rilievo) put("rilievo", true)
+        if (speciale.isNotEmpty()) put("speciale", speciale)
+        if (tipo.isNotEmpty()) put("tipo", tipo)
+    }
+
+    companion object {
+        /** «camera:-45» → -45. */
+        fun numeroDi(azione: String, seManca: Double): Double =
+            azione.substringAfter(':', "").toDoubleOrNull() ?: seManca
+
+        fun da(j: JSONObject): Sosta {
+            // optString/optDouble su un null JSON danno «null» e NaN: si chiede prima se c'è
+            fun numero(k: String): Double? = if (j.isNull(k)) null else j.optDouble(k).takeIf { !it.isNaN() }
+            val azioni = j.optJSONArray("azioni")
+            return Sosta(
+                azioni = List(azioni?.length() ?: 0) { azioni!!.optString(it) }.filter { it.isNotEmpty() },
+                direzione = numero("direzione"),
+                ferma = if (j.isNull("ferma")) null else j.optBoolean("ferma"),
+                velocita = numero("velocita"), inclinazione = numero("inclinazione"),
+                bassa = j.optBoolean("bassa"), dalSuolo = j.optBoolean("dalSuolo"), capo = j.optBoolean("capo"),
+                rilievo = j.optBoolean("rilievo"),
+                speciale = if (j.isNull("speciale")) "" else j.optString("speciale"),
+                tipo = if (j.isNull("tipo")) "" else j.optString("tipo"))
+        }
+
+        /** Dal JSON del KML alla lista lunga quanto i punti; null se non torna con la rotta. */
+        fun lista(testo: String, quanti: Int): List<Sosta?>? = runCatching {
+            val voci = JSONArray(testo)
+            val out = arrayOfNulls<Sosta>(quanti)
+            for (k in 0 until voci.length()) {
+                val v = voci.getJSONObject(k)
+                val i = v.getInt("i")
+                if (i !in 0 until quanti) return null        // il file è di un'altra rotta: meglio niente che a caso
+                out[i] = da(v)
+            }
+            out.toList().takeIf { l -> l.any { it != null } }
+        }.getOrNull()
+    }
+}
+
+/** Come deve stare la camera mentre il drone vola. */
+enum class CameraVoluta {
+    /** Quella del rilievo: a tempo, o come l'ha messa il pilota. */
+    RILIEVO,
+    /** Video: sta arrivando, o è in corso, una ripresa comandata dal file. */
+    VIDEO,
+}
+
 /** Cose che possono rovinare il volo e vanno dette prima di decollare. */
 enum class Avviso { QUOTA_OLTRE_120, TERRENO_OLTRE_120, VELOCITA_RIDOTTA, PIU_TRATTE, PUNTI_POCHI }
 
@@ -168,15 +266,112 @@ data class Percorso(
      * scrive punto per punto (wpml:executeHeight), così il dettaglio non cambia dove il suolo sale.
      */
     val quote: List<Double>? = null,
+    /** I punti speciali entrati nella rotta: una voce per waypoint, null dove è un punto qualunque. */
+    val soste: List<Sosta?>? = null,
+    /**
+     * Le quote per punto ci sono solo per le discese dei punti speciali: il volo resta a quota fissa,
+     * e non va né chiamato «segue il terreno» né spostato tutto col punto di decollo.
+     */
+    val quotePiane: Boolean = false,
 ) {
     /** Le quote per punto valgono solo se sono tante quanti i punti: altrimenti sono di un'altra rotta. */
     val quoteValide: List<Double>? get() = quote?.takeIf { it.size == punti.size }
+
+    /** Le soste valgono solo se sono tante quanti i punti, come le quote. */
+    val sosteValide: List<Sosta?>? get() = soste?.takeIf { it.size == punti.size && it.any { s -> s != null } }
+
+    /** Il volo segue il terreno? Avere quote per punto non basta: possono essere solo le discese. */
+    val segueTerreno: Boolean get() = quoteValide != null && !quotePiane
+
+    fun sosta(i: Int): Sosta? = sosteValide?.getOrNull(i)
+
+    private fun sosteDa(da: Int, a: Int): List<Sosta?>? =
+        sosteValide?.subList(da.coerceIn(0, punti.size), a.coerceIn(da.coerceIn(0, punti.size), punti.size))
+
+    /**
+     * Da dove si può davvero ripartire: mai da metà di un punto speciale. Ripartire dal punto basso
+     * di una discesa vorrebbe dire arrivarci in orizzontale a quella quota, attraverso il sito; si
+     * torna al primo waypoint del punto speciale, che è a quota di crociera.
+     */
+    fun inizioSicuro(i: Int): Int {
+        var k = i
+        while (k > 0 && sosta(k)?.capo == false) k--
+        return k
+    }
+
+    /** I waypoint fra «avvia video» e «ferma video», estremi compresi: lì non si fotografa. */
+    val inVideo: List<Boolean> get() {
+        var dentro = false
+        return punti.indices.map { i ->
+            val azioni = sosta(i)?.azioni ?: emptyList()
+            if ("video_inizio" in azioni) dentro = true
+            val qui = dentro
+            if ("video_fine" in azioni) dentro = false
+            qui
+        }
+    }
+
+    /** Scattando per punto, questo waypoint fa la foto del rilievo? Quelli aggiunti dai punti speciali no. */
+    fun scattaDaSolo(i: Int, video: List<Boolean> = inVideo): Boolean {
+        val s = sosta(i)
+        if (s != null && !s.rilievo) return false
+        return !(video.getOrNull(i) ?: false)
+    }
+
+    val fotoSpeciali: Int get() = sosteValide?.sumOf { s -> s?.azioni?.count { it == "foto" } ?: 0 } ?: 0
+
+    /** Quanti punti speciali porta la rotta (contati per nome: uno speciale occupa più waypoint). */
+    val puntiSpeciali: Int get() = sosteValide?.mapNotNull { it?.speciale }?.distinct()?.size ?: 0
+
+    /** Il tempo che i punti speciali aggiungono: le azioni, e le discese con le loro risalite. */
+    val secondiSoste: Double get() {
+        val s = sosteValide ?: return 0.0
+        var t = s.sumOf { it?.secondi ?: 0.0 }
+        // scattando a tempo su ogni foto ci si ferma un intervallo abbondante, non due secondi
+        intervallo?.let { t += fotoSpeciali * max(0.0, it + 1.0 - 5.0) }
+        for (i in 1 until punti.size) {
+            if (s[i] != null || s[i - 1] != null) t += abs(quotaDelPunto(i) - quotaDelPunto(i - 1)) / VELOCITA_VERTICALE
+        }
+        return t
+    }
+
+    /** I waypoint arrivando sui quali la camera deve già essere in video: dove parte una ripresa. */
+    val puntiDiVideo: List<Int> get() = punti.indices.filter { i ->
+        val s = sosta(i) ?: return@filter false
+        // uno per punto speciale: del giro a video il primo waypoint (la ripresa parte poco dopo, e
+        // contarli tutti e due rimetterebbe la camera in video appena finito), dell'«avvia video» il suo
+        s.tipo == "video_inizio" || (s.capo && s.tipo == "giro_video")
+    }
+
+    /**
+     * Il waypoint di video a cui il drone sta arrivando, se ce n'è uno: vicino al contatore (che
+     * sui percorsi fitti corre qualche punto avanti al drone) e, se si sa dov'è il drone, vicino a
+     * lui. Mettere la camera in video un tratto intero prima fermerebbe le foto su una strisciata.
+     */
+    fun videoInArrivo(raggiunto: Int, dove: PuntoVolo?, entroMetri: Double = 15.0): Int? =
+        puntiDiVideo.firstOrNull { k ->
+            if (dove != null) k in (raggiunto - 3)..(raggiunto + 2) && distanzaMetri(punti[k], dove) <= entroMetri
+            else k == raggiunto + 1 || k == raggiunto
+        }
+
+    /** Le azioni di una sosta come vanno nel file: scattando a tempo la foto la fa lo scatto a tempo. */
+    fun azioniDaScrivere(sosta: Sosta): List<String> {
+        val ogni = intervallo
+        if (ogni == null || "foto" !in sosta.azioni) return sosta.azioni
+        // un «takePhoto» con la camera a intervallo farebbe partire una raffica: ci si ferma sul
+        // punto un intervallo abbondante e almeno uno scatto cade lì
+        val attesa = (sosta.azioni.filter { it.startsWith("pausa:") }.map { Sosta.numeroDi(it, 0.0) } + (ogni + 1.0)).max()
+        return sosta.azioni.filter { it != "foto" && !it.startsWith("pausa:") } + "pausa:${Wpml.num(attesa)}"
+    }
 
     /** La quota di un waypoint: la sua, se il volo segue il terreno; altrimenti quella unica. */
     fun quotaDelPunto(i: Int): Double = quoteValide?.getOrNull(i) ?: quota
 
     /** La quota più alta davvero volata: seguendo il terreno non è quella nominale. */
     val quotaMassima: Double get() = quoteValide?.maxOrNull() ?: quota
+
+    /** La quota più bassa: con un punto speciale che scende non è quella del rilievo. */
+    val quotaMinima: Double get() = quoteValide?.minOrNull() ?: quota
 
     /** Le quote di un pezzo di rotta: tagliate come i punti, o nessuna se il volo è piano. */
     private fun quoteDa(da: Int, a: Int): List<Double>? =
@@ -217,21 +412,23 @@ data class Percorso(
      * scheda e il tempo per scaricarle.
      */
     fun scatti(senzaVirate: Boolean = false): Int = when (modoScatto) {
-        ModoScatto.PER_PUNTO -> punti.size
+        ModoScatto.PER_PUNTO ->
+            if (sosteValide == null) punti.size
+            else inVideo.let { video -> punti.indices.count { scattaDaSolo(it, video) } } + fotoSpeciali
         ModoScatto.INTERVALLO -> {
             val utile = if (senzaVirate) lunghezzaSenzaVirate else lunghezzaMetri
-            (utile / max(passoEffettivo, 0.5)).roundToInt() + 1
+            (utile / max(passoEffettivo, 0.5)).roundToInt() + 1 + fotoSpeciali
         }
     }
 
     /** La lunghezza dei soli tratti dove si fotografa: le strisciate, senza i raccordi fra una e l'altra. */
     val lunghezzaSenzaVirate: Double get() =
-        (0 until punti.lastIndex).filter { !segmentoDiVirata(punti, it) }
+        (0 until punti.lastIndex).filter { !segmentoDiVirata(punti, it, soste = sosteValide) }
             .sumOf { distanzaMetri(punti[it], punti[it + 1]) }
 
     /** Minuti lungo il percorso, svolte comprese; senza andata dal decollo e rientro. */
     fun minuti(): Double =
-        (lunghezzaMetri / max(velocitaEffettiva, 0.1) + svolte * SECONDI_PER_SVOLTA) / 60.0
+        (lunghezzaMetri / max(velocitaEffettiva, 0.1) + svolte * SECONDI_PER_SVOLTA + secondiSoste) / 60.0
 
     fun batterie(minutiBatteria: Double): Double = minuti() / max(minutiBatteria, 1.0)
 
@@ -239,7 +436,7 @@ data class Percorso(
         // Seguendo il terreno la distanza dal suolo resta quella voluta: il limite di legge (dal
         // suolo) è rispettato, ma un DJI di serie non sale oltre 120 m SOPRA IL DECOLLO. Va detto
         // in un altro modo, perché il rimedio è un altro: alzare il limite nel drone.
-        if (quoteValide != null) {
+        if (segueTerreno) {
             if (quotaMassima > 120.0) add(Avviso.TERRENO_OLTRE_120)
             if (quota > 120.0) add(Avviso.QUOTA_OLTRE_120)
         } else if (quota > 120.0) add(Avviso.QUOTA_OLTRE_120)
@@ -258,6 +455,9 @@ data class Percorso(
         if (punti.size < 3) return listOf(Tratta(1, 1, 0, punti.lastIndex.coerceAtLeast(0), this))
         val limite = max(minutiBatteria, 1.0) * 60.0
         val v = max(velocitaEffettiva, 0.1)
+        // un punto speciale non si spezza fra due batterie: il taglio aspetta che finisca, e per
+        // restare comunque sotto il tetto di waypoint se ne lascia libero qualcuno
+        val tetto = if (sosteValide != null) max(10, maxPunti - MARGINE_PUNTI_SPECIALI) else maxPunti
         val svolta = BooleanArray(punti.size) { i ->
             i in 1 until punti.lastIndex && proietta(punti[i], punti[i - 1], punti[i + 1]).second > 1.0
         }
@@ -266,9 +466,12 @@ data class Percorso(
         var tempo = 0.0
         var i = 1
         while (i < punti.size) {
-            val costo = distanzaMetri(punti[i - 1], punti[i]) / v + (if (svolta[i]) SECONDI_PER_SVOLTA else 0.0)
-            val troppi = i - inizio + 1 > maxPunti
-            if ((tempo + costo > limite || troppi) && i - 1 > inizio) {
+            val s = sosta(i)
+            val costo = distanzaMetri(punti[i - 1], punti[i]) / v + (if (svolta[i]) SECONDI_PER_SVOLTA else 0.0) +
+                (if (s != null) s.secondi + abs(quotaDelPunto(i) - quotaDelPunto(i - 1)) / VELOCITA_VERTICALE else 0.0)
+            val troppi = i - inizio + 1 > tetto
+            val dentroUnoSpeciale = s != null && !s.capo
+            if ((tempo + costo > limite || troppi) && i - 1 > inizio && !dentroUnoSpeciale) {
                 intervalli += inizio to i - 1
                 tempo = 0.0
                 if (modoScatto == ModoScatto.INTERVALLO) {
@@ -286,7 +489,8 @@ data class Percorso(
         return intervalli.mapIndexed { k, (da, a) ->
             Tratta(k + 1, intervalli.size, da, a,
                    copy(nome = if (intervalli.size == 1) nome else "$nome ${k + 1}/${intervalli.size}",
-                        punti = punti.subList(da, a + 1), quote = quoteDa(da, a + 1), scattiDichiarati = null))
+                        punti = punti.subList(da, a + 1), quote = quoteDa(da, a + 1),
+                        soste = sosteDa(da, a + 1), scattiDichiarati = null))
         }
     }
 
@@ -297,13 +501,21 @@ data class Percorso(
      */
     fun daRipresa(raggiunto: Int, doveEra: PuntoVolo? = null, margineMetri: Double = 20.0): Percorso {
         if (punti.size < 2) return this
-        val i = raggiunto.coerceIn(0, punti.lastIndex)
-        if (modoScatto == ModoScatto.PER_PUNTO) {
-            return copy(punti = punti.subList(i, punti.size), quote = quoteDa(i, punti.size))
+        val chiesto = raggiunto.coerceIn(0, punti.lastIndex)
+        val i = inizioSicuro(chiesto)
+        // Fermato dentro un punto speciale (o subito prima: il prossimo waypoint ne fa parte) si
+        // riparte dal suo primo waypoint, a quota di crociera, senza punti inventati a metà strada:
+        // il punto nuovo prenderebbe una quota interpolata fra quella alta e quella bassa.
+        val dentroUnoSpeciale = i != chiesto || sosta(i) != null || sosta(i + 1)?.capo == false
+        if (modoScatto == ModoScatto.PER_PUNTO || dentroUnoSpeciale) {
+            val da = if (i >= punti.lastIndex) inizioSicuro(punti.lastIndex - 1) else i
+            return copy(punti = punti.subList(da, punti.size), quote = quoteDa(da, punti.size),
+                        soste = sosteDa(da, punti.size))
         }
         if (i >= punti.lastIndex) {
-            return copy(punti = punti.subList(punti.lastIndex - 1, punti.size),
-                        quote = quoteDa(punti.lastIndex - 1, punti.size))
+            val da = inizioSicuro(punti.lastIndex - 1)
+            return copy(punti = punti.subList(da, punti.size), quote = quoteDa(da, punti.size),
+                        soste = sosteDa(da, punti.size))
         }
         val a = punti[i]
         val b = punti[i + 1]
@@ -317,11 +529,13 @@ data class Percorso(
                         listOf(it[i] + (it[i + 1] - it[i]) * indietro) + it.subList(i + 1, it.size)
                     }
                     return copy(punti = listOf(interpola(a, b, indietro)) + punti.subList(i + 1, punti.size),
-                                quote = quoteRipresa)
+                                quote = quoteRipresa,
+                                soste = sosteValide?.let { listOf<Sosta?>(null) + it.subList(i + 1, it.size) })
                 }
             }
         }
-        return copy(punti = punti.subList(i, punti.size), quote = quoteDa(i, punti.size))
+        return copy(punti = punti.subList(i, punti.size), quote = quoteDa(i, punti.size),
+                    soste = sosteDa(i, punti.size))
     }
 }
 
@@ -489,7 +703,22 @@ object Wpml {
         var gruppo = 0
         var azione = 0
         val modoSvolta = modoSvolta(p)
+        val video = p.inVideo
+        val extra = if (codici.enterprise)
+            "                <wpml:fileSuffix>${xml(suffisso(p.nome))}</wpml:fileSuffix>\n" +
+            "                <wpml:useGlobalPayloadLensIndex>1</wpml:useGlobalPayloadLensIndex>\n" else ""
         p.punti.forEachIndexed { i, punto ->
+            // un punto speciale può volere il muso fisso (le foto di una panoramica), fermarsi o
+            // no, e andare piano: tutto il resto della rotta resta com'era
+            val sosta = p.sosta(i)
+            val vPunto = sosta?.velocita?.takeIf { it > 0 } ?: v
+            val direzione = sosta?.direzione
+            val svoltaPunto = when (sosta?.ferma) {
+                true -> "toPointAndStopWithDiscontinuityCurvature"
+                false -> "toPointAndPassWithContinuityCurvature"
+                null -> modoSvolta
+            }
+            val cameraPunto = sosta?.inclinazione ?: p.inclinazione
             append("      <Placemark>\n")
             append("        <Point>\n")
             append("          <coordinates>\n")
@@ -507,67 +736,81 @@ object Wpml {
                 append("        <wpml:useGlobalTurnParam>0</wpml:useGlobalTurnParam>\n")
             }
             append("        <wpml:executeHeight>${num(p.quotaDelPunto(i))}</wpml:executeHeight>\n")
-            append("        <wpml:waypointSpeed>${num(v)}</wpml:waypointSpeed>\n")
+            append("        <wpml:waypointSpeed>${num(vPunto)}</wpml:waypointSpeed>\n")
             append("        <wpml:waypointHeadingParam>\n")
-            append("          <wpml:waypointHeadingMode>${heading(p)}</wpml:waypointHeadingMode>\n")
-            append("          <wpml:waypointHeadingAngle>0</wpml:waypointHeadingAngle>\n")
+            append("          <wpml:waypointHeadingMode>${if (direzione != null) "smoothTransition" else heading(p)}</wpml:waypointHeadingMode>\n")
+            append("          <wpml:waypointHeadingAngle>${if (direzione != null) num((direzione * 10).roundToInt() / 10.0) else "0"}</wpml:waypointHeadingAngle>\n")
             append("          <wpml:waypointPoiPoint>${poiTesto(p)}</wpml:waypointPoiPoint>\n")
-            append("          <wpml:waypointHeadingAngleEnable>0</wpml:waypointHeadingAngleEnable>\n")
+            append("          <wpml:waypointHeadingAngleEnable>${if (direzione != null) 1 else 0}</wpml:waypointHeadingAngleEnable>\n")
             append("          <wpml:waypointHeadingPathMode>followBadArc</wpml:waypointHeadingPathMode>\n")
             append("          <wpml:waypointHeadingPoiIndex>0</wpml:waypointHeadingPoiIndex>\n")
             append("        </wpml:waypointHeadingParam>\n")
             append("        <wpml:waypointTurnParam>\n")
-            append("          <wpml:waypointTurnMode>$modoSvolta</wpml:waypointTurnMode>\n")
+            append("          <wpml:waypointTurnMode>$svoltaPunto</wpml:waypointTurnMode>\n")
             append("          <wpml:waypointTurnDampingDist>0</wpml:waypointTurnDampingDist>\n")
             append("        </wpml:waypointTurnParam>\n")
             append("        <wpml:useStraightLine>${dritto(p, codici)}</wpml:useStraightLine>\n")
             if (i == 0) {
                 // al primo punto la camera si mette all'inclinazione voluta, e ci resta
                 gruppo++; azione++
-                append(gruppoAzioni(gruppo, i, modoGruppo) {
-                    """
-            <wpml:action>
-              <wpml:actionId>$azione</wpml:actionId>
-              <wpml:actionActuatorFunc>gimbalRotate</wpml:actionActuatorFunc>
-              <wpml:actionActuatorFuncParam>
-                <wpml:gimbalHeadingYawBase>aircraft</wpml:gimbalHeadingYawBase>
-                <wpml:gimbalRotateMode>absoluteAngle</wpml:gimbalRotateMode>
-                <wpml:gimbalPitchRotateEnable>1</wpml:gimbalPitchRotateEnable>
-                <wpml:gimbalPitchRotateAngle>${num(p.inclinazione)}</wpml:gimbalPitchRotateAngle>
-                <wpml:gimbalRollRotateEnable>0</wpml:gimbalRollRotateEnable>
-                <wpml:gimbalRollRotateAngle>0</wpml:gimbalRollRotateAngle>
-                <wpml:gimbalYawRotateEnable>0</wpml:gimbalYawRotateEnable>
-                <wpml:gimbalYawRotateAngle>0</wpml:gimbalYawRotateAngle>
-                <wpml:gimbalRotateTimeEnable>0</wpml:gimbalRotateTimeEnable>
-                <wpml:gimbalRotateTime>0</wpml:gimbalRotateTime>
-                <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>
-              </wpml:actionActuatorFuncParam>
-            </wpml:action>
-"""
-                })
+                append(gruppoAzioni(gruppo, i, modoGruppo) { azioneCamera(azione, p.inclinazione) })
             }
-            if (p.modoScatto == ModoScatto.PER_PUNTO) {
+            if (p.modoScatto == ModoScatto.PER_PUNTO && p.scattaDaSolo(i, video)) {
                 gruppo++; azione++
-                val extra = if (codici.enterprise)
-                    "                <wpml:fileSuffix>${xml(suffisso(p.nome))}</wpml:fileSuffix>\n" +
-                    "                <wpml:useGlobalPayloadLensIndex>1</wpml:useGlobalPayloadLensIndex>\n" else ""
-                append(gruppoAzioni(gruppo, i, modoGruppo) {
-                    """
-            <wpml:action>
-              <wpml:actionId>$azione</wpml:actionId>
-              <wpml:actionActuatorFunc>takePhoto</wpml:actionActuatorFunc>
-              <wpml:actionActuatorFuncParam>
-                <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>
-$extra              </wpml:actionActuatorFuncParam>
-            </wpml:action>
-"""
-                })
+                append(gruppoAzioni(gruppo, i, modoGruppo) { azioneDellaSosta(azione, "foto", extra) })
+            }
+            if (sosta != null && sosta.azioni.isNotEmpty()) {
+                // le azioni del punto speciale stanno in un gruppo solo, nell'ordine in cui sono scritte
+                val scritte = StringBuilder()
+                p.azioniDaScrivere(sosta).forEach { a ->
+                    val testo = azioneDellaSosta(azione + 1, a, extra)
+                    if (testo.isNotEmpty()) { azione++; scritte.append(testo) }
+                }
+                if (scritte.isNotEmpty()) {
+                    gruppo++
+                    append(gruppoAzioni(gruppo, i, modoGruppo) { scritte.toString() })
+                }
             }
             append("        <wpml:waypointGimbalHeadingParam>\n")
-            append("          <wpml:waypointGimbalPitchAngle>${num(p.inclinazione)}</wpml:waypointGimbalPitchAngle>\n")
+            append("          <wpml:waypointGimbalPitchAngle>${num(cameraPunto)}</wpml:waypointGimbalPitchAngle>\n")
             append("          <wpml:waypointGimbalYawAngle>0</wpml:waypointGimbalYawAngle>\n")
             append("        </wpml:waypointGimbalHeadingParam>\n")
             append("      </Placemark>\n")
+        }
+    }
+
+    private fun azioneWpml(id: Int, funzione: String, parametri: String): String =
+        "            <wpml:action>\n" +
+        "              <wpml:actionId>$id</wpml:actionId>\n" +
+        "              <wpml:actionActuatorFunc>$funzione</wpml:actionActuatorFunc>\n" +
+        "              <wpml:actionActuatorFuncParam>\n" + parametri +
+        "              </wpml:actionActuatorFuncParam>\n" +
+        "            </wpml:action>\n"
+
+    private fun azioneCamera(id: Int, gradi: Double): String = azioneWpml(id, "gimbalRotate",
+        "                <wpml:gimbalHeadingYawBase>aircraft</wpml:gimbalHeadingYawBase>\n" +
+        "                <wpml:gimbalRotateMode>absoluteAngle</wpml:gimbalRotateMode>\n" +
+        "                <wpml:gimbalPitchRotateEnable>1</wpml:gimbalPitchRotateEnable>\n" +
+        "                <wpml:gimbalPitchRotateAngle>${num(gradi)}</wpml:gimbalPitchRotateAngle>\n" +
+        "                <wpml:gimbalRollRotateEnable>0</wpml:gimbalRollRotateEnable>\n" +
+        "                <wpml:gimbalRollRotateAngle>0</wpml:gimbalRollRotateAngle>\n" +
+        "                <wpml:gimbalYawRotateEnable>0</wpml:gimbalYawRotateEnable>\n" +
+        "                <wpml:gimbalYawRotateAngle>0</wpml:gimbalYawRotateAngle>\n" +
+        "                <wpml:gimbalRotateTimeEnable>0</wpml:gimbalRotateTimeEnable>\n" +
+        "                <wpml:gimbalRotateTime>0</wpml:gimbalRotateTime>\n" +
+        "                <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>\n")
+
+    /** Un'azione di un punto speciale nella forma del WPML; stringa vuota se non la si conosce. */
+    private fun azioneDellaSosta(id: Int, azione: String, extra: String): String {
+        val carico = "                <wpml:payloadPositionIndex>0</wpml:payloadPositionIndex>\n"
+        return when {
+            azione == "foto" -> azioneWpml(id, "takePhoto", carico + extra)
+            azione == "video_inizio" -> azioneWpml(id, "startRecord", carico + extra)
+            azione == "video_fine" -> azioneWpml(id, "stopRecord", carico)
+            azione.startsWith("camera:") -> azioneCamera(id, Sosta.numeroDi(azione, -90.0))
+            azione.startsWith("pausa:") -> azioneWpml(id, "hover",
+                "                <wpml:hoverTime>${num(max(1.0, Sosta.numeroDi(azione, 2.0)))}</wpml:hoverTime>\n")
+            else -> ""
         }
     }
 
@@ -600,6 +843,9 @@ const val SEGNO_TERRENO = "segue il terreno"
 /** Il nome con cui il terreno del piano viaggia dentro il KML (lo scrive il server). */
 const val DATO_TERRENO = "photo3d:terreno"
 
+/** E quello dei punti speciali di una rotta: che cosa fa il drone su quali waypoint. */
+const val DATO_SOSTE = "photo3d:soste"
+
 object Kml {
     /** Un KML con una traccia per percorso, apribile in Google Earth e in QGIS. */
     fun scrivi(percorsi: List<Percorso>, titolo: String): String = buildString {
@@ -610,8 +856,14 @@ object Kml {
                 "quota %s m, camera %s gradi, %d scatti, %.0f min, velocita %s m/s%s",
                 Wpml.num(p.quota), Wpml.num(p.inclinazione), p.scatti(), p.minuti(), Wpml.num(p.velocitaEffettiva),
                 p.intervallo?.let { ", scatto ogni ${Wpml.num(it)} s" } ?: ", uno scatto per punto") +
-                (p.quote?.let { ", segue il terreno da ${Wpml.num(it.min())} a ${Wpml.num(it.max())} m" } ?: "")
+                (p.quote?.takeIf { p.segueTerreno }?.let { ", segue il terreno da ${Wpml.num(it.min())} a ${Wpml.num(it.max())} m" } ?: "") +
+                (if (p.puntiSpeciali > 0) ", ${p.puntiSpeciali} punti speciali" else "")
             append("<Placemark><name>${Wpml.xml(p.nome)}</name><description>${Wpml.xml(descrizione)}</description>\n")
+            p.sosteValide?.let { soste ->
+                val voci = JSONArray()
+                soste.forEachIndexed { i, sosta -> sosta?.let { voci.put(it.json(i)) } }
+                append("<ExtendedData><Data name=\"$DATO_SOSTE\"><value>${Wpml.xml(voci.toString())}</value></Data></ExtendedData>\n")
+            }
             append("<LineString><altitudeMode>relativeToGround</altitudeMode><tessellate>1</tessellate><coordinates>")
             p.punti.forEachIndexed { i, it -> append(String.format(Locale.US, "%.7f,%.7f,%s ", it.lon, it.lat, Wpml.num(p.quotaDelPunto(i)))) }
             append("</coordinates></LineString></Placemark>\n")
@@ -727,13 +979,18 @@ object LettorePiani {
                 if (letti.size < 2) return@forEach
                 val quoteFile = letti.mapNotNull { it.second }.filter { it > 0.5 }
                 val quota = numeroDopo(descrizione, "quota") ?: (if (quoteFile.isEmpty()) quotaSeManca else quoteFile.sorted()[quoteFile.size / 2])
+                val dichiarato = descrizione.contains(SEGNO_TERRENO, ignoreCase = true)
+                // i punti speciali che la rotta si porta dietro, scritti dal server dentro il Placemark
+                val soste = elementi(pm, "Data").firstOrNull { it.getAttribute("name") == DATO_SOSTE }
+                    ?.let { dato -> elementi(dato, "value").firstOrNull()?.textContent }
+                    ?.let { Sosta.lista(it, letti.size) }
                 percorsi += costruisci(nomeVoce, letti.map { it.first }, quota,
                                        inclinazione = numeroDopo(descrizione, "camera"),
                                        velocita = numeroDopo(descrizione, "velocit"),
                                        scatti = numeroDopo(descrizione, "scatti", prima = true)?.roundToInt(),
                                        camera, sovrapposizioneAvanti, altaRisoluzione, mira = mira(descrizione),
-                                       quote = quotePerPunto(letti.map { it.second }, letti.map { it.first },
-                                                             descrizione.contains(SEGNO_TERRENO, ignoreCase = true)))
+                                       quote = quotePerPunto(letti.map { it.second }, letti.map { it.first }, dichiarato),
+                                       soste = soste, dichiarato = dichiarato)
             }
             elementi(pm, "Polygon").forEach { poligono ->
                 val esterno = elementi(poligono, "outerBoundaryIs").firstOrNull() ?: poligono
@@ -834,14 +1091,20 @@ object LettorePiani {
     private fun costruisci(nome: String, punti: List<PuntoVolo>, quota: Double, inclinazione: Double?,
                            velocita: Double?, scatti: Int?, camera: ProfiloCamera,
                            sovrapposizioneAvanti: Double, altaRisoluzione: Boolean, mira: PuntoVolo? = null,
-                           quote: List<Double>? = null): Percorso {
-        val chiuso = punti.size >= 4 && distanzaMetri(punti.first(), punti.last()) < 3.0
-        // con una quota per punto la rotta non si semplifica: togliere un punto toglierebbe la sua quota
-        val puliti = if (quote != null) punti else semplifica(punti, 1.0)
+                           quote: List<Double>? = null, soste: List<Sosta?>? = null,
+                           dichiarato: Boolean = false): Percorso {
+        val chiuso = punti.size >= 4 && distanzaMetri(punti.first(), punti.last()) < 3.0 && soste == null
+        // con una quota per punto la rotta non si semplifica: togliere un punto toglierebbe la sua
+        // quota (e con i punti speciali toglierebbe i waypoint che li fanno)
+        val puliti = if (quote != null || soste != null) punti else semplifica(punti, 1.0)
         // il centro dell'anello si calcola senza il punto di chiusura, che altrimenti pesa doppio
         val anello = if (chiuso) punti.dropLast(1) else punti
         return Percorso(
-            nome = nome, punti = puliti, quota = quota, quote = quote, inclinazione = inclinazione ?: -90.0,
+            nome = nome, punti = puliti, quota = quota, quote = quote, soste = soste,
+            // quote per punto senza la dichiarazione «segue il terreno» ma coi punti speciali: sono
+            // solo le loro discese, il volo resta a quota fissa
+            quotePiane = quote != null && soste != null && !dichiarato,
+            inclinazione = inclinazione ?: -90.0,
             velocita = velocita ?: 5.0,
             passoFoto = camera.improntaCortaMetri(quota) * (1 - sovrapposizioneAvanti),
             modoScatto = ModoScatto.INTERVALLO,

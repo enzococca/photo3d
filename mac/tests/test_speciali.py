@@ -274,3 +274,61 @@ DATO = pv.DATO_SOSTE
 def test_un_punto_speciale_spento_non_vola():
     pi = piano([{**speciale(discesa={"modo": "decollo", "metri": 15}), "attivo": False}])
     assert pv.percorsi_del_piano(pi)[0].soste is None
+
+
+# ------------------------------------------------------------------ a tempo o per punto
+
+def test_scattando_a_tempo_la_foto_la_fa_lo_scatto_a_tempo():
+    """Un «takePhoto» con la camera a intervallo farebbe partire una raffica. Il drone invece si
+    ferma sul punto un intervallo abbondante, e almeno uno scatto cade lì."""
+    p, _ = pv.con_speciali(rotta("intervallo"), [speciale("panoramica", scatti=8)])
+    testo = wpml(p)
+    assert ">takePhoto<" not in testo
+    attese = [float(x) for x in re.findall(r"<wpml:hoverTime>([\d.]+)</wpml:hoverTime>", testo)]
+    assert len(attese) == 8 and all(a >= p.intervallo + 1 for a in attese)
+    assert p.foto_speciali == 8                       # nei conti le foto ci sono lo stesso
+
+
+def test_scattando_per_punto_la_foto_e_un_azione_del_file():
+    p, _ = pv.con_speciali(rotta("per_punto"), [speciale("panoramica", scatti=8)])
+    testo = wpml(p)
+    assert testo.count(">takePhoto<") == 6 + 8
+    assert all(float(x) <= 2 for x in re.findall(r"<wpml:hoverTime>([\d.]+)</wpml:hoverTime>", testo))
+
+
+# ------------------------------------------------------------------ lo stesso file dal telefono
+
+ANDROID = __import__("pathlib").Path(__file__).resolve().parents[2] / "android/app/src/test/resources"
+
+
+def _rotta_per_il_telefono(modo):
+    base = rotta(modo)
+    speciali = [
+        {**speciale("foto", dove=base.punti[1], discesa={"modo": "decollo", "metri": 15}, inclinazione=-45), "id": "a"},
+        {**speciale("panoramica", dove=base.punti[3], scatti=8), "id": "b", "nome": "Cima"},
+        {**speciale("giro_video", dove=pv.sposta(BASE, 0.0, 90.0), aggancio=False,
+                    discesa={"modo": "decollo", "metri": 30}), "id": "c", "nome": "Giro"},
+    ]
+    return pv.con_speciali(base, speciali)[0]
+
+
+def test_i_file_di_prova_dell_app_sono_quelli_che_scrive_il_server():
+    """L'app Android riscrive il KMZ da sé a partire dal KML: deve uscire lo stesso file, azione per
+    azione. Questi sono i file con cui lo controlla (PuntiSpecialiTest); se il server cambia modo di
+    scrivere, qui si vede, e va cambiato anche Missione.kt. Per rigenerarli: RIGENERA=1 pytest."""
+    import os
+    attesi = {"speciali_server.kml": pv.kml([_rotta_per_il_telefono("intervallo")], "speciali"),
+              "speciali_server_intervallo.wpml": pv.waylines_wpml(_rotta_per_il_telefono("intervallo"), CAM),
+              "speciali_server_per_punto.wpml": pv.waylines_wpml(_rotta_per_il_telefono("per_punto"), CAM)}
+    for nome, testo in attesi.items():
+        f = ANDROID / nome
+        if os.environ.get("RIGENERA"):
+            f.write_text(testo)
+        assert f.exists() and f.read_text() == testo, f"{nome} non è aggiornato: RIGENERA=1 pytest tests/test_speciali.py"
+
+
+def test_gli_altri_formati_portano_il_solo_rilievo():
+    from photo3d_server import formati_volo
+    pi = piano([speciale("panoramica")])
+    litchi = formati_volo.file_per_tratta(pi, "litchi")[0][1].decode()
+    assert len(litchi.strip().splitlines()) == 1 + 6           # intestazione e i sei waypoint del rilievo

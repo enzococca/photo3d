@@ -414,6 +414,9 @@ class Percorso:
         if not self.soste:
             return 0.0
         t = sum(s.secondi for s in self.soste if s)
+        if self.intervallo:
+            # scattando a tempo su ogni foto ci si ferma un intervallo abbondante, non due secondi
+            t += self.foto_speciali * max(0.0, self.intervallo + 1.0 - 5.0)
         for i in range(1, len(self.punti)):
             if self.sosta(i) or self.sosta(i - 1):
                 t += abs(self.quota_del_punto(i) - self.quota_del_punto(i - 1)) / VELOCITA_VERTICALE
@@ -668,8 +671,7 @@ def con_speciali(p: Percorso, speciali: list[dict], suolo=None,
         def relativo(q: Punto) -> Optional[float]:            # il suolo lì, contato dal decollo
             z = suolo(q)
             return None if z is None else z - suolo_decollo
-    intervallo = p.intervallo
-    pausa = f"pausa:{_num(intervallo + 1)}" if intervallo else "pausa:2"
+    pausa = "pausa:2"                   # il tempo di fermarsi; scattando a tempo chi scrive il file lo allunga
     esiti: list[dict] = []
 
     def crociera(q: Punto) -> float:
@@ -764,7 +766,7 @@ def con_speciali(p: Percorso, speciali: list[dict], suolo=None,
                 sosta = Sosta(azioni=azioni, direzione=_gradi_wpml(angolo), ferma=k in (0, n),
                               velocita=VELOCITA_GIRO_VIDEO, inclinazione=camera, **giu, **comune)
             else:
-                sosta = Sosta(azioni=(pausa, "foto") if intervallo else ("foto",), direzione=_gradi_wpml(angolo),
+                sosta = Sosta(azioni=(pausa, "foto"), direzione=_gradi_wpml(angolo),
                               ferma=True, velocita=VELOCITA_GIRO_VIDEO, inclinazione=camera, **giu, **comune)
             out.append((sposta(centro, angolo, raggio), quota_azione, sosta))
         # si risale sopra il punto da cui si era scesi, e la camera torna com'era
@@ -981,6 +983,24 @@ def _azione_della_sosta(id_: int, azione: str, extra: str) -> str:
     return ""
 
 
+def _azioni_da_scrivere(sosta: Sosta, p: Percorso) -> list[str]:
+    """Le azioni di una sosta come vanno nel file, che dipende da come si scatta.
+
+    Scattando **per punto** la foto è un'azione del file, come su ogni altro waypoint. Scattando
+    **a tempo** no: un «takePhoto» con la camera a intervallo farebbe partire una raffica, e per
+    evitarlo bisognerebbe cambiare modo alla camera nell'istante giusto, che dal telefono non si
+    conosce con quella precisione. Allora la foto la fa lo scatto a tempo stesso: il drone si ferma
+    sul punto un intervallo abbondante, e almeno uno scatto cade lì. Vale anche col telecomando
+    con lo schermo, dove lo scatto a tempo lo avvia il pilota.
+    """
+    intervallo = p.intervallo
+    if not intervallo or "foto" not in sosta.azioni:
+        return list(sosta.azioni)
+    attesa = max([intervallo + 1.0] + [_numero_di(a, 0.0) for a in sosta.azioni if a.startswith("pausa:")])
+    altre = [a for a in sosta.azioni if a != "foto" and not a.startswith("pausa:")]
+    return altre + [f"pausa:{_num(attesa)}"]
+
+
 def _placemarks(p: Percorso, cam: Camera, template: bool = False) -> str:
     """I Placemark dei waypoint, uguali nei due file del KMZ; nel template gli Enterprise vogliono
     anche la quota nella forma della specifica (height, ellipsoidHeight)."""
@@ -1046,7 +1066,7 @@ def _placemarks(p: Percorso, cam: Camera, template: bool = False) -> str:
         if sosta and sosta.azioni:
             # le azioni del punto speciale stanno in un gruppo solo, nell'ordine in cui sono scritte
             scritte = []
-            for a in sosta.azioni:
+            for a in _azioni_da_scrivere(sosta, p):
                 testo = _azione_della_sosta(azione + 1, a, extra)
                 if testo:
                     azione += 1
@@ -1605,8 +1625,15 @@ def _riferito_al_suo_decollo(p: Percorso, piano: dict, chiave: str, decollo: Opt
         return p                       # suolo del decollo sconosciuto o spostato: meglio non toccare
     scarto = float(generale) - float(voce["suolo"])
     nuove = []
+    suolo = suolo_della_griglia(piano.get("terreno"))
     for i, q in enumerate(p.quote):
         s_ = p.sosta(i)
+        if p.quote_piane and s_ and s_.bassa and not s_.dal_suolo:
+            # discesa «sul decollo» in un volo piano: la quota resta, ma da QUESTO decollo non deve
+            # finire a meno di cinque metri dal suolo — decollando più in basso quel punto scende
+            z = suolo(p.punti[i]) if suolo else None
+            nuove.append(q if z is None else round(max(q, z - float(voce["suolo"]) + DISTANZA_MINIMA_DAL_SUOLO), 1))
+            continue
         if p.quote_piane and not (s_ and s_.dal_suolo):
             nuove.append(q)                # volo a quota fissa: vale da qualunque decollo
             continue
@@ -1615,9 +1642,12 @@ def _riferito_al_suo_decollo(p: Percorso, piano: dict, chiave: str, decollo: Opt
     return replace(p, quote=nuove)
 
 
-def tratte_del_piano(piano: dict) -> list[TrattaDelPiano]:
+def tratte_del_piano(piano: dict, speciali: bool = True) -> list[TrattaDelPiano]:
     """Le tratte di ogni blocco acceso, nell'ordine di volo. La chiave è «indice del blocco-numero
-    della tratta»; il decollo è quello scelto per la tratta in `decolli`, altrimenti quello del piano."""
+    della tratta»; il decollo è quello scelto per la tratta in `decolli`, altrimenti quello del piano.
+
+    Con `speciali=False` si ha il solo rilievo: serve ai formati che non sanno portare le azioni dei
+    punti speciali (Litchi, QGroundControl, Parrot), dove resterebbero waypoint in più senza senso."""
     base = slug(piano.get("nome", "piano"))
     minuti = float(piano.get("minutiBatteria", 18))
     generale = decollo_del_piano(piano)
@@ -1625,7 +1655,7 @@ def tratte_del_piano(piano: dict) -> list[TrattaDelPiano]:
     attivi = [(i, b) for i, b in enumerate(piano.get("blocchi", [])) if attivo(b)]
     out: list[TrattaDelPiano] = []
     for k, (i, b) in enumerate(attivi):
-        p, _ = percorso_volato(b, piano)
+        p, _ = percorso_volato(b, piano) if speciali else percorso_da_blocco(b, piano)
         tratte = p.tratte(minuti)
         for t in tratte:
             nome = f"{base}-{k + 1}-{slug(p.nome)}" if len(attivi) > 1 else base

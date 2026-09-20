@@ -186,7 +186,7 @@ def file_per_tratta(piano: dict, formato: str) -> list[tuple[str, bytes]]:
         raise ValueError(f"formato sconosciuto: {formato}")
     estensione = FORMATI[formato][0]
     return [(f"{t.nome_file}.{estensione}", file_della_tratta(t.percorso, formato, t.decollo, t.nome_file))
-            for t in pv.tratte_del_piano(piano)]
+            for t in pv.tratte_del_piano(piano, speciali=False)]     # le azioni dei punti speciali qui non ci stanno
 
 
 LEGGIMI = {

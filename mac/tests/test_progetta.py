@@ -375,3 +375,25 @@ def test_spegnendo_il_terreno_resta_quello_che_serve_ai_punti_speciali(monkeypat
     progetta.applica_terreno(piano)
     progetta.togli_terreno(piano)
     assert piano.get("terreno") and not piano["blocchi"][0].get("quote")
+
+
+def test_decollando_piu_in_basso_la_discesa_sul_decollo_non_finisce_nel_suolo(monkeypatch):
+    """«Scendi a 12 m sul decollo» è contato dal decollo vero: se la tratta decolla più in basso del
+    previsto quel punto scende con lei, e va rialzato fino a cinque metri dal suolo."""
+    monkeypatch.setattr(terreno, "scarica_tegola", _tegola_che_sale_a_nord)
+    # si progetta decollando dalla cima (nord), col punto speciale lì vicino: 12 m sul decollo vanno bene
+    piano = _piano_piatto_con_un_punto_speciale({"modo": "decollo", "metri": 12}, decollo=(35.8300, 36.9570),
+                                                dove=(35.8295, 36.9570))
+    progetta.rinfresca_terreno(piano)
+    prima = pv.tratte_del_piano(piano)[-1]
+    esito = pv.esiti_degli_speciali(piano["blocchi"][0], piano)[0]
+    assert esito["quotaBassa"] == 12.0 and "alzato" not in esito["avvisi"]
+    # …ma quella tratta poi decolla dal fondo, una ventina di metri più giù
+    piano["decolli"] = {prima.chiave: [35.8240, 36.9570]}
+    progetta.rinfresca_terreno(piano)
+    dopo = pv.tratte_del_piano(piano)[-1].percorso
+    suolo = pv.suolo_della_griglia(piano["terreno"])
+    k = next(i for i, s in enumerate(dopo.soste) if s and s.bassa)
+    dal_suolo = dopo.quote[k] - (suolo(dopo.punti[k]) - piano["suoloDecolli"][prima.chiave]["suolo"])
+    assert dopo.quote[k] > 12.0 and abs(dal_suolo - 5.0) < 0.3
+    assert all(q == 60.0 for i, q in enumerate(dopo.quote) if dopo.sosta(i) is None)

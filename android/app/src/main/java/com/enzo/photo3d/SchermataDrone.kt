@@ -225,7 +225,8 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             // Se il piano segue il terreno ogni punto ha la SUA quota: i punti non si toccano (né si
             // infittiscono) e la quota nominale resta quella del piano, altrimenti le quote non
             // combacerebbero più coi punti e il drone volerebbe piatto, o peggio alle quote sbagliate.
-            if (base.quote != null) {
+            // …e lo stesso coi punti speciali: i loro waypoint sono contati, toccarne uno li scombina.
+            if (base.quote != null || base.soste != null) {
                 return base.copy(inclinazione = inclinazione.toDouble(), velocita = numero(velocita, 5.0),
                                  modoScatto = modo, intervalloMinimo = camera.intervalloMinimo(altaRisoluzione),
                                  poi = poi)
@@ -408,7 +409,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                   scattiTratta = tratta?.percorso?.scatti(saltaVirate) ?: percorso?.scatti(saltaVirate) ?: 0,
                   inclinazioneCamera = percorso?.inclinazione,
                   quotaPiano = percorso?.let { p ->
-                      if (p.quote == null) null
+                      if (p.quoteValide == null) null
                       else p.quotaDelPunto((missione.raggiunto + 1).coerceIn(0, p.punti.lastIndex))
                   },
                   riprendi = if (missione.fase == FaseMissione.INTERROTTA && !occupato && tratte.isNotEmpty())
@@ -515,7 +516,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
             TitoloPasso(2, stringResource(R.string.passo_piano), fatto = percorso != null,
                         attivo = collegato && percorso == null,
-                        riassunto = percorso?.let { p -> p.nome + if (p.quote != null) " ⛰" else "" } ?: "")
+                        riassunto = percorso?.let { p -> p.nome + (if (p.segueTerreno) " ⛰" else "") + (if (p.puntiSpeciali > 0) " ★" else "") } ?: "")
             Text(stringResource(R.string.passo_piano_spiega), style = MaterialTheme.typography.bodySmall)
 
             // ---- il piano: da file o disegnato qui
@@ -555,7 +556,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     importati.forEachIndexed { i, p ->
                         // «⛰» sul blocco che segue il terreno: le quote per punto arrivano dal piano
                         FilterChip(selected = scelto == i, onClick = { scelto = i },
-                                   label = { Text(p.nome + if (p.quote != null) " ⛰" else "") })
+                                   label = { Text(p.nome + (if (p.segueTerreno) " ⛰" else "") + (if (p.puntiSpeciali > 0) " ★" else "")) })
                     }
                     TextButton(onClick = {
                         PianiSalvati.dimentica(contesto)
@@ -567,11 +568,18 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 // Lo stato del terreno si dice SEMPRE: quando il piano non lo seguiva non compariva
                 // niente, e non si capiva se l'app non lo sapesse o il piano non lo volesse.
                 percorso?.let { p ->
-                    val q = p.quote
+                    val q = p.quoteValide?.takeIf { p.segueTerreno }
                     Text(if (q != null)
                              stringResource(R.string.segue_terreno_da_a, q.min().roundToInt(), q.max().roundToInt())
                          else stringResource(R.string.terreno_quota_fissa, p.quota.roundToInt()),
                          style = MaterialTheme.typography.bodySmall)
+                    // i punti speciali si dicono qui, con la quota più bassa a cui il drone scenderà:
+                    // è la cosa da sapere prima di decollare
+                    if (p.puntiSpeciali > 0) {
+                        Text(stringResource(R.string.punti_speciali_nel_piano, p.puntiSpeciali,
+                                            p.quotaMinima.roundToInt()),
+                             style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 if (scelto >= 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
