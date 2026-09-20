@@ -113,3 +113,21 @@ h3 { font-size: 13px; margin: 8px 0 0; }
 #avvisi { position: sticky; bottom: 0; background: var(--sfondo); padding: 6px 0 2px; z-index: 5; }
 #avvisi:empty { display: none; }
 #simulazione progress { height: 8px; accent-color: var(--accento); }
+
+/* ---- i punti speciali, dentro la scheda del blocco */
+.speciali { margin: 8px 0 2px; padding-top: 6px; border-top: 1px dashed #d9d9d9; font-size: 12.5px; }
+.speciali .riga { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 3px 0; }
+.speciali .testa-sp { justify-content: space-between; }
+.speciale { margin: 6px 0; padding: 6px 8px; border-radius: 6px; background: #faf7ee; border: 1px solid #eadfb8; }
+.speciale .stella { color: #c98a00; }
+.speciale input[type=text] { flex: 1 1 90px; min-width: 70px; }
+.speciale input[type=number] { width: 64px; }
+.speciale select { flex: 1 1 120px; min-width: 0; }
+.speciale label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.speciale .esito { margin: 3px 0; color: #555; }
+.speciale .esito .avviso { color: #b3261e; }
+.speciale .esito .nota { color: #7a5b00; }
+.speciale-icona { display: flex; align-items: center; justify-content: center; border-radius: 50%; background: #ffc107;
+  border: 2px solid #5d4300; color: #3a2a00; font-size: 12px; font-weight: 700; box-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.speciale-icona.libero { background: #fff; }
+.speciale-icona.male { border-color: #b3261e; color: #b3261e; }

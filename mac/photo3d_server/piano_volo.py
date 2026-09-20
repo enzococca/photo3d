@@ -1526,7 +1526,9 @@ def calcola(piano: dict) -> dict:
         voce["attivo"] = attivo(b)
         voce["speciali"] = esiti_degli_speciali(b, piano)
         # i waypoint del rilievo, senza quelli aggiunti dai punti speciali: la pagina aggancia a questi
-        voce["puntiRilievo"] = [list(q) for q in percorso_da_blocco(b, piano)[0].punti] if b.get("speciali") else None
+        rilievo = percorso_da_blocco(b, piano)[0].punti if b.get("speciali") else p.punti
+        voce["puntiRilievo"] = [list(q) for q in rilievo] if b.get("speciali") else None
+        voce["waypointRilievo"] = len(rilievo)        # le quote del terreno sono tante quanti QUESTI
         blocchi.append(voce)
     accesi = [x for x in blocchi if x["attivo"]]
     return {

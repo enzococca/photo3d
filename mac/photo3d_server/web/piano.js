@@ -200,6 +200,36 @@
                  'Say what you want to obtain: altitude, overlaps and passes are chosen for you, with the reasons.'],
     progObiettivo: ['Che cosa vuoi ottenere', 'What you want to obtain'], progValore: ['Risoluzione', 'Resolution'],
     progSegui: ['segui il terreno', 'follow the terrain'],
+    speciali: ['Punti speciali', 'Special points'],
+    piuSpeciale: ['＋ Punto speciale', '＋ Special point'],
+    s_piuSpeciale: ['Clicca sulla mappa dove il drone deve fare qualcosa di diverso: scendere per una foto di dettaglio (un target, uno scavo), una panoramica, un video. Vicino a un waypoint si aggancia alla rotta; altrove resta libero e si visita alla fine del blocco',
+      'Click on the map where the drone must do something different: descend for a detail photo (a target, a trench), a panorama, a video. Near a waypoint it snaps to the route; elsewhere it stays free and is visited at the end of the block'],
+    istruzioneSpeciale: ['Clicca sulla mappa il punto speciale: vicino a un waypoint si aggancia alla rotta, altrove resta libero.', 'Click the special point on the map: near a waypoint it snaps to the route, elsewhere it stays free.'],
+    sp_foto: ['foto di dettaglio', 'detail photo'], sp_panoramica: ['panoramica (foto da cucire)', 'panorama (photos to stitch)'],
+    sp_giro_video: ['panoramica a video', 'video panorama'], sp_video_inizio: ['avvia il video', 'start video'],
+    sp_video_fine: ['ferma il video', 'stop video'],
+    spAggancio: ['sul waypoint', 'on the waypoint'],
+    s_spAggancio: ['Con la spunta il drone lo fa passando dal waypoint più vicino della rotta. Senza, ci va apposta alla fine del blocco, dopo il rilievo',
+      'Ticked: the drone does it when passing the nearest route waypoint. Unticked: it goes there on purpose at the end of the block, after the survey'],
+    spDiscesa: ['discesa', 'descent'], spNessuna: ['nessuna', 'none'],
+    spDecollo: ['a metri sul decollo', 'to metres above take-off'], spSuolo: ['a metri dal suolo', 'to metres above ground'],
+    s_spDiscesa: ['Il drone arriva sopra il punto alla quota del volo, scende in verticale, fa quel che deve e risale prima di ripartire. «Dal suolo» usa le quote del terreno; «sul decollo» è la quota che leggi sul telecomando',
+      'The drone arrives above the point at flight height, descends vertically, does its job and climbs back before moving on. "Above ground" uses the terrain heights; "above take-off" is the height you read on the controller'],
+    spMetri: ['metri', 'metres'], spCamera: ['camera °', 'camera °'], spScatti: ['foto nel giro', 'photos per turn'],
+    spSposta: ['Sposta', 'Move'], spTogli: ['Togli', 'Remove'],
+    spSulWaypoint: ['sul waypoint %1', 'on waypoint %1'], spLibero: ['libero, a fine blocco', 'free, at the end of the block'],
+    spScende: ['scende a %1 m sul decollo', 'descends to %1 m above take-off'],
+    spDalSuolo: ['(%1 m dal suolo)', '(%1 m above ground)'],
+    spResta: ['resta a %1 m', 'stays at %1 m'],
+    av_senza_terreno: ['non conosco il suolo qui: non scende. Serve la rete per misurarlo', 'ground unknown here: no descent. The network is needed to measure it'],
+    av_suolo_sconosciuto: ['non conosco il suolo qui: controlla tu che a quella quota non ci sia niente', 'ground unknown here: check yourself that nothing is in the way at that height'],
+    av_alzato: ['alzato: a quella quota sarebbe a meno di 5 m dal suolo', 'raised: at that height it would be less than 5 m above ground'],
+    av_sotto_il_decollo: ['il punto è più in basso del decollo: non scende sotto i 5 m sul decollo. Decolla da più in basso per avvicinarti', 'the point is lower than take-off: it will not go below 5 m above take-off. Take off from lower ground to get closer'],
+    av_gia_bassa: ['il volo è già a quella quota: nessuna discesa', 'the flight is already at that height: no descent'],
+    av_nessun_effetto: ['quel waypoint la foto la fa già: scegli una discesa o un’altra inclinazione', 'that waypoint already takes its photo: choose a descent or a different tilt'],
+    spVideoNota: ['Durante il video non si fotografa. Col telecomando con schermo (DJI Fly) lo scatto a tempo va riavviato a mano dopo il video.',
+      'No photos are taken during video. With the screen controller (DJI Fly) the interval timer must be restarted by hand after the video.'],
+    suoloMisurato: ['Ho misurato il terreno per i punti speciali.', 'Terrain measured for the special points.'],
     progDettaglio: ['Dettaglio delle quote', 'Elevation detail'],
     terrenoNelBlocco: ['segue il terreno a %1 m dal suolo (sopra il decollo: %2–%3 m)',
                        'follows the terrain %1 m above ground (above take-off: %2–%3 m)'],
@@ -287,7 +317,7 @@
   const params = new URLSearchParams(location.search);
   if (params.get('token')) {
     sessionStorage.setItem('photo3d.token', params.get('token'));
-    history.replaceState(null, '', location.pathname);
+    history.replaceState(null, '', location.pathname + location.hash);
   }
   const token = sessionStorage.getItem('photo3d.token') || '';
   async function api(percorso, opzioni = {}) {
@@ -346,6 +376,23 @@
     }
     const b = piano.blocchi[modoMappa.i];
     if (!b) { modoMappa = null; return; }
+    if (modoMappa.tipo === 'speciale') {
+      // vicino a un waypoint del rilievo si aggancia a quello; altrove resta libero
+      const r = risultato && risultato.blocchi[modoMappa.i];
+      const rotta = (r && (r.puntiRilievo || r.punti)) || [];
+      let vicino = null, minima = 12;
+      rotta.forEach(p => { const d = mappa.distance(e.latlng, L.latLng(p[0], p[1])); if (d < minima) { minima = d; vicino = p; } });
+      const punto = vicino ? [vicino[0], vicino[1]] : [e.latlng.lat, e.latlng.lng];
+      b.speciali = b.speciali || [];
+      if (modoMappa.k != null && b.speciali[modoMappa.k]) {
+        Object.assign(b.speciali[modoMappa.k], { punto, aggancio: !!vicino });
+      } else {
+        b.speciali.push({ id: 's' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36),
+          nome: `${IT ? 'Punto' : 'Point'} ${b.speciali.length + 1}`, tipo: 'foto', punto, aggancio: !!vicino,
+          discesa: { modo: 'suolo', metri: 15 } });
+      }
+      modoMappa = null; istruzione(); rendi(); ricalcola(); return;
+    }
     if (modoMappa.tipo === 'area') { b.area = b.area || []; b.area.push([e.latlng.lat, e.latlng.lng]); }
     else if (modoMappa.tipo === 'punti') { b.punti = b.punti || []; b.punti.push([e.latlng.lat, e.latlng.lng]); }
     else if (modoMappa.tipo === 'centro') { b.centro = [e.latlng.lat, e.latlng.lng]; modoMappa = null; istruzione(); rendi(); }
@@ -359,7 +406,7 @@
     if (!modoMappa) { p.hidden = true; return; }
     p.hidden = false;
     p.textContent = modoMappa.tipo === 'decolloTratta' ? t('istruzioneDecolloTratta', modoMappa.nome)
-      : { area: t('istruzioneArea'), centro: t('istruzioneCentro'), punti: t('istruzionePunti'), mira: t('istruzioneMira'), decollo: t('istruzioneDecollo') }[modoMappa.tipo];
+      : { area: t('istruzioneArea'), centro: t('istruzioneCentro'), punti: t('istruzionePunti'), mira: t('istruzioneMira'), decollo: t('istruzioneDecollo'), speciale: t('istruzioneSpeciale') }[modoMappa.tipo];
   }
 
   function disegna() {
@@ -409,6 +456,25 @@
         L.circleMarker(r.punti[r.punti.length - 1], { radius: 5, color: colore, opacity: alfa, fillColor: '#fff', fillOpacity: alfa })
           .bindTooltip(IT ? 'arrivo' : 'end').addTo(livello);
       }
+      (b.speciali || []).forEach((sp, k) => {
+        if (!sp.punto) return;
+        const esito = r && (r.speciali || []).find(x => x.id === sp.id);
+        const male = esito && (esito.avvisi || []).length;
+        const m = L.marker(sp.punto, { draggable: i === scelto, opacity: alfa,
+          icon: L.divIcon({ className: 'speciale-icona' + (male ? ' male' : '') + (sp.aggancio === false ? ' libero' : ''),
+                            html: { foto: '★', panoramica: '◎', giro_video: '⟳', video_inizio: '▶', video_fine: '■' }[sp.tipo] || '★',
+                            iconSize: [22, 22], iconAnchor: [11, 11] }) }).addTo(i === scelto ? vertici : livello);
+        m.bindTooltip(`${sp.nome || ''} · ${t('sp_' + sp.tipo)}`);
+        m.on('dragend', () => {
+          const dove = m.getLatLng();
+          const rotta = (r && (r.puntiRilievo || r.punti)) || [];
+          let vicino = null, minima = 12;
+          rotta.forEach(p => { const d = mappa.distance(dove, L.latLng(p[0], p[1])); if (d < minima) { minima = d; vicino = p; } });
+          sp.punto = vicino ? [vicino[0], vicino[1]] : [dove.lat, dove.lng];
+          sp.aggancio = !!vicino;
+          rendi(); ricalcola();
+        });
+      });
       if (r && r.poi) L.circleMarker(r.poi, { radius: 5, color: '#ff9800', opacity: alfa, fillColor: '#ff9800', fillOpacity: alfa }).addTo(livello);
       // i punti del blocco scelto si trascinano
       if (i === scelto) {
@@ -519,11 +585,32 @@
                   <input type="checkbox" data-i="${i}" data-campo="seguiTerreno" ${b.seguiTerreno ? 'checked' : ''}>
                   <span>${b.quote ? t('terrenoNelBlocco', num(b.quota, 0), num(Math.min(...b.quote), 0), num(Math.max(...b.quote), 0)) : t('progSegui')}</span>
                 </label>`;
+      const attivoSp = modoMappa && modoMappa.tipo === 'speciale' && modoMappa.i === i && modoMappa.k == null;
+      const speciali = (b.speciali || []).map((sp, k) => {
+        const conDiscesa = !['video_inizio', 'video_fine'].includes(sp.tipo);
+        const modoDiscesa = (sp.discesa && sp.discesa.modo) || '';
+        const opzione = (v, testo, scelto_) => `<option value="${v}" ${scelto_ ? 'selected' : ''}>${testo}</option>`;
+        return `<div class="speciale" data-sp="${k}">
+          <div class="riga"><span class="stella">★</span><input type="text" data-i="${i}" data-sp="${k}" data-spc="nome" value="${(sp.nome || '').replace(/"/g, '&quot;')}">
+            <select data-i="${i}" data-sp="${k}" data-spc="tipo">${['foto', 'panoramica', 'giro_video', 'video_inizio', 'video_fine'].map(x => opzione(x, t('sp_' + x), sp.tipo === x)).join('')}</select></div>
+          ${conDiscesa ? `<div class="riga" title="${t('s_spDiscesa')}"><span>${t('spDiscesa')}</span>
+            <select data-i="${i}" data-sp="${k}" data-spc="discesaModo">${opzione('', t('spNessuna'), !modoDiscesa)}${opzione('suolo', t('spSuolo'), modoDiscesa === 'suolo')}${opzione('decollo', t('spDecollo'), modoDiscesa === 'decollo')}</select>
+            ${modoDiscesa ? `<input type="number" data-i="${i}" data-sp="${k}" data-spc="discesaMetri" min="5" max="120" step="1" value="${sp.discesa.metri ?? 15}" title="${t('spMetri')}">` : ''}</div>
+          <div class="riga"><label><span>${t('spCamera')}</span><input type="number" data-i="${i}" data-sp="${k}" data-spc="inclinazione" min="-90" max="0" step="5" value="${sp.inclinazione ?? ''}" placeholder="${sp.tipo === 'foto' ? (b.inclinazione ?? -90) : sp.tipo === 'panoramica' ? -10 : -15}"></label>
+            ${sp.tipo === 'panoramica' ? `<label><span>${t('spScatti')}</span><input type="number" data-i="${i}" data-sp="${k}" data-spc="scatti" min="4" max="16" step="1" value="${sp.scatti ?? 8}"></label>` : ''}
+            <label class="spunta dentro" title="${t('s_spAggancio')}"><input type="checkbox" data-i="${i}" data-sp="${k}" data-spc="aggancio" ${sp.aggancio !== false ? 'checked' : ''}><span>${t('spAggancio')}</span></label></div>` : ''}
+          <p class="esito" data-esito="${i}-${sp.id}"></p>
+          <div class="riga"><button data-az="spostaSpeciale" data-i="${i}" data-k="${k}">${t('spSposta')}</button><button data-az="togliSpeciale" data-i="${i}" data-k="${k}" class="pericolo">${t('spTogli')}</button></div>
+        </div>`;
+      }).join('');
+      const bloccoSpeciali = `<div class="speciali"><div class="riga testa-sp"><b>${t('speciali')}</b>
+          <button data-az="piuSpeciale" data-i="${i}" class="${attivoSp ? 'attivo' : ''}" title="${t('s_piuSpeciale')}">${t('piuSpeciale')}</button></div>${speciali}</div>`;
       azioni += `<button data-az="duplica" data-i="${i}" title="${t('s_duplica')}">${t('duplica')}</button><button data-az="togli" data-i="${i}" class="pericolo" title="${t('s_togli')}">${t('togli')}</button>`;
       return `<div class="blocco ${i === scelto ? 'scelto' : ''} ${acceso(b) ? '' : 'spento'}" data-i="${i}" style="--colore:${colore}">
         <div class="testa"><input type="checkbox" class="interruttore" data-i="${i}" data-campo="attivo" ${acceso(b) ? 'checked' : ''} title="${t(acceso(b) ? 'accendi' : 'spento')}"><span class="tipo">${t(b.tipo)}</span><input type="text" data-i="${i}" data-campo="nome" value="${(b.nome || '').replace(/"/g, '&quot;')}"></div>
         <div class="campi">${campi}</div>
         <div class="azioni">${azioni}</div>
+        ${bloccoSpeciali}
         <p class="stats" data-stats="${i}" title="${t('s_stats')}"></p>
       </div>`;
     }).join('');
@@ -540,12 +627,22 @@
       const avvisi = (r.avvisi || []).map(a => `<div class="avviso">⚠ ${t(a)}</div>`).join('');
       const spento = r.attivo === false ? `<div class="spento-riga">⏻ ${t('spento')}</div>` : '';
       p.innerHTML = `${riga1}<br>${riga2}${avvisi}${spento}`;
+      (r.speciali || []).forEach(es => {
+        const riga = document.querySelector(`[data-esito="${i}-${es.id}"]`);
+        if (!riga) return;
+        const dove = es.waypoint == null ? t('spLibero') : t('spSulWaypoint', es.waypoint + 1);
+        const quota = es.quotaBassa == null ? t('spResta', num(es.quota, 0))
+          : `${t('spScende', num(es.quotaBassa, 0))}${es.dalSuolo == null ? '' : ' ' + t('spDalSuolo', num(es.dalSuolo, 0))}`;
+        const video = ['giro_video', 'video_inizio', 'video_fine'].includes(es.tipo) ? `<div class="nota">${t('spVideoNota')}</div>` : '';
+        riga.innerHTML = `${dove} · ${quota}${(es.avvisi || []).map(a => `<div class="avviso">⚠ ${t('av_' + a)}</div>`).join('')}${video}`;
+      });
     });
     const tot = risultato.totale;
     $('totale').textContent = piano.blocchi.length ? t('totale', tot.scatti, num(tot.minuti, 0), num(tot.batterie), num(tot.km), tot.tratte) : '';
   }
 
   let attesa = null;
+  let suoloProvato = false;        // il terreno per i punti speciali si chiede una volta per modifica
   let rifaccioTerreno = false;     // evita di rincorrersi: rifare le quote ricalcola, e ricalcolare le rifà
   function ricalcola() {
     if (typeof pianoSalvato !== 'undefined') pianoSalvato = false;
@@ -573,11 +670,26 @@
         const vecchi = piano.blocchi.map((b, i) => {
           const r = risultato.blocchi[i];
           if (!b.seguiTerreno || !r) return -1;
-          return (!b.quote || b.quote.length !== r.waypoint || decolloSpostato) ? i : -1;
+          return (!b.quote || b.quote.length !== (r.waypointRilievo ?? r.waypoint) || decolloSpostato) ? i : -1;
         }).filter(i => i >= 0);
         if (vecchi.length && !rifaccioTerreno) {
           rifaccioTerreno = true;
           try { for (const i of vecchi) await progSeguiBlocco(i, true); }
+          finally { rifaccioTerreno = false; }
+        }
+        // un punto speciale che scende vuole sapere dov'è il suolo: lo si misura una volta, da soli
+        const senzaSuolo = risultato.blocchi.some(r => (r.speciali || []).some(es =>
+          (es.avvisi || []).some(a => a === 'senza_terreno' || a === 'suolo_sconosciuto')));
+        if (senzaSuolo && !vecchi.length && !rifaccioTerreno && !suoloProvato) {
+          suoloProvato = true;               // una volta per modifica: senza rete non si insiste
+          rifaccioTerreno = true;
+          try {
+            const r = await json('/api/piano/terreno/suolo', { piano, demSessione: piano.demSessione });
+            piano = r.piano; risultato = r.conti;
+            messaggio(t('suoloMisurato'));
+            localStorage.setItem('photo3d.piano.bozza', JSON.stringify(piano));
+            mostraNumeri(); disegna();
+          } catch (e) { /* senza rete l'avviso resta sotto il punto speciale, che è la cosa giusta */ }
           finally { rifaccioTerreno = false; }
         }
       } catch (e) { messaggio(t('errore', e.message), true); }
@@ -586,6 +698,23 @@
 
   // eventi dei blocchi: campi e azioni
   $('blocchi').addEventListener('input', e => {
+    const spc = e.target.dataset.spc;
+    if (spc) {
+      const sp = ((piano.blocchi[+e.target.dataset.i] || {}).speciali || [])[+e.target.dataset.sp];
+      if (!sp) return;
+      const numero = () => { const v = parseFloat(e.target.value); return isNaN(v) ? null : v; };
+      if (spc === 'nome') sp.nome = e.target.value;
+      else if (spc === 'tipo') { sp.tipo = e.target.value; if (['video_inizio', 'video_fine'].includes(sp.tipo)) { sp.aggancio = true; delete sp.discesa; } }
+      else if (spc === 'aggancio') sp.aggancio = e.target.checked;
+      else if (spc === 'discesaModo') { if (e.target.value) sp.discesa = { modo: e.target.value, metri: (sp.discesa && sp.discesa.metri) || 15 }; else delete sp.discesa; }
+      else if (spc === 'discesaMetri') { const v = numero(); if (v == null) return; sp.discesa = Object.assign(sp.discesa || { modo: 'suolo' }, { metri: v }); }
+      else if (spc === 'inclinazione') { const v = numero(); if (v == null) delete sp.inclinazione; else sp.inclinazione = v; }
+      else if (spc === 'scatti') { const v = numero(); if (v == null) return; sp.scatti = v; }
+      suoloProvato = false;
+      if (['tipo', 'discesaModo'].includes(spc)) rendi();       // cambiano i campi da mostrare
+      ricalcola();
+      return;
+    }
     const i = +e.target.dataset.i, campo = e.target.dataset.campo;
     if (isNaN(i) || !campo) return;
     const b = piano.blocchi[i];
@@ -619,6 +748,9 @@
     if (az === 'cancellaPunti') { b.punti = []; modoMappa = { tipo: 'punti', i }; }
     if (az === 'mira') { modoMappa = { tipo: 'mira', i }; }
     if (az === 'togliMira') { b.poi = null; }
+    if (az === 'piuSpeciale') { modoMappa = (modoMappa && modoMappa.tipo === 'speciale' && modoMappa.i === i) ? null : { tipo: 'speciale', i }; suoloProvato = false; }
+    if (az === 'spostaSpeciale') { modoMappa = { tipo: 'speciale', i, k: +e.target.dataset.k }; suoloProvato = false; }
+    if (az === 'togliSpeciale') { b.speciali.splice(+e.target.dataset.k, 1); if (!b.speciali.length) delete b.speciali; }
     if (az === 'duplica') { piano.blocchi.splice(i + 1, 0, JSON.parse(JSON.stringify(Object.assign({}, b, { nome: b.nome + ' 2' })))); scelto = i + 1; }
     if (az === 'togli') { piano.blocchi.splice(i, 1); scelto = Math.min(scelto, piano.blocchi.length - 1); modoMappa = null; }
     istruzione();
@@ -1610,6 +1742,13 @@
     rendi();
     ricalcola();
     if (piano.blocchi.length) inquadra();
-    setTimeout(() => aggiornaPassi(true), 600);      // dopo il primo calcolo: si apre il passo da fare
+    setTimeout(() => {
+      aggiornaPassi(true);                           // dopo il primo calcolo: si apre il passo da fare
+      // …a meno che l'indirizzo non ne chieda uno: /piano#passo4 apre i blocchi (guida, assistenza)
+      const chiesto = location.hash && document.getElementById(location.hash.slice(1));
+      if (chiesto && chiesto.tagName === 'DETAILS') {
+        document.querySelectorAll('details.passo').forEach(d => { d.open = d === chiesto; });
+      }
+    }, 600);
   })();
 })();
