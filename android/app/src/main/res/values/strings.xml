@@ -218,6 +218,8 @@
     <string name="quote_bloccate_speciali">This block has special points: height and overlap stay those of the plan (change them in the planner). Tilt, speed and shooting mode apply.</string>
     <string name="condividi_registro">Share the last flight\'s log</string>
     <string name="nessun_registro">No flight log yet: one is written at every mission start.</string>
+    <string name="invio_foto_insieme">Photo %1$d of %2$d · %3$s of %4$s</string>
+    <string name="invio_gia_sul_computer"> · %1$d were already on the computer</string>
     <string name="vedi_modello">View the model</string>
     <string name="stato_riga">On the Mac: %1$s</string>
     <string name="stato_creata">session created</string>

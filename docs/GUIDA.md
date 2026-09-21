@@ -882,6 +882,12 @@ viene messo da parte: quello di un drone senza RTK sbaglia di metri, e la quota 
 **Invia al Mac**: il caricamento prosegue anche a schermo bloccato e riprende da dove si era
 interrotto. L'elaborazione parte da sola e mostra fase e percentuale.
 
+Su Android partono **tre foto insieme** sulla stessa connessione tenuta aperta, e le foto che il
+computer ha già non si rimandano: un invio interrotto riprende dal punto in cui era. Uno zip non
+servirebbe: i JPEG sono già compressi (si guadagna l'1–2%), il telefono dovrebbe tenere una seconda
+copia di tutte le foto, e da fuori casa il tunnel rifiuta le richieste più grandi di 100 MB. Quel
+che rallentava erano i tempi morti fra una foto e l'altra, non il peso dei file.
+
 Tempi indicativi: reperto con 100 foto in qualità media, 20–40 minuti; volo di drone con 180
 foto, fino a un'ora. Puoi chiudere l'app: il lavoro è sul computer.
 

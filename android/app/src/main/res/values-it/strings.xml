@@ -218,6 +218,8 @@
     <string name="quote_bloccate_speciali">Questo blocco ha punti speciali: altezza e sovrapposizione restano quelle del piano (si cambiano dal pianificatore). Inclinazione, velocità e modo di scatto valgono.</string>
     <string name="condividi_registro">Condividi il registro dell\'ultimo volo</string>
     <string name="nessun_registro">Nessun registro di volo: se ne scrive uno a ogni missione avviata.</string>
+    <string name="invio_foto_insieme">Foto %1$d di %2$d · %3$s di %4$s</string>
+    <string name="invio_gia_sul_computer"> · %1$d erano già sul computer</string>
     <string name="vedi_modello">Vedi il modello</string>
     <string name="stato_riga">Sul Mac: %1$s</string>
     <string name="stato_creata">sessione creata</string>

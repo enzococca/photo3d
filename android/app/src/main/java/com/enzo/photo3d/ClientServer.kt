@@ -94,12 +94,23 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
             }
             val codice = c.responseCode
             val testo = (if (codice in 200..299) c.inputStream else c.errorStream)
-                ?.bufferedReader()?.readText() ?: ""
+                ?.bufferedReader()?.use { it.readText() } ?: ""
             if (codice !in 200..299) throw ServerException(codice, dettaglio(testo))
-        } finally {
+            // NIENTE disconnect() quando va bene: letta tutta la risposta, la connessione torna nel
+            // serbatoio e la foto dopo la riusa. Chiuderla a ogni foto voleva dire rifare ogni volta la
+            // stretta di mano (cifrata, dal tunnel) e la partenza lenta del TCP: nell'invio del
+            // 2026-09-21 il 39% del tempo era tempo morto fra una foto e l'altra.
+        } catch (e: Exception) {
             c.disconnect()
+            throw e
         }
     }
+
+    /** Le foto che il server ha già di questa sessione, col loro peso: vuoto se la sessione non c'è. */
+    fun fotoSulServer(idSessione: String): Map<String, Long> = runCatching {
+        val foto = JSONObject(esegui(apri("GET", "/api/sessions/$idSessione"))).optJSONObject("photos") ?: return emptyMap()
+        foto.keys().asSequence().associateWith { foto.optLong(it, -1L) }
+    }.getOrDefault(emptyMap())
 
     fun chiudi(idSessione: String, attese: Int) {
         val corpo = JSONObject().put("expectedPhotoCount", attese)

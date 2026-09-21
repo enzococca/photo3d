@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,15 +20,28 @@ import java.io.File
  * stava spedendo una foto grossa o se era piantata.
  */
 data class AvanzamentoInvio(val fatte: Int, val totale: Int, val byteFatti: Long = 0,
-                            val byteTotali: Long = 0, val riga: String = "") {
+                            val byteTotali: Long = 0, val riga: String = "",
+                            /** I byte sono quelli di TUTTO l'invio (più foto viaggiano insieme), non della foto in corso. */
+                            val suTutto: Boolean = false) {
     /** Da 0 a 1, tenendo conto anche della foto in corso. */
     val quota: Float
         get() {
+            if (suTutto) return if (byteTotali > 0) (byteFatti.toDouble() / byteTotali).toFloat().coerceIn(0f, 1f) else 0f
             if (totale <= 0) return 0f
             val dentro = if (byteTotali > 0) byteFatti.toDouble() / byteTotali else 0.0
             return ((fatte + dentro) / totale).toFloat().coerceIn(0f, 1f)
         }
 }
+
+/**
+ * Le foto ancora da mandare: quelle che il server non ha, o ha con un altro peso (un invio interrotto
+ * a metà). Prima, dopo un'interruzione, si ricominciava dalla prima foto.
+ */
+fun daInviare(locali: List<Pair<String, Long>>, sulServer: Map<String, Long>): List<String> =
+    locali.filter { (nome, byte) -> sulServer[nome] != byte }.map { it.first }
+
+/** Quante foto viaggiano insieme: riempiono la linea anche quando ogni richiesta ha i suoi tempi morti. */
+const val INVII_INSIEME = 3
 
 /** 409 dalla creazione sessione: il motore open non è ancora sul server, proponi di installarlo. */
 data class ProponiInstallazione(val idSessione: String, val megaByte: Int)
@@ -180,23 +194,55 @@ class AppVM(app: Application) : AndroidViewModel(app) {
                     }
                     throw e
                 }
-                s.foto.forEachIndexed { i, nome ->
-                    val file = archivio.fileFoto(s.id, nome)
-                    var ultimoAvviso = 0L
-                    c.inviaFoto(s.id, nome, file) { fatti, quanti ->
-                        // la riga si aggiorna al più due volte al secondo: scriverla a ogni pezzo
-                        // farebbe più lavoro del trasferimento stesso
-                        val ora = System.currentTimeMillis()
-                        if (ora - ultimoAvviso > 500 || fatti >= quanti) {
-                            ultimoAvviso = ora
-                            invio.value = AvanzamentoInvio(i, s.foto.size, fatti, quanti,
-                                app.getString(R.string.invio_foto_riga, i + 1, s.foto.size,
-                                              megabyte(fatti), megabyte(quanti)))
+                // Solo quelle che il computer non ha già: un invio interrotto riprende, non ricomincia.
+                val pesi = s.foto.map { it to archivio.fileFoto(s.id, it).length() }
+                val mancano = daInviare(pesi, c.fotoSulServer(s.id))
+                val giaLa = s.foto.size - mancano.size
+                val byteTotali = pesi.filter { it.first in mancano }.sumOf { it.second }.coerceAtLeast(1)
+                val byteFatti = java.util.concurrent.atomic.AtomicLong(0)
+                val fatte = java.util.concurrent.atomic.AtomicInteger(giaLa)
+                val ultimoAvviso = java.util.concurrent.atomic.AtomicLong(0)
+                fun avvisa(forza: Boolean = false) {
+                    // la riga si aggiorna al più due volte al secondo: scriverla a ogni pezzo farebbe più
+                    // lavoro del trasferimento stesso
+                    val ora = System.currentTimeMillis()
+                    if (!forza && ora - ultimoAvviso.get() < 500) return
+                    ultimoAvviso.set(ora)
+                    invio.value = AvanzamentoInvio(fatte.get(), s.foto.size, byteFatti.get(), byteTotali,
+                        app.getString(R.string.invio_foto_insieme, fatte.get(), s.foto.size,
+                                      megabyte(byteFatti.get()), megabyte(byteTotali)) +
+                            (if (giaLa > 0) app.getString(R.string.invio_gia_sul_computer, giaLa) else ""),
+                        suTutto = true)
+                }
+                avvisa(forza = true)
+                // Tre foto insieme sulla stessa connessione tenuta aperta: dal tunnel ogni richiesta ha i
+                // suoi tempi morti, e una sola foto alla volta lasciava la linea vuota per più di un terzo del tempo.
+                val semaforo = kotlinx.coroutines.sync.Semaphore(INVII_INSIEME)
+                kotlinx.coroutines.coroutineScope {
+                    mancano.map { nome ->
+                        async(Dispatchers.IO) {
+                            semaforo.acquire()
+                            try {
+                                val file = archivio.fileFoto(s.id, nome)
+                                var tentativo = 0
+                                while (true) {
+                                    var diQuesta = 0L
+                                    try {
+                                        c.inviaFoto(s.id, nome, file) { fatti, _ ->
+                                            byteFatti.addAndGet(fatti - diQuesta); diQuesta = fatti; avvisa()
+                                        }
+                                        break
+                                    } catch (e: java.io.IOException) {
+                                        // la rete che singhiozza non butta via l'invio: si riprova quella foto
+                                        byteFatti.addAndGet(-diQuesta)
+                                        if (e is ServerException || ++tentativo >= 3) throw e
+                                        delay(1500L * tentativo)
+                                    }
+                                }
+                                fatte.incrementAndGet(); avvisa(forza = true)
+                            } finally { semaforo.release() }
                         }
-                    }
-                    invio.value = AvanzamentoInvio(i + 1, s.foto.size,
-                        riga = app.getString(R.string.invio_foto_riga, i + 1, s.foto.size,
-                                             megabyte(file.length()), megabyte(file.length())))
+                    }.forEach { it.await() }
                 }
                 // i registri dei voli di questa sessione vanno col resto: mai un motivo per far fallire l'invio
                 runCatching { drone.registro.della(s.id).forEach { f -> c.inviaRegistro(s.id, f.name, f.readBytes()) } }
