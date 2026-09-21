@@ -47,6 +47,19 @@ def test_la_pagina_c_e_e_porta_il_suo_codice(app):
     assert app.get("/visore/../api.py").status_code in (404, 400)          # dal visore non si esce
 
 
+def test_aperta_dal_computer_la_pagina_chiede_prima_la_sessione(app):
+    # dalla finestra del server la pagina si apre senza «?sessione=»: la prima cosa è scegliere su quale
+    # lavorare, in grande, con quel che serve a riconoscerla (nome, foto, stato, da che dispositivo)
+    pagina = app.get("/gcp").text
+    assert 'id="scelta"' in pagina and 'id="elencoSessioni"' in pagina
+    codice = app.get("/visore/gcp.js").text
+    assert "mostraScelta" in codice and "senza-sessione" in codice
+    _sessione(app, {"IMG_0001.jpg": _foto(*SITO)})
+    riga = next(s for s in app.get("/api/sessions").json() if s["id"] == SID)
+    assert riga["name"] == "Volo sul tell" and riga["photoCount"] == 1
+    assert riga["device"] == "DJI Mini 4 Pro" and riga["status"]
+
+
 def test_le_foto_arrivano_con_la_loro_posizione(app):
     lat, lon = pv.sposta(SITO, 90.0, 50.0)
     _sessione(app, {"IMG_0001.jpg": _foto(*SITO), "IMG_0002.jpg": _foto(lat, lon), "IMG_0003.jpg": _foto()})

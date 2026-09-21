@@ -863,7 +863,10 @@ drone la georeferenziazione avviene già col GPS.
 **Dal computer o da Android: la pagina dei GCP.** Per i voli col drone è la via più comoda: nella
 finestra del server **Punti di controllo (GCP)…** (o `http://<il-server>:8765/gcp`), e nell'app
 Android il tasto **Punti di controllo (GCP)** dentro la sessione, appena le foto sono arrivate al
-server. È la stessa pagina, in tre passi:
+server. Dal computer la pagina chiede per prima cosa **su quale sessione** lavorare (l'elenco è
+quello delle sessioni sul computer, dalla più recente; in alto a destra si cambia); da Android si
+apre già su quella che stavi guardando. Le foto restano sul computer: vale anche per un progetto
+già elaborato. È la stessa pagina, in tre passi:
 
 1. **I punti misurati**: importa il CSV del GNSS (lo stesso dei target: gradi o UTM, qualunque
    ordine di colonne), premi **Usa i target del piano** se il piano salvato li ha già, o scrivili.

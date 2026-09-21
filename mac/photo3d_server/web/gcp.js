@@ -22,7 +22,14 @@
     elabora: ['Salva e rielabora', 'Save and reprocess'], svuota: ['Togli tutti', 'Remove all'],
     togliSegno: ['Togli il segno', 'Remove the mark'], intera: ['Tutta la foto', 'Whole photo'], tutte: ['tutte le foto', 'all photos'],
     vuoto: ['Scegli un punto a sinistra e una foto qui sotto.', 'Pick a point on the left and a photo below.'],
-    scegliSessione: ['Scegli la sessione…', 'Choose the session…'],
+    scegliSessione: ['Cambia sessione…', 'Switch session…'],
+    sceltaTitolo: ['Su quale sessione vuoi segnare i punti di controllo?', 'Which session do you want to mark control points on?'],
+    sceltaSpiega: ['Sono le sessioni che stanno su questo computer, dalla più recente. Le foto si segnano qui, poi si salva e si rielabora.',
+      'These are the sessions on this computer, newest first. Mark the photos here, then save and reprocess.'],
+    nessunaSessione: ['Su questo computer non c’è ancora nessuna sessione: prima invia le foto dall’app.', 'There is no session on this computer yet: send the photos from the app first.'],
+    sessioneRiga: ['%1 foto · %2 · %3', '%1 photos · %2 · %3'],
+    st_done: ['elaborata', 'processed'], st_failed: ['fallita', 'failed'], st_processing: ['in elaborazione', 'processing'],
+    st_queued: ['in coda', 'queued'], st_uploading: ['in arrivo', 'uploading'], st_created: ['creata', 'created'],
     est: ['Est / lon', 'East / lon'], nord: ['Nord / lat', 'North / lat'], quota: ['Quota', 'Height'],
     nFoto: ['%1 foto', '%1 photos'], togli: ['Togli', 'Remove'],
     riepilogo: ['%1 punti, %2 segni. ', '%1 points, %2 marks. '],
@@ -387,15 +394,43 @@
     rendiPunti(); rendiStriscia(); disegnaSegni();
     if (info.foto.length) apriFoto((punti[0] && Object.keys(punti[0].segni)[0]) || info.foto[0].nome);
   }
+  /** La scelta della sessione, in grande: aperta dal computer la pagina non sa su quale lavorare, e un
+   *  menu piccolo in un angolo non lo vedeva nessuno («non mi compaiono le foto», 2026-09-21). */
+  async function mostraScelta(inGrande = true) {
+    if (inGrande) { document.body.classList.add('senza-sessione'); $('scelta').hidden = false; }
+    const elenco = await api('/api/sessions');
+    const sessioni = Array.isArray(elenco) ? elenco : (elenco.sessions || []);
+    const pulito = x => String(x ?? '').replace(/</g, '&lt;');
+    $('elencoSessioni').innerHTML = sessioni.length ? sessioni.map(x =>
+      `<button data-id="${x.id}"><b>${pulito(x.name || x.id)}</b><span>${t('sessioneRiga', x.photoCount ?? 0,
+        t('st_' + (x.status || 'created')), pulito(x.device || (x.createdAt || '').slice(0, 10)))}</span></button>`).join('')
+      : `<p class="avviso">${t('nessunaSessione')}</p>`;
+    const sel = $('sessioni');
+    sel.innerHTML = `<option value="">${t('scegliSessione')}</option>` +
+      sessioni.map(x => `<option value="${x.id}">${pulito(x.name || x.id)} · ${x.photoCount ?? 0} foto</option>`).join('');
+    sel.hidden = !sessioni.length;
+  }
+  async function scegli(id) {
+    if (!id) return;
+    try {
+      await apriSessione(id);
+      $('scelta').hidden = true;
+      document.body.classList.remove('senza-sessione');
+      // l'indirizzo ricorda la sessione: ricaricando la pagina si resta dov'era
+      history.replaceState(null, '', location.pathname + '?sessione=' + encodeURIComponent(id));
+      $('sessioni').value = id;
+    } catch (e) { messaggio(t('errore', e.message), true); }
+  }
+  $('elencoSessioni').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) scegli(b.dataset.id); });
+  $('sessioni').onchange = () => scegli($('sessioni').value);
   (async () => {
     try {
-      if (sessione) { await apriSessione(sessione); return; }
-      const elenco = await api('/api/sessions');
-      const sel = $('sessioni');
-      sel.hidden = false;
-      sel.innerHTML = `<option value="">${t('scegliSessione')}</option>` +
-        (Array.isArray(elenco) ? elenco : elenco.sessions || []).map(s => `<option value="${s.id}">${String(s.name || s.id).replace(/</g, '&lt;')} · ${s.photoCount ?? ''} foto</option>`).join('');
-      sel.onchange = async () => { if (sel.value) { try { await apriSessione(sel.value); } catch (e) { messaggio(t('errore', e.message), true); } } };
+      if (sessione) {
+        await apriSessione(sessione);
+        mostraScelta(false).then(() => { $('sessioni').value = sessione; }).catch(() => {});      // solo il menu, per cambiare
+        return;
+      }
+      await mostraScelta();
       riepiloga();
     } catch (e) { messaggio(t('errore', e.message), true); }
   })();
