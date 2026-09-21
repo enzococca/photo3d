@@ -386,6 +386,10 @@ class DroneManager(private val app: Application) {
 
     private var registrato = false
     private var missioneAscoltata = false
+    private var ultimoIndiceSdk = Int.MIN_VALUE
+    /** La scatola nera del volo: si manda al computer con le foto, e da lì si capisce cosa è successo. */
+    val registro = RegistroVolo(File(app.filesDir, "voli"))
+    private val contaScatti = ContaScatti()
     private var inizializzato = false
     private var ascoltoProdotto = false
     private var nomeMissione: String? = null
@@ -463,49 +467,99 @@ class DroneManager(private val app: Application) {
     private fun ascoltaProdotto() {
         if (ascoltoProdotto) return
         ascoltoProdotto = true
-        runCatching {
-            val km = KeyManager.getInstance()
-            km.listen(KeyTools.createKey(ProductKey.KeyProductType), this) { _, _ -> aggiornaProdotto() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyConnection), this) { _, _ -> aggiornaProdotto() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyBatteryPowerPercent), this) { _, nuovo ->
-                nuovo?.let { ultimaBatteria = it }; aggiornaProdotto(); aggiornaTelemetria() }
+        val km = runCatching { KeyManager.getInstance() }.getOrNull() ?: run { ascoltoProdotto = false; return }
+        // Ogni ascoltatore si registra per conto suo: tutti dentro un solo runCatching, se una chiave non
+        // era sopportata da quel drone saltavano anche tutte quelle scritte dopo, in silenzio.
+        fun ascolta(nome: String, registra: () -> Unit) {
+            runCatching(registra).onFailure { registro.evento("ascolto-fallito", "$nome: ${it.message}") }
+        }
+        run {
+            ascolta("KeyProductType") {
+                km.listen(KeyTools.createKey(ProductKey.KeyProductType), this) { _, _ -> aggiornaProdotto() }
+            }
+            ascolta("KeyConnection") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyConnection), this) { _, _ -> aggiornaProdotto() }
+            }
+            ascolta("KeyBatteryPowerPercent") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyBatteryPowerPercent), this) { _, nuovo ->
+                    nuovo?.let { ultimaBatteria = it }; aggiornaProdotto(); aggiornaTelemetria() }
+            }
             // La telemetria della vista di volo. Il valore si prende da quello che l'ascoltatore
             // CONSEGNA: `getValue` legge la copia in cache dell'SDK, che su alcune chiavi resta
             // vuota, e allora la mappa non vedeva mai muoversi il drone.
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyAltitude), this) { _, nuovo ->
-                nuovo?.let { ultimaQuota = it }; aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftVelocity), this) { _, nuovo ->
-                nuovo?.let { ultimaVelocita = velocitaOrizzontale(it.x, it.y) }; aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation), this) { _, nuovo ->
-                nuovo?.let { p -> valida(PuntoVolo(p.latitude, p.longitude))?.let { segnaPosizione(it) } }
-                aggiornaTelemetria()
+            ascolta("KeyAltitude") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyAltitude), this) { _, nuovo ->
+                    nuovo?.let { ultimaQuota = it }; aggiornaTelemetria() }
             }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyHomeLocation), this) { _, nuovo ->
-                nuovo?.let { p -> valida(PuntoVolo(p.latitude, p.longitude))?.let { ultimaCasa = it } }
-                aggiornaTelemetria()
+            ascolta("KeyAircraftVelocity") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftVelocity), this) { _, nuovo ->
+                    nuovo?.let { ultimaVelocita = velocitaOrizzontale(it.x, it.y) }; aggiornaTelemetria() }
+            }
+            ascolta("KeyAircraftLocation") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation), this) { _, nuovo ->
+                    nuovo?.let { p -> valida(PuntoVolo(p.latitude, p.longitude))?.let { segnaPosizione(it) } }
+                    aggiornaTelemetria()
+                }
+            }
+            // La stessa posizione, ma con la QUOTA dentro: se KeyAltitude su quel drone non arriva (in campo
+            // la quota nella vista di volo restava vuota, 2026-09-21) la si prende da qui.
+            ascolta("KeyAircraftLocation3D") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyAircraftLocation3D), this) { _, nuovo ->
+                    nuovo?.let { p ->
+                        valida(PuntoVolo(p.latitude, p.longitude))?.let { segnaPosizione(it) }
+                        p.altitude?.takeIf { !it.isNaN() }?.let { ultimaQuota3D = it }
+                    }
+                    aggiornaTelemetria()
+                }
+            }
+            // Ogni foto nuova sulla scheda: è il conto giusto degli scatti, uno scatto un evento.
+            ascolta("KeyNewlyGeneratedMediaFile") {
+                km.listen(KeyTools.createKey(CameraKey.KeyNewlyGeneratedMediaFile), this) { _, nuovo ->
+                    if (nuovo != null && _missione.value.fase == FaseMissione.IN_VOLO) {
+                        contaScatti.fileNuovo(nuovo.type?.name)
+                        registro.evento("file", "${nuovo.type?.name ?: "?"} n.${nuovo.file_no ?: nuovo.index ?: -1}")
+                        aggiornaScatti()
+                    }
+                }
+            }
+            ascolta("KeyHomeLocation") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyHomeLocation), this) { _, nuovo ->
+                    nuovo?.let { p -> valida(PuntoVolo(p.latitude, p.longitude))?.let { ultimaCasa = it } }
+                    aggiornaTelemetria()
+                }
             }
             // Quanti scatti restano sulla scheda: sottraendo si sa quanti ne ha fatti davvero, invece
             // di stimarli dal tempo. Serve a mostrarli e a far suonare l'otturatore quando scatta.
-            km.listen(KeyTools.createKey(CameraKey.KeyCameraStorageInfos), this) { _, nuovo ->
-                val restano = nuovo?.currentCameraStorageInfo?.availablePhotoCount
-                if (restano != null && restano >= 0) { scattiDisponibili = restano; aggiornaScatti() }
+            ascolta("KeyCameraStorageInfos") {
+                km.listen(KeyTools.createKey(CameraKey.KeyCameraStorageInfos), this) { _, nuovo ->
+                    val restano = nuovo?.currentCameraStorageInfo?.availablePhotoCount
+                    if (restano != null && restano >= 0) { scattiDisponibili = restano; contaScatti.posti(restano); aggiornaScatti() }
+                }
             }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyGPSSatelliteCount), this) { _, nuovo ->
-                nuovo?.let { ultimiSatelliti = it }; aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyFlightTimeInSeconds), this) { _, nuovo ->
-                nuovo?.let { ultimoTempoVolo = it }; aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyIsFlying), this) { _, nuovo ->
-                nuovo?.let { ultimoInVolo = it }; aggiornaTelemetria() }
-            km.listen(KeyTools.createKey(FlightControllerKey.KeyGoHomeState), this) { _, nuovo ->
-                val rientra = rientroInCorso(nuovo?.name)
-                // Tornando a casa la camera non deve continuare a scattare: se il rientro parte dal
-                // tasto del telecomando o dalla batteria bassa, l'app non lo saprebbe (sul campo il
-                // drone ha continuato a scattare per tutto il ritorno).
-                if (rientra && !ultimoRientro) fermaScatto()
-                ultimoRientro = rientra
-                aggiornaTelemetria()
+            ascolta("KeyGPSSatelliteCount") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyGPSSatelliteCount), this) { _, nuovo ->
+                    nuovo?.let { ultimiSatelliti = it }; aggiornaTelemetria() }
             }
-        }.onFailure { ascoltoProdotto = false }
+            ascolta("KeyFlightTimeInSeconds") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyFlightTimeInSeconds), this) { _, nuovo ->
+                    nuovo?.let { ultimoTempoVolo = it }; aggiornaTelemetria() }
+            }
+            ascolta("KeyIsFlying") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyIsFlying), this) { _, nuovo ->
+                    nuovo?.let { ultimoInVolo = it }; aggiornaTelemetria() }
+            }
+            ascolta("KeyGoHomeState") {
+                km.listen(KeyTools.createKey(FlightControllerKey.KeyGoHomeState), this) { _, nuovo ->
+                    val rientra = rientroInCorso(nuovo?.name)
+                    // Tornando a casa la camera non deve continuare a scattare: se il rientro parte dal
+                    // tasto del telecomando o dalla batteria bassa, l'app non lo saprebbe (sul campo il
+                    // drone ha continuato a scattare per tutto il ritorno).
+                    if (rientra && !ultimoRientro) fermaScatto()
+                    ultimoRientro = rientra
+                    aggiornaTelemetria()
+                }
+            }
+        }
     }
 
     // L'ultimo valore buono di ogni dato, come l'ha consegnato l'ascoltatore: la telemetria si
@@ -516,6 +570,8 @@ class DroneManager(private val app: Application) {
     @Volatile private var ultimaPosizioneMs: Long? = null
     @Volatile private var ultimaCasa: PuntoVolo? = null
     @Volatile private var ultimaQuota: Double? = null
+    /** La quota arrivata insieme alla posizione (KeyAircraftLocation3D): fa da riserva a KeyAltitude. */
+    @Volatile private var ultimaQuota3D: Double? = null
     @Volatile private var ultimaVelocita: Double? = null
     @Volatile private var ultimaBatteria: Int? = null
     @Volatile private var ultimiSatelliti: Int? = null
@@ -551,7 +607,8 @@ class DroneManager(private val app: Application) {
         val inVolo = ultimoInVolo ?: (valore(FlightControllerKey.KeyIsFlying) == true)
         _telemetria.value = Telemetria(
             batteria = ultimaBatteria ?: valore(FlightControllerKey.KeyBatteryPowerPercent),
-            quota = ultimaQuota ?: valore(FlightControllerKey.KeyAltitude),
+            quota = ultimaQuota ?: ultimaQuota3D ?: valore(FlightControllerKey.KeyAltitude)
+                ?: valore(FlightControllerKey.KeyAircraftLocation3D)?.altitude,
             velocita = ultimaVelocita ?: velocitaOrizzontale(velocita?.x, velocita?.y),
             distanza = if (qui != null && casa != null) distanzaMetri(qui, casa) else null,
             satelliti = ultimiSatelliti ?: valore(FlightControllerKey.KeyGPSSatelliteCount),
@@ -563,15 +620,19 @@ class DroneManager(private val app: Application) {
             casa = casa,
         )
         if (qui != null) avanzamentoDallaPosizione(qui)
+        if (registro.aperto) {
+            registro.telemetria(_telemetria.value, _missione.value, contaScatti.daiFile, contaScatti.dallaScheda)
+            // a terra, a missione non più in corso: il volo è finito, e il file si chiude
+            if (!inVolo && _missione.value.fase != FaseMissione.IN_VOLO && _missione.value.fase != FaseMissione.INTERROTTA) registro.chiudi("a terra")
+        }
         if (inVolo) assicuraScatto()      // rete di sicurezza: lo scatto a intervallo parte comunque
         controllaRientroAutomatico()
     }
 
     /** Gli scatti fatti: quanti posti sulla scheda si sono consumati dall'avvio del volo. */
     private fun aggiornaScatti() {
-        val ora = scattiDisponibili ?: return
-        val inizio = scattiAllAvvio ?: return
-        val fatti = (inizio - ora).coerceAtLeast(0)
+        if (_missione.value.fase == FaseMissione.NESSUNA) return
+        val fatti = contaScatti.fatti
         if (fatti != _missione.value.scatti) {
             _missione.value = _missione.value.copy(scatti = fatti)
             idSessioneCorrente?.let { preferenze.edit().putInt("missione.$it.scatti", fatti).apply() }
@@ -659,10 +720,17 @@ class DroneManager(private val app: Application) {
         if (corrente.fase != FaseMissione.IN_VOLO) return
         val punti = percorsoCaricato?.punti ?: return
         // gli indici del percorso caricato: in una ripresa davanti ci sono i punti già volati
-        val locale = indiceRaggiunto(punti, dove, corrente.raggiunto - scartiRipresa)
+        val prima = corrente.raggiunto - scartiRipresa
+        var locale = indiceRaggiunto(punti, dove, prima)
+        // il primo punto conta solo se il drone è anche alla sua quota: decollando lì accanto lo
+        // scatto a tempo partiva da terra, «da subito», invece che sul primo punto
+        if (prima < 0 && locale >= 0 && !primoPuntoInQuota(_telemetria.value.quota, percorsoCaricato?.quotaDelPunto(locale) ?: 0.0)) {
+            locale = prima
+        }
         val raggiunto = max(corrente.raggiunto, locale + scartiRipresa)
         if (raggiunto != corrente.raggiunto) {
             _missione.value = corrente.copy(raggiunto = raggiunto, fermatoA = dove)
+            registro.evento("waypoint", "raggiunto ${raggiunto + 1} di ${corrente.punti} (dalla posizione)")
             ricordaAvanzamento(raggiunto, dove)
             assicuraScatto()
         }
@@ -671,6 +739,7 @@ class DroneManager(private val app: Application) {
     /** Ritorno al punto di decollo, dalla vista di volo: lo stesso del tasto sul telecomando. */
     fun tornaACasa(al: (Boolean, String) -> Unit) {
         if (pilotaParrot) { al(false, app.getString(R.string.vv_rientro_non_disponibile)); return }
+        registro.evento("comando", "torna a casa")
         fermaScatto()
         KeyManager.getInstance().performAction(KeyTools.createKey(FlightControllerKey.KeyStartGoHome), EmptyMsg(),
             object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
@@ -830,7 +899,22 @@ class DroneManager(private val app: Application) {
     }.getOrNull()
 
     /** Avvia la tratta caricata: il drone decolla, va al primo punto e vola il percorso. */
+    /**
+     * Prima di volare ci si assicura che la telemetria stia arrivando. Se da un po' non arriva nessuna
+     * posizione gli ascoltatori si rifanno da capo: costa niente, e un volo senza telemetria è un volo
+     * senza quota, senza contatore dei punti e senza conto degli scatti.
+     */
+    private fun assicuraAscolto() {
+        val ferma = ultimaPosizioneMs.let { it == null || System.currentTimeMillis() - it > 8000 }
+        if (ascoltoProdotto && ferma) {
+            runCatching { KeyManager.getInstance().cancelListen(this) }
+            ascoltoProdotto = false
+        }
+        ascoltaProdotto()
+    }
+
     fun avviaMissione(al: (Boolean, String) -> Unit) {
+        if (!pilotaParrot) assicuraAscolto()
         if (pilotaParrot) { parrot.avviaMissione(al); return }
         val nome = nomeMissione ?: run { al(false, app.getString(R.string.prima_piano)); return }
         val percorso = percorsoCaricato
@@ -845,6 +929,9 @@ class DroneManager(private val app: Application) {
                 ricordaInizioVolo(idSessioneCorrente)
                 scattiAllAvvio = scattiDisponibili
                     ?: valore(CameraKey.KeyCameraStorageInfos)?.currentCameraStorageInfo?.availablePhotoCount
+                contaScatti.avvia(scattiAllAvvio)
+                registro.apri(idSessioneCorrente, "$nome · ${percorsoCaricato?.punti?.size ?: 0} punti · " +
+                    "${percorsoCaricato?.modoScatto?.name} · posti sulla scheda ${scattiAllAvvio ?: "?"}")
                 // riprendendo, i punti già volati restano fatti: il contatore continua da lì
                 _missione.value = _missione.value.copy(fase = FaseMissione.IN_VOLO,
                                                        raggiunto = scartiRipresa - 1, fermatoA = null,
@@ -853,6 +940,7 @@ class DroneManager(private val app: Application) {
                 al(true, app.getString(R.string.missione_avviata))
             }
             override fun onFailure(errore: IDJIError) {
+                registro.evento("avvio-fallito", errore.description())
                 al(false, app.getString(R.string.avvio_non_riuscito, errore.description()))
             }
         })
@@ -933,6 +1021,7 @@ class DroneManager(private val app: Application) {
     fun fermaMissione(al: (Boolean, String) -> Unit) {
         if (pilotaParrot) { parrot.fermaMissione(al); return }
         val nome = nomeMissione ?: run { al(false, app.getString(R.string.nessuna_missione)); return }
+        registro.evento("comando", "ferma")
         fermaScatto()
         WaypointMissionManager.getInstance().stopMission(nome, object : CommonCallbacks.CompletionCallback {
             override fun onSuccess() {
@@ -985,6 +1074,10 @@ class DroneManager(private val app: Application) {
         val gestore = WaypointMissionManager.getInstance()
         gestore.addWaylineExecutingInfoListener(object : WaylineExecutingInfoListener {
             override fun onWaylineExecutingInfoUpdate(info: WaylineExecutingInfo) {
+                if (info.currentWaypointIndex != ultimoIndiceSdk) {
+                    ultimoIndiceSdk = info.currentWaypointIndex
+                    registro.evento("sdk-indice", "waypoint ${info.currentWaypointIndex}")
+                }
                 val corrente = _missione.value
                 if (corrente.fase != FaseMissione.IN_VOLO) return
                 val dove = posizioneDrone()
@@ -1003,11 +1096,13 @@ class DroneManager(private val app: Application) {
                 if (info.currentWaypointIndex >= 0) assicuraScatto()
             }
             override fun onWaylineExecutingInterruptReasonUpdate(errore: IDJIError?) {
+                errore?.let { registro.evento("sdk-interruzione", it.description()) }
                 errore?.let { _missione.value = _missione.value.copy(messaggio = it.description(), problema = true) }
             }
         })
         gestore.addWaypointMissionExecuteStateListener(object : WaypointMissionExecuteStateListener {
             override fun onMissionStateUpdate(stato: WaypointMissionExecuteState?) {
+                registro.evento("sdk-stato", stato?.name ?: "null")
                 val corrente = _missione.value
                 when (stato) {
                     WaypointMissionExecuteState.EXECUTING -> {
@@ -1118,6 +1213,7 @@ class DroneManager(private val app: Application) {
         }
         if (scattoAcceso) return
         scattoAcceso = true
+        registro.evento("scatto-a-tempo", "avviato al waypoint ${locale + 1}")
         KeyManager.getInstance().performAction(KeyTools.createKey(CameraKey.KeyStartShootPhoto), EmptyMsg(),
             object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
                 override fun onSuccess(esito: EmptyMsg?) {
@@ -1175,6 +1271,7 @@ class DroneManager(private val app: Application) {
     private fun fermaScatto() {
         if (!scattoAcceso) return
         scattoAcceso = false
+        registro.evento("scatto-a-tempo", "fermato")
         KeyManager.getInstance().performAction(KeyTools.createKey(CameraKey.KeyStopShootPhoto), EmptyMsg(),
             object : CommonCallbacks.CompletionCallbackWithParam<EmptyMsg> {
                 override fun onSuccess(esito: EmptyMsg?) {}
@@ -1183,6 +1280,7 @@ class DroneManager(private val app: Application) {
     }
 
     private fun avvisaCamera(errore: IDJIError) {
+        registro.evento("camera-errore", errore.description())
         _missione.value = _missione.value.copy(
             messaggio = app.getString(R.string.scatto_non_avviato, errore.description()), problema = true)
     }

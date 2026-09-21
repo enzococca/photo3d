@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="export" path="export/" />
     <cache-path name="aggiornamenti" path="aggiornamenti/" />
+    <files-path name="voli" path="voli/" />
 </paths>

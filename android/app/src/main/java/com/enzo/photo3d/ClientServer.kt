@@ -130,6 +130,11 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
         }
     }
 
+    /** Un registro di volo (la scatola nera in CSV) nella cartella della sessione sul computer. */
+    fun inviaRegistro(idSessione: String, nome: String, dati: ByteArray) {
+        esegui(apri("PUT", "/api/sessions/$idSessione/registri/$nome", "text/csv"), dati)
+    }
+
     /** Tutte le sessioni che il server conosce, da qualunque dispositivo: la risposta grezza. */
     fun sessioni(): org.json.JSONArray = org.json.JSONArray(esegui(apri("GET", "/api/sessions")))
 

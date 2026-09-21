@@ -100,6 +100,10 @@ class InstallBody(BaseModel):
     soloScarica: bool = False
 
 
+# i registri di volo dell'app Android: volo-AAAAMMGG-HHMMSS.csv, e nient'altro
+REGISTRO_NAME_RE = re.compile(r"^volo-\d{8}-\d{6}\.csv$")
+
+
 def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings) -> FastAPI:
     app = FastAPI(title="photo3d-server", version=VERSION)
 
@@ -316,6 +320,28 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         except InvalidPhotoName:
             raise HTTPException(status_code=400, detail="Nome file non valido")
         return {"filename": filename, "byteCount": size}
+
+    @app.put("/api/sessions/{session_id}/registri/{nome}")
+    async def carica_registro_di_volo(session_id: str, nome: str, request: Request) -> dict:
+        """La scatola nera del volo (un CSV che l'app Android scrive a ogni missione) arriva insieme
+        alle foto e resta nella cartella della sessione, in `registri/`: quando sul campo qualcosa non
+        torna — un contatore fermo, una quota che non si vede — è lì che si va a guardare."""
+        if not REGISTRO_NAME_RE.match(nome):
+            raise HTTPException(status_code=400, detail="Nome del registro non valido")
+        st = _status_or_404(session_id)
+        dati = await request.body()
+        if len(dati) > 8 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Registro troppo grande")
+        cartella = Path(st["directory"]) / "registri"
+        cartella.mkdir(exist_ok=True)
+        (cartella / nome).write_bytes(dati)
+        return {"nome": nome, "byte": len(dati)}
+
+    @app.get("/api/sessions/{session_id}/registri")
+    def elenco_registri_di_volo(session_id: str) -> list:
+        st = _status_or_404(session_id)
+        cartella = Path(st["directory"]) / "registri"
+        return [{"nome": f.name, "byte": f.stat().st_size} for f in sorted(cartella.glob("volo-*.csv"))] if cartella.is_dir() else []
 
     @app.get("/api/sessions/{session_id}/masks/{filename}")
     def mask_preview(session_id: str, filename: str) -> Response:

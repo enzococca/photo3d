@@ -212,6 +212,12 @@
     <string name="sessione_server_riga">%1$d foto · %2$s · %3$s</string>
     <string name="foto_sul_computer">Le %1$d foto di questa sessione stanno sul computer: qui non servono per vedere il modello, segnare i GCP o condividere.</string>
     <string name="rielabora">Rielabora sul computer</string>
+    <string name="quote_spostate">Quota cambiata dal telefono: tutte le quote del terreno spostate di %1$+d m.</string>
+    <string name="quote_rifatte">Passo cambiato dal telefono: %1$d punti rifatti, ognuno con la sua quota dal terreno del piano.</string>
+    <string name="quote_rifatte_in_parte">Passo cambiato dal telefono: %1$d punti rifatti; per %2$d il terreno del piano non arriva, e la quota è quella della rotta lì accanto.</string>
+    <string name="quote_bloccate_speciali">Questo blocco ha punti speciali: altezza e sovrapposizione restano quelle del piano (si cambiano dal pianificatore). Inclinazione, velocità e modo di scatto valgono.</string>
+    <string name="condividi_registro">Condividi il registro dell\'ultimo volo</string>
+    <string name="nessun_registro">Nessun registro di volo: se ne scrive uno a ogni missione avviata.</string>
     <string name="vedi_modello">Vedi il modello</string>
     <string name="stato_riga">Sul Mac: %1$s</string>
     <string name="stato_creata">sessione creata</string>

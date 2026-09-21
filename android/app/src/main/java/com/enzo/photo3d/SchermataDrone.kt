@@ -106,6 +106,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val testoNessunPianoServer = stringResource(R.string.nessun_piano_server)
     val testoPianoRicordato = stringResource(R.string.piano_ricordato)
     val testoPianoDimenticato = stringResource(R.string.piano_dimenticato)
+    val testoNessunRegistro = stringResource(R.string.nessun_registro)
     val nomeSessione = remember { vm.archivio.carica(idSessione)?.nome ?: "piano" }
     // i piani disegnati sul computer col pianificatore del server
     var pianiServer by remember { mutableStateOf<List<PianoServer>?>(null) }
@@ -213,7 +214,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     )
 
     /** Il percorso che si sta per volare: il blocco importato scelto, coi valori dei campi, o la griglia. */
-    fun percorsoAttuale(): Percorso? {
+    fun percorsoAttuale(): Pair<Percorso?, Regolazione> {
         val base = importati.getOrNull(scelto)
         if (base != null) {
             val quota = numero(altezza, base.quota)
@@ -223,20 +224,14 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 false -> null
                 null -> base.poi
             }
-            // Se il piano segue il terreno ogni punto ha la SUA quota: i punti non si toccano (né si
-            // infittiscono) e la quota nominale resta quella del piano, altrimenti le quote non
-            // combacerebbero più coi punti e il drone volerebbe piatto, o peggio alle quote sbagliate.
-            // …e lo stesso coi punti speciali: i loro waypoint sono contati, toccarne uno li scombina.
-            if (base.quote != null || base.soste != null) {
-                return base.copy(inclinazione = inclinazione.toDouble(), velocita = numero(velocita, 5.0),
-                                 modoScatto = modo, intervalloMinimo = camera.intervalloMinimo(altaRisoluzione),
-                                 poi = poi)
-            }
-            return base.copy(quota = quota, inclinazione = inclinazione.toDouble(), velocita = numero(velocita, 5.0),
-                             passoFoto = passo, modoScatto = modo, intervalloMinimo = camera.intervalloMinimo(altaRisoluzione),
-                             poi = poi, punti = if (modo == ModoScatto.PER_PUNTO) densifica(base.punti, passo) else base.punti)
+            // Quota e passo dei campi valgono anche se il piano segue il terreno: le quote per punto si
+            // spostano o si rifanno sul terreno che il piano porta con sé (prima venivano ignorate in
+            // silenzio). Solo coi punti speciali restano quelle del piano, e sotto i campi lo si dice.
+            val (regolato, esito) = regolaImportato(base, quota, passo, modo, terrenoPiano)
+            return regolato.copy(inclinazione = inclinazione.toDouble(), velocita = numero(velocita, 5.0),
+                                 intervalloMinimo = camera.intervalloMinimo(altaRisoluzione), poi = poi) to esito
         }
-        return piano()?.percorso(modo, camera.intervalloMinimo(altaRisoluzione))
+        return piano()?.percorso(modo, camera.intervalloMinimo(altaRisoluzione)) to Regolazione.Libera
     }
 
     // quando si sceglie un blocco importato, i campi prendono i suoi valori e la mappa va lì
@@ -296,7 +291,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         }
     }
 
-    val percorso = percorsoAttuale()
+    val (percorso, regolazione) = percorsoAttuale()
     val tratte = percorso?.tratte(minutiPerBatteria) ?: emptyList()
 
     // La voce e i suoni: chi pilota guarda il drone, non lo schermo
@@ -566,6 +561,19 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     }, testoCondividiPiano))
                 }) { Text(stringResource(R.string.esporta_kmz)) }
             }
+            // La scatola nera dell'ultimo volo: se sul campo qualcosa non torna, questo file dice che cosa
+            // ha mandato il drone e che cosa ha deciso l'app, secondo per secondo. Va anche al computer
+            // insieme alle foto; da qui lo si manda a mano quando le foto non si inviano.
+            TextButton(onClick = {
+                val ultimo = vm.drone.registro.ultimo()
+                if (ultimo == null) { messaggio = testoNessunRegistro; return@TextButton }
+                val uri = FileProvider.getUriForFile(contesto, "com.enzo.photo3d.files", ultimo)
+                contesto.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                    type = "text/csv"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }, null))
+            }) { Text(stringResource(R.string.condividi_registro)) }
             // l'esito di «Piano dal server» e dell'importazione si legge qui, sotto i pulsanti: in fondo
             // alla schermata non lo vedeva nessuno e sembrava che il pulsante non facesse nulla
             messaggio?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -601,6 +609,19 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                         Text(stringResource(R.string.punti_speciali_nel_piano, p.puntiSpeciali,
                                             p.quotaMinima.roundToInt()),
                              style = MaterialTheme.typography.bodySmall)
+                    }
+                    // che cosa hanno fatto altezza e sovrapposizione dei campi a questo blocco: prima, su un
+                    // piano che segue il terreno, non facevano niente e non lo diceva nessuno
+                    when (val r = regolazione) {
+                        is Regolazione.Spostate -> Text(stringResource(R.string.quote_spostate, r.delta.roundToInt()),
+                                                        style = MaterialTheme.typography.bodySmall)
+                        is Regolazione.Rifatte -> Text(
+                            if (r.senzaSuolo == 0) stringResource(R.string.quote_rifatte, r.punti)
+                            else stringResource(R.string.quote_rifatte_in_parte, r.punti, r.senzaSuolo),
+                            style = MaterialTheme.typography.bodySmall)
+                        Regolazione.BloccataDaiPuntiSpeciali -> Text(stringResource(R.string.quote_bloccate_speciali),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Regolazione.Libera -> {}
                     }
                 }
                 if (scelto >= 0) {

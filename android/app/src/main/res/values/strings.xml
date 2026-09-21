@@ -212,6 +212,12 @@
     <string name="sessione_server_riga">%1$d photos · %2$s · %3$s</string>
     <string name="foto_sul_computer">The %1$d photos of this session are on the computer: they are not needed here to view the model, mark GCPs or share.</string>
     <string name="rielabora">Reprocess on the computer</string>
+    <string name="quote_spostate">Height changed on the phone: all terrain heights shifted by %1$+d m.</string>
+    <string name="quote_rifatte">Spacing changed on the phone: %1$d points rebuilt, each with its height from the plan\'s terrain.</string>
+    <string name="quote_rifatte_in_parte">Spacing changed on the phone: %1$d points rebuilt; for %2$d the plan\'s terrain does not reach, and the height is that of the route next to them.</string>
+    <string name="quote_bloccate_speciali">This block has special points: height and overlap stay those of the plan (change them in the planner). Tilt, speed and shooting mode apply.</string>
+    <string name="condividi_registro">Share the last flight\'s log</string>
+    <string name="nessun_registro">No flight log yet: one is written at every mission start.</string>
     <string name="vedi_modello">View the model</string>
     <string name="stato_riga">On the Mac: %1$s</string>
     <string name="stato_creata">session created</string>

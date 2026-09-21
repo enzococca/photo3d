@@ -43,7 +43,30 @@ fun indiceRaggiunto(punti: List<PuntoVolo>, dove: PuntoVolo, raggiunto: Int,
         val d = distanzaMetri(punti[i], dove)
         if (d < minima) { minima = d; nuovo = i }
     }
-    return if (minima <= tolleranzaMetri) nuovo else raggiunto
+    return if (minima <= tolleranzaDelPunto(punti, nuovo, tolleranzaMetri)) nuovo else raggiunto
+}
+
+/**
+ * Quanto vicino bisogna passare a un waypoint per dirlo raggiunto. Venticinque metri vanno bene fra le
+ * svolte di una griglia, ma scattando per punto i waypoint stanno a otto-dieci metri: con venticinque
+ * il contatore correva tre punti avanti al drone. Qui è poco più di metà della distanza dal vicino, mai
+ * meno di quattro metri (il GPS, e un aggiornamento al secondo a cinque metri al secondo).
+ */
+fun tolleranzaDelPunto(punti: List<PuntoVolo>, i: Int, massima: Double = 25.0): Double {
+    if (i !in punti.indices) return massima
+    val vicini = listOfNotNull(punti.getOrNull(i - 1), punti.getOrNull(i + 1)).map { distanzaMetri(it, punti[i]) }
+    val piuVicino = vicini.minOrNull() ?: return massima
+    return (piuVicino * 0.6).coerceIn(4.0, massima)
+}
+
+/**
+ * Il PRIMO waypoint è raggiunto solo se il drone è anche alla sua quota. Decollando a due passi
+ * dall'inizio della rotta la posizione lo dava per raggiunto da terra, e lo scatto a tempo partiva
+ * «da subito», in salita, invece che sul primo punto.
+ */
+fun primoPuntoInQuota(quotaDrone: Double?, quotaDelPunto: Double): Boolean {
+    if (quotaDrone == null) return true                     // la quota non arriva: ci si fida della posizione
+    return kotlin.math.abs(quotaDrone - quotaDelPunto) <= maxOf(4.0, quotaDelPunto * 0.15)
 }
 
 /**
@@ -114,3 +137,32 @@ fun tempoVolo(secondi: Int?): String =
 /** Lo stato del ritorno a casa dell'SDK (FCGoHomeState): fermo solo in IDLE, COMPLETED o UNKNOWN. */
 fun rientroInCorso(stato: String?): Boolean =
     stato != null && stato !in setOf("IDLE", "COMPLETED", "UNKNOWN")
+
+
+/**
+ * Gli scatti fatti in volo, contati in due modi e presi dal più alto.
+ *
+ * La camera annuncia ogni file nuovo (`KeyNewlyGeneratedMediaFile`): è il conto giusto, uno scatto un
+ * evento. I posti rimasti sulla scheda invece sono una stima che la camera aggiorna quando vuole: in
+ * campo il contatore restava a «1» per tutto il volo (2026-09-21). Si tengono tutti e due, perché su
+ * qualche drone l'annuncio dei file potrebbe non arrivare.
+ */
+class ContaScatti {
+    /** Gli scatti contati dagli annunci della camera. */
+    var daiFile = 0
+        private set
+    private var postiAllAvvio: Int? = null
+    private var postiAdesso: Int? = null
+
+    fun avvia(postiSullaScheda: Int?) { daiFile = 0; postiAllAvvio = postiSullaScheda; postiAdesso = postiSullaScheda }
+
+    /** Un file nuovo sulla scheda: conta se è una foto (il RAW accanto al JPEG no, i video no). */
+    fun fileNuovo(tipo: String?) { if (tipo == null || tipo.uppercase() in FOTO) daiFile++ }
+
+    fun posti(restano: Int?) { if (restano != null && restano >= 0) { postiAdesso = restano; if (postiAllAvvio == null) postiAllAvvio = restano } }
+
+    val dallaScheda: Int get() = ((postiAllAvvio ?: 0) - (postiAdesso ?: postiAllAvvio ?: 0)).coerceAtLeast(0)
+    val fatti: Int get() = maxOf(daiFile, dallaScheda)
+
+    private companion object { val FOTO = setOf("JPEG", "PANORAMA", "UNKNOWN") }
+}

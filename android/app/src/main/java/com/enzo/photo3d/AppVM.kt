@@ -198,6 +198,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
                         riga = app.getString(R.string.invio_foto_riga, i + 1, s.foto.size,
                                              megabyte(file.length()), megabyte(file.length())))
                 }
+                // i registri dei voli di questa sessione vanno col resto: mai un motivo per far fallire l'invio
+                runCatching { drone.registro.della(s.id).forEach { f -> c.inviaRegistro(s.id, f.name, f.readBytes()) } }
                 c.chiudi(s.id, s.foto.size)
                 s.stato = "uploaded"
                 archivio.salva(s)

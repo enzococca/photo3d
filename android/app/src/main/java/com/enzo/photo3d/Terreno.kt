@@ -125,3 +125,72 @@ fun riportaAlDecollo(p: Percorso, terreno: TerrenoDelPiano?, qui: PuntoVolo?): P
     if (p.quotePiane && nuove == quote) return p to CorrezioneDecollo.NonServe
     return p.copy(quote = nuove) to CorrezioneDecollo.Fatta(scarto, distanza)
 }
+
+
+// ------------------------------------------------------------------ i parametri cambiati sul telefono
+
+/** Che cosa è successo applicando quota e sovrapposizione del telefono a un blocco importato: va detto. */
+sealed interface Regolazione {
+    /** Volo a quota fissa e senza punti speciali: quota e passo sono quelli dei campi, senza altro da dire. */
+    data object Libera : Regolazione
+    /** Le quote che seguono il terreno sono state tutte alzate o abbassate di `delta` metri. */
+    data class Spostate(val delta: Double) : Regolazione
+    /** I punti sono cambiati (altro passo, altro modo): le quote sono state rifatte sul terreno del piano. */
+    data class Rifatte(val punti: Int, val senzaSuolo: Int) : Regolazione
+    /** Il blocco ha punti speciali: i suoi waypoint sono contati, quota e passo restano quelli del piano. */
+    data object BloccataDaiPuntiSpeciali : Regolazione
+}
+
+/** La quota lungo la rotta originale nel punto più vicino a `p`: interpolata fra i due waypoint del tratto. */
+internal fun quotaLungoLaRotta(base: Percorso, p: PuntoVolo): Double {
+    val quote = base.quoteValide ?: return base.quota
+    if (base.punti.size < 2) return quote.firstOrNull() ?: base.quota
+    var migliore = Double.MAX_VALUE
+    var quota = quote[0]
+    for (i in 0 until base.punti.lastIndex) {
+        val (t, d) = proietta(p, base.punti[i], base.punti[i + 1])
+        if (d < migliore) { migliore = d; quota = quote[i] + (quote[i + 1] - quote[i]) * t.coerceIn(0.0, 1.0) }
+    }
+    return quota
+}
+
+/**
+ * Il blocco importato coi parametri scelti sul telefono.
+ *
+ * Prima, se il piano seguiva il terreno, altezza e sovrapposizione dei campi venivano IGNORATE in
+ * silenzio: «cambio i parametri e il risultato resta quello caricato dal server» (campo, 2026-09-21).
+ * Era prudenza — le quote per punto valgono solo per QUEI punti — ma il telefono ha quel che serve
+ * per fare le cose per bene: cambiando la quota, tutte le quote si spostano di altrettanto (la
+ * distanza dal suolo cambia ovunque allo stesso modo); cambiando il passo i punti si rifanno, e ogni
+ * punto nuovo prende la sua quota dal terreno che il piano si porta dietro (o, dove il terreno manca,
+ * da quella della rotta originale lì accanto). Coi punti speciali invece non si tocca niente, e lo si dice.
+ */
+fun regolaImportato(base: Percorso, quota: Double, passo: Double, modo: ModoScatto,
+                    terreno: TerrenoDelPiano?): Pair<Percorso, Regolazione> {
+    if (base.sosteValide != null) return base.copy(modoScatto = modo) to Regolazione.BloccataDaiPuntiSpeciali
+    val quote = base.quoteValide
+    if (quote == null || !base.segueTerreno) {
+        return base.copy(quota = quota, passoFoto = passo, modoScatto = modo,
+                         punti = if (modo == ModoScatto.PER_PUNTO) densifica(base.punti, passo) else base.punti) to Regolazione.Libera
+    }
+    val delta = quota - base.quota
+    // i punti si rifanno solo se il passo è davvero un altro: quelli del server hanno già il loro
+    val tratti = (0 until base.punti.lastIndex).map { distanzaMetri(base.punti[it], base.punti[it + 1]) }.sorted()
+    val passoDelPiano = tratti.getOrNull(tratti.size / 2) ?: passo
+    val stessoPasso = modo != ModoScatto.PER_PUNTO || kotlin.math.abs(passo - passoDelPiano) <= passoDelPiano * 0.15
+    if (stessoPasso) {
+        val nuove = quote.map { (it + delta).coerceIn(10.0, 500.0) }
+        return base.copy(quota = quota, passoFoto = passo, modoScatto = modo, quote = nuove) to
+            (if (kotlin.math.abs(delta) < 0.5) Regolazione.Libera else Regolazione.Spostate(delta))
+    }
+    val punti = densifica(semplifica(base.punti, 1.0), passo)
+    var senzaSuolo = 0
+    val nuove = punti.map { p ->
+        val suolo = terreno?.suolo(p)
+        val q = if (suolo != null && terreno != null) quota + (suolo - terreno.suoloRiferimento)
+                else { senzaSuolo++; quotaLungoLaRotta(base, p) + delta }
+        q.coerceIn(10.0, 500.0)
+    }
+    return base.copy(quota = quota, passoFoto = passo, modoScatto = modo, punti = punti, quote = nuove,
+                     scattiDichiarati = null) to Regolazione.Rifatte(punti.size, senzaSuolo)
+}

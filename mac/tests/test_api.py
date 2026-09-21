@@ -432,3 +432,24 @@ def test_nuvola_ply_servita_e_confinata(client, storage):
     (storage.metashape_dir(SID) / "pointcloud.ply").unlink()
     storage.update(SID, outputs={"pointCloud": "/etc/hosts"})
     assert client.get(f"/api/sessions/{SID}/pointcloud.ply").status_code == 404
+
+
+# ---- la scatola nera del volo
+
+def test_il_registro_del_volo_arriva_nella_cartella_della_sessione(client, storage):
+    client.post("/api/sessions", json=BODY)
+    csv = b"ms;tipo;fase\n0;avvio;\n1000;stato;IN_VOLO\n"
+    r = client.put(f"/api/sessions/{SID}/registri/volo-20260921-101500.csv", content=csv, headers={"Content-Type": "text/csv"})
+    assert r.status_code == 200 and r.json() == {"nome": "volo-20260921-101500.csv", "byte": len(csv)}
+    from pathlib import Path
+    assert (Path(storage.status(SID)["directory"]) / "registri" / "volo-20260921-101500.csv").read_bytes() == csv
+    assert client.get(f"/api/sessions/{SID}/registri").json() == [{"nome": "volo-20260921-101500.csv", "byte": len(csv)}]
+    # non è una foto: il conto delle foto della sessione non cambia
+    assert client.get(f"/api/sessions/{SID}").json()["photoCount"] == 0
+
+
+def test_un_registro_con_un_nome_strano_non_si_scrive(client):
+    client.post("/api/sessions", json=BODY)
+    for nome in ("../session.json", "volo.csv", "volo-20260921-101500.csv.exe", "foto.jpg"):
+        assert client.put(f"/api/sessions/{SID}/registri/{nome}", content=b"x").status_code in (400, 404, 405)
+    assert client.put("/api/sessions/nope/registri/volo-20260921-101500.csv", content=b"x").status_code == 404
