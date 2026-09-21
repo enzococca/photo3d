@@ -1346,15 +1346,30 @@ class DroneManager(private val app: Application) {
         val gestore = MediaDataCenter.getInstance().mediaManager
         // enable() prima di leggere la scheda: senza, la lettura a volte torna vuota. Se fallisce si
         // prosegue lo stesso, perché fallisce spesso anche nell'esempio di DJI (issue #377).
+        // Dove cercare: prima la memoria su cui la camera sta salvando, poi l'altra. Il Mini 4 Pro senza
+        // microSD (o con la scheda piena) scrive nei suoi 2 GB interni: l'app guardava solo la scheda,
+        // trovava zero foto e diceva «nessuna foto», mentre QuickTransfer le vedeva (campo, 2026-09-21:
+        // «posti sulla scheda 124» nel registro del volo era la memoria interna).
+        val attuale = valore(CameraKey.KeyCameraStorageLocation)
+        val memorie = memorieDaProvare(attuale?.name)
+        if (!registro.aperto) registro.apri(idSessione, "scarico delle foto · la camera salva su ${attuale?.name ?: "?"}")
         gestore.enable(object : CommonCallbacks.CompletionCallback {
-            override fun onSuccess() { elencaFoto(gestore, destinazione, idSessione, daQuando, riepilogo, al) }
-            override fun onFailure(errore: IDJIError) { elencaFoto(gestore, destinazione, idSessione, daQuando, riepilogo, al) }
+            override fun onSuccess() { elencaFoto(gestore, destinazione, idSessione, daQuando, riepilogo, al, memorie) }
+            override fun onFailure(errore: IDJIError) {
+                registro.evento("scarico", "enable fallito: ${errore.description()}")
+                elencaFoto(gestore, destinazione, idSessione, daQuando, riepilogo, al, memorie)
+            }
         })
     }
 
     private fun elencaFoto(gestore: dji.v5.manager.interfaces.IMediaManager, destinazione: File,
                            idSessione: String?, daQuando: Long?, riepilogo: (SceltaFoto) -> Unit,
-                           al: (Int) -> Unit) {
+                           al: (Int) -> Unit, memorie: List<String> = listOf("SDCARD"), quale: Int = 0) {
+        val memoria = memorie.getOrElse(quale) { "SDCARD" }
+        runCatching {
+            gestore.setMediaFileDataSource(dji.v5.manager.datacenter.media.MediaFileListDataSource.Builder()
+                .setLocation(dji.sdk.keyvalue.value.camera.CameraStorageLocation.valueOf(memoria)).build())
+        }.onFailure { registro.evento("scarico", "memoria $memoria non impostata: ${it.message}") }
         gestore.pullMediaFileListFromCamera(
             PullMediaFileListParam.Builder()
                 .mediaFileIndex(-1).count(-1)
@@ -1364,6 +1379,12 @@ class DroneManager(private val app: Application) {
                 override fun onSuccess() {
                     destinazione.mkdirs()
                     val sulla = gestore.mediaFileListData.data.filter { it.fileType == MediaFileType.JPEG }
+                    registro.evento("scarico", "$memoria: ${sulla.size} JPEG")
+                    // niente qui: si guarda nell'altra memoria prima di dire «nessuna foto»
+                    if (sulla.isEmpty() && quale + 1 < memorie.size) {
+                        elencaFoto(gestore, destinazione, idSessione, daQuando, riepilogo, al, memorie, quale + 1)
+                        return
+                    }
                     val descritte = sulla.map { f ->
                         val d = f.date
                         FotoDrone(f.fileName, f.fileSize,
@@ -1376,11 +1397,20 @@ class DroneManager(private val app: Application) {
                             File(destinazione, foto.nome).let { it.isFile && it.length() == foto.byte }
                     }, scattiDelVolo = if (soloVoloCorrente) scattiDelVolo(idSessione) else 0)
                     riepilogo(scelta)
+                    registro.evento("scarico", "da prendere ${scelta.daPrendere.size}, già prese ${scelta.giaPrese}, " +
+                        "più vecchie ${scelta.piuVecchie}, senza data ${scelta.senzaData}, ripiego ${scelta.preseTutte}, " +
+                        "dal ${daQuando ?: "-"}, scatti del volo ${if (soloVoloCorrente) scattiDelVolo(idSessione) else 0}")
                     val nomi = scelta.daPrendere.map { it.nome }.toSet()
                     scarica(sulla.filter { it.fileName in nomi }, destinazione, idSessione, al)
                 }
                 override fun onFailure(errore: IDJIError) {
+                    registro.evento("scarico", "$memoria: lettura fallita: ${errore.description()}")
+                    if (quale + 1 < memorie.size) {
+                        elencaFoto(gestore, destinazione, idSessione, daQuando, riepilogo, al, memorie, quale + 1)
+                        return
+                    }
                     _stato.value = StatoDrone.Errore(app.getString(R.string.lettura_scheda_fallita, errore.description()))
+                    registro.chiudi("scarico fallito")
                     al(0)
                 }
             })
@@ -1393,10 +1423,19 @@ class DroneManager(private val app: Application) {
      */
     private fun scarica(elenco: List<MediaFile>, destinazione: File, idSessione: String?, al: (Int) -> Unit) {
         destinazione.mkdirs()
-        if (elenco.isEmpty()) { _scarico.value = null; al(0); return }
+        if (elenco.isEmpty()) {
+            _scarico.value = null
+            if (_missione.value.fase != FaseMissione.IN_VOLO) registro.chiudi("niente da scaricare")
+            al(0); return
+        }
         var riuscite = 0
         fun prossima(i: Int) {
-            if (i >= elenco.size || scaricoAnnullato) { _scarico.value = null; al(riuscite); return }
+            if (i >= elenco.size || scaricoAnnullato) {
+                _scarico.value = null
+                registro.evento("scarico", "scaricate $riuscite di ${elenco.size}" + if (scaricoAnnullato) " (annullato)" else "")
+                if (_missione.value.fase != FaseMissione.IN_VOLO) registro.chiudi("scarico finito")
+                al(riuscite); return
+            }
             _scarico.value = i to elenco.size
             val file = elenco[i]
             val uscita = File(destinazione, file.fileName)

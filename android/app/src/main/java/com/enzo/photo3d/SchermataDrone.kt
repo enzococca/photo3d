@@ -1137,6 +1137,18 @@ private fun VistaVolo(drone: DroneManager, collegato: Boolean, missione: StatoMi
             } else {
                 VideoDrone(drone, Modifier.fillMaxSize())
             }
+            // I numeri che servono con gli occhi sull'immagine stanno SULL'immagine: nella riga sopra, che
+            // scorre, la quota c'era ma chi pilota guardando il video non la vedeva (campo, 2026-09-21).
+            Row(Modifier.align(Alignment.BottomStart).padding(6.dp)
+                    .background(Color(0x99000000), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("↑ " + (t.quota?.let { String.format(Locale.getDefault(), "%.1f m", it) } ?: nd),
+                     style = MaterialTheme.typography.titleMedium, color = Color.White)
+                Text("↔ " + (t.distanza?.let { "${it.roundToInt()} m" } ?: nd), color = Color.White)
+                Text(t.velocita?.let { String.format(Locale.getDefault(), "%.1f m/s", it) } ?: nd, color = Color.White)
+                Text(t.batteria?.let { "$it%" } ?: nd, color = if ((t.batteria ?: 100) <= 25) Color(0xFFFF6E6E) else Color.White)
+                Text("◉ " + (if (scattiTratta > 0) "${missione.scatti}/$scattiTratta" else "${missione.scatti}"), color = Color.White)
+            }
             if (t.rientro) {
                 Text(stringResource(R.string.vv_in_rientro), color = Color.Yellow,
                      style = MaterialTheme.typography.titleMedium,

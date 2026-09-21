@@ -61,3 +61,12 @@ fun scegliFoto(tutte: List<FotoDrone>, daQuando: Long?, giaPresa: (FotoDrone) ->
     if (tenute.isEmpty()) return ripiego()
     return SceltaFoto(tenute, giaPrese, nuove.size - tenute.size, tenute.count { it.quando == null })
 }
+
+
+/**
+ * In che ordine cercare le foto nel drone: prima la memoria su cui la camera sta salvando, poi l'altra.
+ * Il Mini 4 Pro ha la microSD e due giga interni; senza scheda scrive dentro, e chi guarda solo la
+ * scheda trova zero foto.
+ */
+fun memorieDaProvare(attuale: String?): List<String> =
+    (listOfNotNull(attuale?.takeIf { it == "SDCARD" || it == "INTERNAL" }) + listOf("SDCARD", "INTERNAL")).distinct()

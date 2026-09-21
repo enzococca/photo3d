@@ -44,8 +44,10 @@ data class Sessione(
         const val OGGETTO = "oggetto"
         const val DRONE = "drone"
 
+        /** L'ora in UTC, come dice la «Z» in fondo. Senza il fuso era l'ora LOCALE con la Z attaccata: il
+         *  computer la leggeva due ore avanti, e la cartella della sessione prendeva un'ora mai esistita. */
         fun iso(d: Date): String =
-            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).format(d)
+            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(d)
 
         fun da(j: JSONObject): Sessione = Sessione(
             id = j.getString("id"),

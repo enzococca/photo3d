@@ -26,6 +26,31 @@ class VoloDiProvaTest {
     }
 
     @Test
+    fun `se la camera annuncia i file valgono quelli, non la stima dei posti sulla scheda`() {
+        // Dal registro del volo del 2026-09-21: 31 file annunciati e 31 foto arrivate al computer, ma i
+        // posti sulla scheda erano scesi di 44 (è una stima in byte). Prendendo il più alto si leggeva 44.
+        val c = ContaScatti(); c.avvia(124)
+        repeat(31) { c.fileNuovo("JPEG") }
+        c.posti(80)
+        assertEquals(44, c.dallaScheda)
+        assertEquals(31, c.fatti)
+    }
+
+    @Test
+    fun `le foto si cercano prima dove la camera le salva, poi nell'altra memoria`() {
+        assertEquals(listOf("INTERNAL", "SDCARD"), memorieDaProvare("INTERNAL"))     // senza microSD il Mini 4 Pro scrive dentro
+        assertEquals(listOf("SDCARD", "INTERNAL"), memorieDaProvare("SDCARD"))
+        assertEquals(listOf("SDCARD", "INTERNAL"), memorieDaProvare(null))
+        assertEquals(listOf("SDCARD", "INTERNAL"), memorieDaProvare("UNKNOWN"))
+    }
+
+    @Test
+    fun `l'ora della sessione e in UTC, come dice la Z`() {
+        // 2026-09-21 07:52:24 UTC, qualunque sia il fuso del telefono: prima usciva l'ora locale con la Z attaccata
+        assertEquals("2026-09-21T07:52:24Z", Sessione.iso(java.util.Date(1789977144000L)))
+    }
+
+    @Test
     fun `il RAW accanto al JPEG e i video non sono scatti in piu`() {
         val c = ContaScatti(); c.avvia(100)
         listOf("JPEG", "DNG", "JPEG", "DNG", "MP4").forEach { c.fileNuovo(it) }

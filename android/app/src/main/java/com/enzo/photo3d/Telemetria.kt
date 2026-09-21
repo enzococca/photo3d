@@ -162,7 +162,12 @@ class ContaScatti {
     fun posti(restano: Int?) { if (restano != null && restano >= 0) { postiAdesso = restano; if (postiAllAvvio == null) postiAllAvvio = restano } }
 
     val dallaScheda: Int get() = ((postiAllAvvio ?: 0) - (postiAdesso ?: postiAllAvvio ?: 0)).coerceAtLeast(0)
-    val fatti: Int get() = maxOf(daiFile, dallaScheda)
+    /**
+     * Se la camera annuncia i file valgono quelli: nel volo del 2026-09-21 erano 31, come le foto
+     * arrivate al computer, mentre i posti sulla scheda ne davano 44 (è una stima in byte, non un conto).
+     * I posti sulla scheda restano il ripiego per i droni che i file non li annunciano.
+     */
+    val fatti: Int get() = if (daiFile > 0) daiFile else dallaScheda
 
     private companion object { val FOTO = setOf("JPEG", "PANORAMA", "UNKNOWN") }
 }
