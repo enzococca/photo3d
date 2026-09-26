@@ -63,6 +63,8 @@
 "The port is already in use: change it, or close the other server." = "The port is already in use: change it, or close the other server.";
 "The server did not answer" = "The server did not answer";
 "The server exited with code %d." = "The server exited with code %d.";
+"Port %d is already in use by another program (pid %d). Change the port, or close that program." = "Port %d is already in use by another program (pid %d). Change the port, or close that program.";
+"The server could not start (code 3): port %d was probably taken. Press Start again: a leftover server of the app is closed automatically." = "The server could not start (code 3): port %d was probably taken. Press Start again: a leftover server of the app is closed automatically.";
 "The tunnel closed (code %d). Check the log below." = "The tunnel closed (code %d). Check the log below.";
 "Where to save the photos" = "Where to save the photos";
 "cloudflared is missing: install it with “brew install cloudflared”." = "cloudflared is missing: install it with “brew install cloudflared”.";

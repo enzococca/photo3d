@@ -21,6 +21,8 @@ final class ServerController {
     var isRunning: Bool { status == .running || status == .starting }
 
     private var process: Process?
+    /// Il server appena fermato: il prossimo avvio aspetta che sia uscito davvero.
+    private var precedente: Process?
     private let environment: PythonEnvironment
 
     init(environment: PythonEnvironment) {
@@ -47,6 +49,7 @@ final class ServerController {
     /// macOS chiede il permesso per i volumi esterni: se non è concesso, qualunque lettura resta
     /// appesa (e il server figlio si pianterebbe in silenzio). Meglio scoprirlo qui e dirlo chiaro.
     private func startChecked(root: URL, port: Int, uv: URL?) async {
+        guard await portaLibera(port) else { return }
         let path = root.path
         // La sonda vive in un Task SGANCIATO e corre contro il timeout via continuation:
         // un TaskGroup qui non funziona, perché aspetterebbe anche il figlio rimasto appeso
@@ -129,12 +132,19 @@ final class ServerController {
         process.terminationHandler = { [weak self] proc in
             Task { @MainActor in
                 guard let self else { return }
+                // L'addio di un server già sostituito (fermato mentre partiva il nuovo) non deve
+                // toccare quello nuovo: azzerargli il riferimento lo lasciava orfano sulla porta,
+                // e ogni avvio dopo moriva col codice 3 (successo davvero, il 25/9).
+                guard self.process === proc else {
+                    AppLog.write("server precedente terminato: codice \(proc.terminationStatus)")
+                    return
+                }
                 self.process = nil
                 AppLog.write("server terminato: codice \(proc.terminationStatus)")
                 if case .failed = self.status { return }
                 self.status = proc.terminationStatus == 0 || proc.terminationReason == .uncaughtSignal
                     ? .stopped
-                    : .failed(String(format: String(localized: "The server exited with code %d."), proc.terminationStatus))
+                    : .failed(self.spiegazione(codice: proc.terminationStatus, porta: port))
             }
         }
         AppLog.write("server start: \(eseguibile) \(arguments.joined(separator: " "))")
@@ -148,10 +158,59 @@ final class ServerController {
     }
 
     func stop() {
+        if let p = process, p.isRunning { precedente = p }
         process?.terminate()
         process = nil
         status = .stopped
         addresses = []
+    }
+
+    /// Prima di partire la porta dev'essere libera. Il server appena fermato può stare ancora
+    /// uscendo (si aspetta); un photo3d-server nostro rimasto orfano si chiude da qui; un altro
+    /// programma si dice chiaro, invece di lasciar morire il nuovo server col codice 3.
+    private func portaLibera(_ port: Int) async -> Bool {
+        if let vecchio = precedente {
+            precedente = nil
+            if vecchio.isRunning {
+                AppLog.write("aspetto che il server precedente esca")
+                for _ in 0..<80 where vecchio.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+            }
+        }
+        guard let pid = await chiOccupa(port) else { return true }
+        let comando = await rigaDiComando(pid)
+        let nostro = environment.projectDirectory.appending(path: ".venv/bin/photo3d-server").path
+        if comando.contains(nostro) {
+            AppLog.write("porta \(port) occupata da un nostro server orfano (pid \(pid)): lo chiudo")
+            kill(pid, SIGTERM)
+            for _ in 0..<80 {
+                if await chiOccupa(port) == nil { return true }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            kill(pid, SIGKILL)
+            try? await Task.sleep(for: .milliseconds(300))
+            if await chiOccupa(port) == nil { return true }
+        }
+        AppLog.write("porta \(port) occupata da pid \(pid): \(comando)")
+        status = .failed(String(format: String(localized: "Port %d is already in use by another program (pid %d). Change the port, or close that program."), port, pid))
+        return false
+    }
+
+    private func chiOccupa(_ port: Int) async -> Int32? {
+        let righe = RigheRaccolte()
+        _ = try? await ProcessRunner.run(executable: "/usr/sbin/lsof", arguments: ["-ti", "tcp:\(port)", "-sTCP:LISTEN"]) { righe.aggiungi($0) }
+        return righe.tutte.compactMap { Int32($0.trimmingCharacters(in: .whitespaces)) }.first
+    }
+
+    private func rigaDiComando(_ pid: Int32) async -> String {
+        let righe = RigheRaccolte()
+        _ = try? await ProcessRunner.run(executable: "/bin/ps", arguments: ["-o", "command=", "-p", String(pid)]) { righe.aggiungi($0) }
+        return righe.tutte.joined(separator: " ")
+    }
+
+    private func spiegazione(codice: Int32, porta: Int) -> String {
+        codice == 3     // STARTUP_FAILURE di uvicorn: quasi sempre la porta era occupata
+            ? String(format: String(localized: "The server could not start (code 3): port %d was probably taken. Press Start again: a leftover server of the app is closed automatically."), porta)
+            : String(format: String(localized: "The server exited with code %d."), codice)
     }
 
     private func append(_ line: String) {
@@ -174,8 +233,16 @@ final class ServerController {
                 .filter { !$0.isEmpty }
         } else if trimmed.contains("Uvicorn running") {
             status = .running
-        } else if trimmed.contains("Address already in use") {
+        } else if trimmed.lowercased().contains("address already in use") {      // uvicorn lo scrive minuscolo
             status = .failed(String(localized: "The port is already in use: change it, or close the other server."))
         }
     }
+}
+
+/// Righe raccolte dal callback di ProcessRunner, che arriva da un'altra coda.
+private final class RigheRaccolte: @unchecked Sendable {
+    private let lock = NSLock()
+    private var righe: [String] = []
+    func aggiungi(_ riga: String) { lock.lock(); righe.append(riga); lock.unlock() }
+    var tutte: [String] { lock.lock(); defer { lock.unlock() }; return righe }
 }

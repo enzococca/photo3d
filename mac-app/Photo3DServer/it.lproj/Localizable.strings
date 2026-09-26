@@ -63,6 +63,8 @@
 "The port is already in use: change it, or close the other server." = "La porta è già occupata: cambiala o chiudi l'altro server.";
 "The server did not answer" = "Il server non ha risposto";
 "The server exited with code %d." = "Il server è uscito con codice %d.";
+"Port %d is already in use by another program (pid %d). Change the port, or close that program." = "La porta %d è occupata da un altro programma (pid %d): cambia porta, o chiudi quel programma.";
+"The server could not start (code 3): port %d was probably taken. Press Start again: a leftover server of the app is closed automatically." = "Il server non è partito (codice 3): di solito la porta %d era occupata. Premi di nuovo Avvia: un server dell'app rimasto appeso viene chiuso da solo.";
 "The tunnel closed (code %d). Check the log below." = "Il tunnel si è chiuso (codice %d). Guarda il diario qui sotto.";
 "Where to save the photos" = "Dove salvare le foto";
 "cloudflared is missing: install it with “brew install cloudflared”." = "Manca cloudflared: installalo con «brew install cloudflared».";
