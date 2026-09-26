@@ -1046,4 +1046,5 @@ Nell'app: **Impostazioni → Manuale**, indirizzo `https://…` e parola d'ordin
 | Voglio sapere se la richiesta è arrivata al computer | Il server scrive ogni chiamata in **`photo3d-richieste.log`**, nella cartella delle foto: data, chi ha chiamato, che cosa, l'esito e quanto ci ha messo |
 | macOS: "sviluppatore non identificato" | Stai aprendo una copia vecchia: usa il **DMG firmato** e trascina l'app in Applicazioni |
 | macOS: premo Avvia e il server non parte | Se salvi su un **disco esterno**, autorizza l'app: Impostazioni di Sistema → **Privacy e sicurezza → File e cartelle** → attiva **Photo3DServer** (serve dopo ogni aggiornamento) |
+| macOS: «Il server è uscito con codice 3» | La porta è ancora di un server precedente rimasto appeso (succedeva cambiando cartella). Dalla 1.9.42 l'app lo chiude da sola: premi di nuovo **Avvia**. Prima: nel Terminale `lsof -ti tcp:8765 \| xargs kill`, poi Avvia |
 | Linux: il servizio non parte | `journalctl -u photo3d -f` — quasi sempre è la porta occupata da un altro server già avviato |
