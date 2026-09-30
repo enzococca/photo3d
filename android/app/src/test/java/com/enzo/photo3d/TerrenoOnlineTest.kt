@@ -80,4 +80,37 @@ class TerrenoOnlineTest {
         assertTrue(g.righe * g.colonne <= TerrenoOnline.NODI_MASSIMI)
         assertTrue(g.passoLat * METRI_PER_GRADO > 20.0)
     }
+
+    @Test
+    fun `le tegole della zona coprono il centro e sono poche`() {
+        val centro = PuntoVolo(35.8277, 36.9588)
+        val z13 = TerrenoOnline.tegoleDellaZona(centro, 5000.0, 13)
+        val (px, py) = TerrenoOnline.pixelDelMondo(centro.lat, centro.lon, 13)
+        assertTrue(z13.contains(Triple(13, (px / 256).toInt(), (py / 256).toInt())))
+        assertTrue(z13.size in 4..16)                     // 10 km per lato: tegole da ~4 km
+        assertTrue(TerrenoOnline.tegoleDellaZona(centro, 2000.0, 15).size in 9..36)
+        val tutte = TerrenoOnline.tegolePerLavorareOffline(centro)
+        assertTrue(tutte.size in 20..80)
+        assertEquals(tutte.size, tutte.distinct().size)
+        assertTrue(tutte.map { it.first }.toSet() == setOf(10, 11, 12, 13, 15))
+    }
+
+    @Test
+    fun `preparare la zona scarica solo quel che manca e conta le mancate`() {
+        val cartella = java.nio.file.Files.createTempDirectory("terreno").toFile()
+        val centro = PuntoVolo(35.8277, 36.9588)
+        var chieste = 0
+        val (prese, mancate) = TerrenoOnline.preparaZona(centro, cartella, { z, _, _ -> chieste++; if (z == 10) null else byteArrayOf(1, 2, 3) })
+        val totali = TerrenoOnline.tegolePerLavorareOffline(centro).size
+        assertEquals(totali, chieste)
+        assertEquals(totali, prese + mancate)
+        assertTrue(mancate >= 1 && mancate <= 4)
+        assertEquals(prese, cartella.listFiles()!!.size)
+        // la seconda volta si chiedono solo le mancate
+        chieste = 0
+        val (prese2, _) = TerrenoOnline.preparaZona(centro, cartella, { _, _, _ -> chieste++; byteArrayOf(9) })
+        assertEquals(mancate, chieste)
+        assertEquals(mancate, prese2)
+        cartella.deleteRecursively()
+    }
 }

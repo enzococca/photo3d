@@ -308,3 +308,35 @@ private class PallinoScatto(
     @Deprecated("Deprecated in Java")
     override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
+
+/**
+ * Le tegole satellitari attorno al sito, scaricate nella cache di osmdroid: sul campo la rete può
+ * mancare, e una mappa vuota non serve a disegnare niente. Satellite dallo zoom 13 al 18 (quello a
+ * cui si disegnano i percorsi) per 1,5 km attorno al centro: qualche centinaio di tegole.
+ */
+object MappaOffline {
+    const val ZOOM_MIN = 13
+    const val ZOOM_MAX = 18
+
+    /** Le tegole del quadrato di [raggioM] attorno al centro, a tutti gli zoom. */
+    fun tegole(centro: PuntoVolo, raggioM: Double): List<Long> {
+        val dLat = raggioM / METRI_PER_GRADO
+        val dLon = raggioM / metriPerGradoLon(centro.lat)
+        val riquadro = org.osmdroid.util.BoundingBox(centro.lat + dLat, centro.lon + dLon, centro.lat - dLat, centro.lon - dLon)
+        return org.osmdroid.tileprovider.cachemanager.CacheManager.getTilesCoverage(riquadro, ZOOM_MIN, ZOOM_MAX)
+    }
+
+    /** Scarica quelle che mancano nella cache della mappa; fuori dal main thread. Torna (scaricate, mancate). */
+    fun scarica(centro: PuntoVolo, raggioM: Double, avanzamento: (fatte: Int, totali: Int) -> Unit): Pair<Int, Int> {
+        val gestore = org.osmdroid.tileprovider.cachemanager.CacheManager(
+            SATELLITE, org.osmdroid.tileprovider.modules.SqlTileWriter(), ZOOM_MIN, ZOOM_MAX)
+        val tutte = tegole(centro, raggioM)
+        var scaricate = 0
+        var mancate = 0
+        tutte.forEachIndexed { i, t ->
+            if (!gestore.checkTile(t)) { if (gestore.loadTile(SATELLITE, t)) scaricate++ else mancate++ }
+            avanzamento(i + 1, tutte.size)
+        }
+        return scaricate to mancate
+    }
+}

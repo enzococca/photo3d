@@ -317,7 +317,7 @@
     <string name="percorso_disegnato">Path drawn by hand: %1$d points, %2$d m</string>
     <string name="segue_terreno_spunta">Follow the terrain (elevations from the internet)</string>
     <string name="terreno_scarico">Fetching the terrain elevations…</string>
-    <string name="terreno_non_disponibile">Elevations not available: internet is needed. Until then the plan flies at a fixed height.</string>
+    <string name="terreno_non_disponibile">Elevations not available: internet is needed (or the area prepared beforehand). I retry by myself every half minute; until then the block flies at a fixed height.</string>
     <string name="terreno_pronto">Terrain loaded: ground from %1$d to %2$d m, take-off reference %3$d m</string>
     <string name="terreno_non_copre">The terrain loaded no longer covers the plan.</string>
     <string name="scarica_terreno">Fetch the terrain</string>
@@ -325,4 +325,12 @@
     <string name="piano_salvato_server">Saved on the computer as “%1$s”: it is in the planner and in “Plan from the server”.</string>
     <string name="piano_salvato_errore">Could not save on the computer: %1$s</string>
     <string name="piano_del_progetto">The plan stays with this project: it comes back when you reopen it.</string>
+    <string name="prepara_zona">Prepare the area to work without internet</string>
+    <string name="zona_avanzamento">Downloading: %1$d of %2$d</string>
+    <string name="zona_pronta">Area ready on the phone: satellite map and terrain around the centre (%1$d new tiles, %2$d missed).</string>
+    <string name="zona_errore">Could not prepare the area: internet is needed now.</string>
+    <string name="zona_spiega">Satellite up to zoom 18 for 1.5 km and terrain for 5 km around the centre, kept on the phone.</string>
+    <string name="piano_in_attesa_computer">The plan is waiting for the computer: it goes by itself as soon as it is seen.</string>
+    <string name="piano_in_attesa_msg">The computer cannot be reached now: the plan is on the phone and goes by itself as soon as the computer is seen.</string>
+    <string name="terreno_scaricato">Terrain elevations downloaded.</string>
 </resources>

@@ -119,6 +119,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val testoPianoDimenticato = stringResource(R.string.piano_dimenticato)
     val testoNessunRegistro = stringResource(R.string.nessun_registro)
     val testoTerrenoNonDisponibile = stringResource(R.string.terreno_non_disponibile)
+    val testoTerrenoScaricato = stringResource(R.string.terreno_scaricato)
+    val testoPianoInAttesa = stringResource(R.string.piano_in_attesa_msg)
+    val testoZonaPronta = stringResource(R.string.zona_pronta)
+    val testoZonaErrore = stringResource(R.string.zona_errore)
     val testoPianoSalvatoServer = stringResource(R.string.piano_salvato_server)
     val testoPianoSalvatoErrore = stringResource(R.string.piano_salvato_errore)
     val nomeSessione = remember { vm.archivio.carica(idSessione)?.nome ?: "piano" }
@@ -160,6 +164,12 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     // mezzo all'Atlantico al largo dell'Africa.
     val contesto = LocalContext.current
     var permessoPosizione by remember { mutableStateOf(vm.drone.permessoPosizione()) }
+    // il piano disegnato che aspetta il computer spento: si vede qui e parte da solo appena il computer c'è
+    var inAttesaDelComputer by remember { mutableStateOf(PianiSalvati.inAttesa(contesto, idSessione)) }
+    LaunchedEffect(Unit) { vm.sincronizzaPiani { _, _ -> inAttesaDelComputer = PianiSalvati.inAttesa(contesto, idSessione) } }
+    // la zona preparata per lavorare senza rete: (fatte, totali) mentre scarica, l'esito dopo
+    var preparoZona by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var esitoZona by remember { mutableStateOf<String?>(null) }
     val chiediPosizione = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { esiti -> permessoPosizione = esiti.values.any { it } }
@@ -247,17 +257,19 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     // poi restano col piano. Il riferimento è il centro del piano: in volo le quote si riportano
     // al decollo vero come per i piani del server.
     val ambito = rememberCoroutineScope()
-    fun scaricaTerreno() {
+    fun scaricaTerreno(daSolo: Boolean = false) {
         val piano = pianoDisegnato()
-        val c = piano.centro ?: run { messaggio = testoServePosizione; return }
+        val c = piano.centro ?: run { if (!daSolo) messaggio = testoServePosizione; return }
         val punti = piano.blocchi.flatMap { it.percorso(c, camera, ModoScatto.INTERVALLO, false, null)?.punti ?: emptyList() }
         scaricoTerreno = true
         ambito.launch {
+            // le tegole restano in filesDir: quelle scaricate a casa (o con «Prepara la zona») valgono sul campo senza rete
             val nuovo = withContext(Dispatchers.IO) {
-                runCatching { TerrenoOnline.griglia(punti, c, TerrenoOnline.sorgenteDallaRete(File(contesto.cacheDir, "terreno"))) }.getOrNull()
+                runCatching { TerrenoOnline.griglia(punti, c, TerrenoOnline.sorgenteDallaRete(File(contesto.filesDir, "terreno"))) }.getOrNull()
             }
             scaricoTerreno = false
-            if (nuovo == null) messaggio = testoTerrenoNonDisponibile else { terrenoPiano = nuovo; messaggio = null }
+            if (nuovo == null) { if (!daSolo) messaggio = testoTerrenoNonDisponibile }
+            else { terrenoPiano = nuovo; messaggio = if (daSolo) testoTerrenoScaricato else null }
         }
     }
 
@@ -356,6 +368,18 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
 
     val (percorso, regolazione) = percorsoAttuale()
     val tratte = percorso?.tratte(minutiPerBatteria) ?: emptyList()
+
+    // Senza rete la spunta «segue il terreno» resta accesa e le quote arrivano da sole appena la rete
+    // torna (o la zona è stata preparata): si riprova ogni mezzo minuto, senza disturbare.
+    val terrenoManca = scelto < 0 && !scaricoTerreno && blocchi.any { it.segueTerreno } &&
+        terrenoPiano?.let { t -> (percorso?.punti ?: emptyList()).all { t.suolo(it) != null } } != true
+    LaunchedEffect(terrenoManca) {
+        if (!terrenoManca) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(30_000)
+            scaricaTerreno(daSolo = true)
+        }
+    }
 
     // La voce e i suoni: chi pilota guarda il drone, non lo schermo
     val voce = remember { Voce(contesto) }
@@ -731,6 +755,30 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 Text(stringResource(R.string.attribuzione),
                      style = MaterialTheme.typography.labelSmall)
             }
+            // Sul campo la rete può mancare: con «Prepara la zona» la mappa satellitare e le quote del terreno
+            // attorno al centro restano sul telefono, e disegno, terreno e volo vanno anche senza niente.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(enabled = preparoZona == null && centroPiano != null, onClick = {
+                    val c = centroPiano ?: return@TextButton
+                    preparoZona = 0 to 1
+                    esitoZona = null
+                    ambito.launch {
+                        val esito = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val terreno = TerrenoOnline.preparaZona(c, File(contesto.filesDir, "terreno")) { f, t -> preparoZona = f to t }
+                                val mappa = MappaOffline.scarica(c, 1500.0) { f, t -> preparoZona = f to t }
+                                (terreno.first + mappa.first) to (terreno.second + mappa.second)
+                            }.getOrNull()
+                        }
+                        preparoZona = null
+                        esitoZona = if (esito == null) testoZonaErrore else testoZonaPronta.format(esito.first, esito.second)
+                    }
+                }) { Text(stringResource(R.string.prepara_zona)) }
+                preparoZona?.let { (f, t) ->
+                    Text(stringResource(R.string.zona_avanzamento, f, t), style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            (esitoZona ?: stringResource(R.string.zona_spiega)).let { Text(it, style = MaterialTheme.typography.labelSmall) }
 
             // ---- i blocchi disegnati qui: griglie, anelli, percorsi
             if (scelto < 0) {
@@ -884,10 +932,19 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = !occupato && blocchi.any { it.pronto(centroPiano) }, onClick = {
                             blocchi = blocchiCoiCampi()
+                            // prima sul telefono, segnato «da mandare»: col computer spento parte da solo quando si vede
+                            PianiSalvati.ricordaDisegnato(contesto, idSessione, pianoDisegnato().json().toString())
+                            PianiSalvati.segnaDaInviare(contesto, idSessione)
+                            inAttesaDelComputer = true
                             occupato = true
-                            vm.salvaPianoSulServer(pianoDisegnato().json()) { id, errore ->
+                            vm.sincronizzaPiani { _, errore ->
                                 occupato = false
-                                messaggio = if (id != null) testoPianoSalvatoServer.format(id) else testoPianoSalvatoErrore.format(errore ?: "")
+                                inAttesaDelComputer = PianiSalvati.inAttesa(contesto, idSessione)
+                                messaggio = when {
+                                    !inAttesaDelComputer -> testoPianoSalvatoServer.format(PianiSalvati.inviato(contesto, idSessione) ?: "")
+                                    errore != null && vm.scoperta.attuale() != null -> testoPianoSalvatoErrore.format(errore)
+                                    else -> testoPianoInAttesa
+                                }
                             }
                         }) { Text(stringResource(R.string.salva_sul_computer)) }
                         OutlinedButton(onClick = {
@@ -895,6 +952,10 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                             blocchi = resto.ifEmpty { listOf(Blocco(TipoBlocco.GRIGLIA, etichetteBlocco.getValue(TipoBlocco.GRIGLIA) + " 1")) }
                             bloccoScelto = bloccoScelto.coerceIn(0, blocchi.lastIndex); modoDisegno = null; trattaScelta = 1
                         }) { Text(stringResource(R.string.togli_blocco), color = MaterialTheme.colorScheme.error) }
+                    }
+                    if (inAttesaDelComputer) {
+                        Text(stringResource(R.string.piano_in_attesa_computer), style = MaterialTheme.typography.bodySmall,
+                             color = MaterialTheme.colorScheme.tertiary)
                     }
                     Text(stringResource(R.string.piano_del_progetto), style = MaterialTheme.typography.labelSmall)
                 }

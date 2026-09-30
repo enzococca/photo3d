@@ -121,24 +121,71 @@ object TerrenoOnline {
                                suoloRiferimento = Math.round(suoloRiferimento * 10) / 10.0, riferimento = riferimento)
     }
 
-    /** Le tegole dalla rete, tenute su disco: la stessa area non si riscarica. Solo fuori dal main thread. */
-    fun sorgenteDallaRete(cartellaCache: File): Sorgente = Sorgente { z, x, y ->
-        cartellaCache.mkdirs()
-        val file = File(cartellaCache, "$z-$x-$y.png")
-        val byte = if (file.isFile) file.readBytes() else runCatching {
-            val c = URL(String.format(TEGOLE, z, x, y)).openConnection() as HttpURLConnection
-            c.connectTimeout = 15000; c.readTimeout = 20000
-            c.setRequestProperty("User-Agent", "Photo3D/1.0")
-            try {
-                if (c.responseCode !in 200..299) null
-                else c.inputStream.use { it.readBytes() }.also { file.writeBytes(it) }
-            } finally { c.disconnect() }
-        }.getOrNull() ?: return@Sorgente null
-        val bitmap = android.graphics.BitmapFactory.decodeByteArray(byte, 0, byte.size) ?: return@Sorgente null
-        val lato = bitmap.width
-        val pixel = IntArray(lato * bitmap.height)
-        bitmap.getPixels(pixel, 0, lato, 0, 0, lato, bitmap.height)
-        bitmap.recycle()
-        Tegola(pixel, lato)
+    /** Il PNG di una tegola dalla rete, o null se la rete non c'è o il server dice di no. */
+    fun tegolaDallaRete(z: Int, x: Int, y: Int): ByteArray? = runCatching {
+        val c = URL(String.format(TEGOLE, z, x, y)).openConnection() as HttpURLConnection
+        c.connectTimeout = 15000; c.readTimeout = 20000
+        c.setRequestProperty("User-Agent", "Photo3D/1.0")
+        try {
+            if (c.responseCode !in 200..299) null else c.inputStream.use { it.readBytes() }
+        } finally { c.disconnect() }
+    }.getOrNull()
+
+    /** Le tegole dalla rete, tenute su disco: la stessa area non si riscarica, e quel che c'è vale
+     *  anche senza rete. Solo fuori dal main thread. */
+    fun sorgenteDallaRete(cartellaCache: File, scarica: (z: Int, x: Int, y: Int) -> ByteArray? = ::tegolaDallaRete): Sorgente =
+        Sorgente { z, x, y ->
+            cartellaCache.mkdirs()
+            val file = File(cartellaCache, "$z-$x-$y.png")
+            val byte = (if (file.isFile) file.readBytes() else scarica(z, x, y)?.also { file.writeBytes(it) })
+                ?: return@Sorgente null
+            val bitmap = android.graphics.BitmapFactory.decodeByteArray(byte, 0, byte.size) ?: return@Sorgente null
+            val lato = bitmap.width
+            val pixel = IntArray(lato * bitmap.height)
+            bitmap.getPixels(pixel, 0, lato, 0, 0, lato, bitmap.height)
+            bitmap.recycle()
+            Tegola(pixel, lato)
+        }
+
+    // ------------------------------------------------------------ la zona per lavorare senza rete
+
+    /** Le tegole che coprono il quadrato di [raggioM] attorno al centro, a quello zoom. */
+    fun tegoleDellaZona(centro: PuntoVolo, raggioM: Double, z: Int): List<Triple<Int, Int, Int>> {
+        val dLat = raggioM / METRI_PER_GRADO
+        val dLon = raggioM / metriPerGradoLon(centro.lat)
+        val (x0, y0) = pixelDelMondo(centro.lat + dLat, centro.lon - dLon, z)      // nord-ovest
+        val (x1, y1) = pixelDelMondo(centro.lat - dLat, centro.lon + dLon, z)      // sud-est
+        val n = 1 shl z
+        val tx0 = floor(x0 / 256).toInt(); val tx1 = floor(x1 / 256).toInt()
+        val ty0 = floor(y0 / 256).toInt().coerceIn(0, n - 1); val ty1 = floor(y1 / 256).toInt().coerceIn(0, n - 1)
+        return (ty0..ty1).flatMap { y -> (tx0..tx1).map { x -> Triple(z, x.mod(n), y) } }
+    }
+
+    /**
+     * Tutte le tegole da tenere sul telefono per seguire il terreno senza rete attorno al sito: quelle
+     * di lavoro (zoom 13, 5 km per lato dal centro) e quelle di ripiego per i buchi del dato (15 vicino,
+     * 12/11/10 larghe). Una cinquantina, qualche megabyte.
+     */
+    fun tegolePerLavorareOffline(centro: PuntoVolo): List<Triple<Int, Int, Int>> =
+        (tegoleDellaZona(centro, 5000.0, 13) + tegoleDellaZona(centro, 2000.0, 15) +
+         tegoleDellaZona(centro, 5000.0, 12) + tegoleDellaZona(centro, 5000.0, 11) +
+         tegoleDellaZona(centro, 5000.0, 10)).distinct()
+
+    /** Scarica nella cartella le tegole della zona che mancano: torna (scaricate, mancate). */
+    fun preparaZona(centro: PuntoVolo, cartella: File, scarica: (z: Int, x: Int, y: Int) -> ByteArray? = ::tegolaDallaRete,
+                    avanzamento: (fatte: Int, totali: Int) -> Unit = { _, _ -> }): Pair<Int, Int> {
+        cartella.mkdirs()
+        val tutte = tegolePerLavorareOffline(centro)
+        var scaricate = 0
+        var mancate = 0
+        tutte.forEachIndexed { i, (z, x, y) ->
+            val f = File(cartella, "$z-$x-$y.png")
+            if (!f.isFile) {
+                val byte = scarica(z, x, y)
+                if (byte != null) { f.writeBytes(byte); scaricate++ } else mancate++
+            }
+            avanzamento(i + 1, tutte.size)
+        }
+        return scaricate to mancate
     }
 }

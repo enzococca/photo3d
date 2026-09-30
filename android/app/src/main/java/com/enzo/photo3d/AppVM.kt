@@ -1,6 +1,7 @@
 package com.enzo.photo3d
 
 import android.app.Application
+import org.json.JSONObject
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -166,13 +167,44 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Il piano disegnato qui va sul computer, fra i piani del pianificatore: torna l'id con cui è salvato. */
-    fun salvaPianoSulServer(piano: org.json.JSONObject, al: (String?, String?) -> Unit) {
-        val c = client() ?: run { al(null, getApplication<Application>().getString(R.string.nessun_mac)); return }
-        viewModelScope.launch(Dispatchers.IO) {
-            val esito = runCatching { c.salvaPiano(piano) }
-            withContext(Dispatchers.Main) { al(esito.getOrNull(), esito.exceptionOrNull()?.message) }
+    /** Quanti piani disegnati sul telefono aspettano il computer. */
+    val pianiInAttesa = MutableStateFlow(PianiSalvati.daInviare(app).size)
+    @Volatile private var sincronizzo = false
+
+    /**
+     * I piani disegnati sul telefono che aspettano il computer partono da qui, uno alla volta, nel
+     * formato del pianificatore. Si chiama quando il computer si vede (Bonjour), all'apertura e da
+     * «Salva sul computer»: con il computer spento non fallisce, resta tutto segnato «da mandare».
+     */
+    fun sincronizzaPiani(al: ((inviati: Int, errore: String?) -> Unit)? = null) {
+        val app = getApplication<Application>()
+        val c = client() ?: run {
+            pianiInAttesa.value = PianiSalvati.daInviare(app).size
+            al?.invoke(0, app.getString(R.string.nessun_mac)); return
         }
+        if (sincronizzo) { al?.invoke(0, null); return }
+        sincronizzo = true
+        viewModelScope.launch(Dispatchers.IO) {
+            var inviati = 0
+            var errore: String? = null
+            try {
+                for (id in PianiSalvati.daInviare(app)) {
+                    val testo = PianiSalvati.disegnato(app, id) ?: continue
+                    runCatching { c.salvaPiano(JSONObject(testo)) }
+                        .onSuccess { idServer -> PianiSalvati.segnaInviato(app, id, idServer); inviati++ }
+                        .onFailure { errore = it.message ?: it.javaClass.simpleName }
+                }
+            } finally {
+                sincronizzo = false
+                pianiInAttesa.value = PianiSalvati.daInviare(app).size
+            }
+            withContext(Dispatchers.Main) { al?.invoke(inviati, errore) }
+        }
+    }
+
+    init {
+        // appena il computer compare in rete, quel che aspettava parte da solo
+        viewModelScope.launch { scoperta.servente.collect { if (it != null) sincronizzaPiani() } }
     }
 
     /** Il KML di un piano del server, pronto per l'importazione. */

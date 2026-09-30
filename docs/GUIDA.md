@@ -249,6 +249,19 @@ lì (punti speciali, target, tratte per batteria) e lo scarichi da qualunque tel
 dal server**. Se un blocco segue il terreno ma il telefono non aveva rete, le quote le fa il
 computer al salvataggio.
 
+**Senza rete e con il computer spento.** Sul campo si lavora lo stesso, e si sincronizza dopo:
+
+- **Salva sul computer** a computer spento non fallisce: il piano resta sul telefono segnato
+  «da mandare» (la riga *Il piano aspetta il computer*) e parte da solo appena l'app vede il
+  server, all'apertura dell'app o della schermata Drone, o quando il Mac compare in rete.
+- **Segue il terreno** senza internet: la spunta resta accesa, il blocco vola a quota fissa e lo
+  dice, e le quote si scaricano da sole ogni mezzo minuto appena la rete torna. Salvando sul
+  computer, le quote mancanti le fa il Mac.
+- **Prepara la zona per lavorare senza rete** (sotto la mappa), da fare **a casa o dove c'è
+  rete**: tiene sul telefono la mappa satellitare fino allo zoom 18 per 1,5 km attorno al centro
+  e le quote del terreno per 5 km. Da lì disegno, terreno e volo vanno anche senza niente. Le
+  tegole restano finché non si disinstalla l'app.
+
 ### Importare o esportare il piano (KML, KMZ, GeoJSON)
 
 Il piano si può preparare fuori dall'app, nel GIS o in Google Earth, e portarlo dentro con

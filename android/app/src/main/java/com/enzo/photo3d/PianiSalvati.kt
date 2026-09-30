@@ -16,6 +16,9 @@ object PianiSalvati {
     private fun dati(c: Context, id: String) = File(cartella(c, id), "piano.dati")
     private fun nome(c: Context, id: String) = File(cartella(c, id), "piano.nome")
     private fun disegnatoFile(c: Context, id: String) = File(cartella(c, id), "disegnato.json")
+    /** C'è finché il piano disegnato non è arrivato al computer: la voce «da mandare». */
+    private fun daInviareFile(c: Context, id: String) = File(cartella(c, id), "da-inviare")
+    private fun inviatoFile(c: Context, id: String) = File(cartella(c, id), "inviato.txt")
     /** Prima della 1.9.43: un piano solo per tutta l'app. */
     private fun vecchia(c: Context) = File(c.filesDir, "piano")
 
@@ -56,7 +59,31 @@ object PianiSalvati {
 
     fun dimenticaDisegnato(c: Context, idSessione: String) {
         disegnatoFile(c, idSessione).delete()
+        daInviareFile(c, idSessione).delete()
     }
+
+    // ---- «Salva sul computer» anche a computer spento: si segna, e parte quando il computer si vede
+
+    fun segnaDaInviare(c: Context, idSessione: String) {
+        val quando = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+            .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
+        daInviareFile(c, idSessione).writeText(quando)
+    }
+
+    fun inAttesa(c: Context, idSessione: String): Boolean = daInviareFile(c, idSessione).isFile
+
+    /** Le sessioni con un piano disegnato che aspetta il computer. */
+    fun daInviare(c: Context): List<String> =
+        radice(c).listFiles()?.filter { File(it, "da-inviare").isFile && File(it, "disegnato.json").isFile }
+            ?.map { it.name }?.sorted() ?: emptyList()
+
+    fun segnaInviato(c: Context, idSessione: String, idServer: String) {
+        daInviareFile(c, idSessione).delete()
+        inviatoFile(c, idSessione).writeText(idServer)
+    }
+
+    /** Con che id il piano di questo progetto sta sul computer, se ci è arrivato. */
+    fun inviato(c: Context, idSessione: String): String? = inviatoFile(c, idSessione).takeIf { it.isFile }?.readText()
 
     fun dimenticaTutto(c: Context, idSessione: String) {
         dimentica(c, idSessione)

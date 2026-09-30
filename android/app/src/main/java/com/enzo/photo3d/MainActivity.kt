@@ -77,7 +77,7 @@ fun nomeMotore(engine: String): String = when (engine) {
 @Composable
 fun App(vm: AppVM = viewModel()) {
     val nav = rememberNavController()
-    LaunchedEffect(Unit) { vm.scoperta.avvia() }
+    LaunchedEffect(Unit) { vm.scoperta.avvia(); vm.sincronizzaPiani() }   // anche i piani rimasti «da mandare»
     NavHost(nav, startDestination = "lista") {
         composable("lista") {
             Lista(vm, apri = { nav.navigate("dettaglio/$it") },

@@ -317,7 +317,7 @@
     <string name="percorso_disegnato">Percorso disegnato a mano: %1$d punti, %2$d m</string>
     <string name="segue_terreno_spunta">Segue il terreno (quote da internet)</string>
     <string name="terreno_scarico">Scarico le quote del terreno…</string>
-    <string name="terreno_non_disponibile">Quote non disponibili: serve internet. Fino ad allora il piano vola a quota fissa.</string>
+    <string name="terreno_non_disponibile">Quote non disponibili: serve internet (o la zona preparata prima). Riprovo da solo ogni mezzo minuto; fino ad allora il blocco vola a quota fissa.</string>
     <string name="terreno_pronto">Terreno caricato: suolo da %1$d a %2$d m, riferimento del decollo %3$d m</string>
     <string name="terreno_non_copre">Il terreno caricato non copre più il piano.</string>
     <string name="scarica_terreno">Scarica il terreno</string>
@@ -325,4 +325,12 @@
     <string name="piano_salvato_server">Salvato sul computer come «%1$s»: lo trovi nel pianificatore e in «Piano dal server».</string>
     <string name="piano_salvato_errore">Non sono riuscito a salvare sul computer: %1$s</string>
     <string name="piano_del_progetto">Il piano resta con questo progetto: lo ritrovi riaprendolo.</string>
+    <string name="prepara_zona">Prepara la zona per lavorare senza rete</string>
+    <string name="zona_avanzamento">Scarico: %1$d di %2$d</string>
+    <string name="zona_pronta">Zona pronta sul telefono: mappa satellitare e terreno attorno al centro (%1$d tegole nuove, %2$d mancate).</string>
+    <string name="zona_errore">Non sono riuscito a preparare la zona: adesso serve internet.</string>
+    <string name="zona_spiega">Satellite fino allo zoom 18 per 1,5 km e terreno per 5 km attorno al centro, tenuti sul telefono.</string>
+    <string name="piano_in_attesa_computer">Il piano aspetta il computer: parte da solo appena lo vedo.</string>
+    <string name="piano_in_attesa_msg">Il computer ora non si raggiunge: il piano è sul telefono e parte da solo appena lo vedo.</string>
+    <string name="terreno_scaricato">Quote del terreno scaricate.</string>
 </resources>
