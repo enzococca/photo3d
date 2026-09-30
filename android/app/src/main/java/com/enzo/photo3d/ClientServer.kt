@@ -149,6 +149,14 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
     /** Tutte le sessioni che il server conosce, da qualunque dispositivo: la risposta grezza. */
     fun sessioni(): org.json.JSONArray = org.json.JSONArray(esegui(apri("GET", "/api/sessions")))
 
+    /** Un piano disegnato sul telefono va fra quelli del server, nel formato del pianificatore: torna l'id. */
+    fun salvaPiano(piano: JSONObject): String {
+        val nome = piano.optString("nome", "piano")
+        val risposta = esegui(apri("PUT", "/api/piani/${java.net.URLEncoder.encode(nome, "UTF-8")}", "application/json"),
+                              piano.toString().toByteArray())
+        return JSONObject(risposta).optString("id", nome)
+    }
+
     /** Toglie dal server un piano salvato. */
     fun eliminaPiano(id: String) {
         esegui(apri("DELETE", "/api/piani/${java.net.URLEncoder.encode(id, "UTF-8")}"))

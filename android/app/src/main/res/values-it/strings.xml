@@ -137,7 +137,7 @@
     <string name="piano_importato">Letti %1$d percorsi e %2$d aree da %3$s</string>
     <string name="piano_non_letto">Nel file non c\'è nessuna traccia né area</string>
     <string name="piano_errore">File non letto: %1$s</string>
-    <string name="griglia_disegnata">Griglia disegnata qui</string>
+    <string name="griglia_disegnata">Disegnati qui</string>
     <string name="piano_ricordato">Piano «%1$s» ritrovato dall\'ultima volta. Resta finché non lo dimentichi.</string>
     <string name="piano_dimenticato">Piano dimenticato: il telefono non lo tiene più.</string>
     <string name="dimentica_piano">Togli il piano dal telefono</string>
@@ -275,7 +275,7 @@
     <string name="voce_rientro_rifiutato">Attenzione: il drone ha rifiutato il rientro. %1$s</string>
     <string name="passo_collega">Collega il drone</string>
     <string name="passo_piano">Scegli il piano</string>
-    <string name="passo_piano_spiega">Scaricalo dal server, importa un file, oppure disegna qui l’area.</string>
+    <string name="passo_piano_spiega">Scaricalo dal server, importa un file, oppure disegna qui griglie, anelli e percorsi.</string>
     <string name="passo_regola">Regola e controlla</string>
     <string name="passo_regola_spiega">Inclinazione della camera, quota e sovrapposizioni; sotto, quanti scatti, minuti e tratte ne escono.</string>
     <string name="passo_regola_riassunto">%1$d scatti · %2$d min · %3$d tratte</string>
@@ -297,4 +297,32 @@
     <string name="foto_a_mano">📷 Scatta una foto</string>
     <string name="foto_a_mano_fatta">Foto scattata</string>
     <string name="foto_a_mano_non_disponibile">Lo scatto a mano non c’è con questo drone: usa il tasto del telecomando</string>
+    <!-- blocchi disegnati sul telefono: griglie, anelli, percorsi, terreno -->
+    <string name="blocco_griglia">Griglia</string>
+    <string name="blocco_anello">Anello</string>
+    <string name="blocco_percorso">Percorso</string>
+    <string name="aggiungi_blocco">Aggiungi blocco</string>
+    <string name="togli_blocco">Togli questo blocco</string>
+    <string name="blocchi_spiega">Griglie, anelli e percorsi, ognuno coi suoi parametri: si volano uno alla volta, come i blocchi dal computer.</string>
+    <string name="centro_anello_mappa">Centro dell\'anello: il centro della mappa</string>
+    <string name="centro_anello_fisso">Centro dell\'anello: fermo sulla mappa</string>
+    <string name="tocca_centro">Tocca il centro sulla mappa</string>
+    <string name="segna_centro">Segna il centro sulla mappa…</string>
+    <string name="libera_centro">Torna a seguire il centro della mappa</string>
+    <string name="raggio_anello">Raggio (m)</string>
+    <string name="disegna_percorso">Disegna il percorso</string>
+    <string name="tocca_punti">Tocca i punti in ordine (%1$d)</string>
+    <string name="cancella_percorso">Cancella il percorso</string>
+    <string name="percorso_chiuso">Chiuso: torna al primo punto</string>
+    <string name="percorso_disegnato">Percorso disegnato a mano: %1$d punti, %2$d m</string>
+    <string name="segue_terreno_spunta">Segue il terreno (quote da internet)</string>
+    <string name="terreno_scarico">Scarico le quote del terreno…</string>
+    <string name="terreno_non_disponibile">Quote non disponibili: serve internet. Fino ad allora il piano vola a quota fissa.</string>
+    <string name="terreno_pronto">Terreno caricato: suolo da %1$d a %2$d m, riferimento del decollo %3$d m</string>
+    <string name="terreno_non_copre">Il terreno caricato non copre più il piano.</string>
+    <string name="scarica_terreno">Scarica il terreno</string>
+    <string name="salva_sul_computer">Salva sul computer</string>
+    <string name="piano_salvato_server">Salvato sul computer come «%1$s»: lo trovi nel pianificatore e in «Piano dal server».</string>
+    <string name="piano_salvato_errore">Non sono riuscito a salvare sul computer: %1$s</string>
+    <string name="piano_del_progetto">Il piano resta con questo progetto: lo ritrovi riaprendolo.</string>
 </resources>

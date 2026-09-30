@@ -55,6 +55,8 @@ fun MappaVolo(
     satellite: Boolean = true,
     disegno: Boolean = false,
     vertici: List<PuntoVolo> = emptyList(),
+    /** Il tracciato che si disegna torna al primo punto (un'area, un giro) o resta aperto (una strada). */
+    chiudiDisegno: Boolean = true,
     posizioneDrone: PuntoVolo? = null,
     /** In volo la mappa sta addosso al drone: centro su di lui a ogni posizione nuova. */
     seguiDrone: Boolean = false,
@@ -120,7 +122,7 @@ fun MappaVolo(
     AndroidView(factory = { mappa }, modifier = modifier, update = { vista ->
         val sorgente = if (satellite) SATELLITE else TileSourceFactory.MAPNIK
         if (vista.tileProvider.tileSource.name() != sorgente.name()) vista.setTileSource(sorgente)
-        val firma = listOf(satellite, disegno, vertici.size, vertici.lastOrNull(), rotta.size,
+        val firma = listOf(satellite, disegno, chiudiDisegno, vertici.size, vertici.lastOrNull(), rotta.size,
                            rotta.firstOrNull(), rotta.lastOrNull(), perimetro.size, scatti.size,
                            tratta, volati, poi)
         val daRifare = firmaPiano.value != firma
@@ -141,7 +143,7 @@ fun MappaVolo(
             if (vertici.isNotEmpty()) {
                 val tracciato = Polyline().apply {
                     setPoints(vertici.map { GeoPoint(it.lat, it.lon) } +
-                              if (vertici.size > 2) listOf(GeoPoint(vertici[0].lat, vertici[0].lon)) else emptyList())
+                              if (chiudiDisegno && vertici.size > 2) listOf(GeoPoint(vertici[0].lat, vertici[0].lon)) else emptyList())
                     outlinePaint.color = Color.argb(230, 255, 193, 7)
                     outlinePaint.strokeWidth = 5f
                 }

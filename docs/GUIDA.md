@@ -222,6 +222,33 @@ al quadrato col cursore.
 > resta quella disegnata: ruotano solo le passate interne, e scatti, minuti e percorso si
 > ricalcolano. Su una trincea stretta conviene provare entrambi i versi.
 
+### Anelli, percorsi e terreno, disegnati sul telefono
+
+Dalla 1.9.43 la schermata Drone disegna anche quello che prima si faceva solo sul computer. Il
+piano è fatto di **blocchi** (la riga di chip sopra la mappa, con **Aggiungi blocco**), ognuno coi
+suoi parametri, e si volano **uno alla volta** come i blocchi che arrivano dal server:
+
+- **Griglia**: quella di sempre, sul quadrato attorno al centro o sull'area disegnata.
+- **Anello**: un giro di 36 vertici attorno a un centro, con la camera che guarda il centro
+  (**Raggio** col cursore o nel campo; inclinazione della camera nel passo 3). Il centro segue la
+  mappa finché non lo fermi con **Segna il centro sulla mappa**.
+- **Percorso**: tocchi i punti in ordine (**Disegna il percorso**, poi **Fine**); **Chiuso** torna
+  al primo punto, **Verso il centro** fa guardare la camera dentro invece che in avanti. Serve per
+  un muro, una strada, il bordo di un tell.
+- **Segue il terreno**: la spunta scarica le quote del suolo (le stesse tegole aperte del
+  computer: serve internet in quel momento, non il Mac) e da lì ogni punto del blocco vola alla
+  stessa distanza dal suolo. La griglia delle quote resta col piano; se sposti il piano fuori da
+  quella scaricata, la riga sotto lo dice e **Scarica il terreno** la rifà. Senza rete il blocco
+  vola a quota fissa, e lo si legge.
+
+**I piani restano col progetto.** Ogni progetto ricorda i suoi: quello disegnato (blocchi,
+camera, terreno) e il file importato o scaricato. Riaprendo il progetto li ritrovi; **Togli
+questo blocco** e **Togli il piano dal telefono** li tolgono. Con **Salva sul computer** il piano
+disegnato va sul server nel formato del pianificatore: lo ritrovi nella pagina web, lo modifichi
+lì (punti speciali, target, tratte per batteria) e lo scarichi da qualunque telefono con **Piano
+dal server**. Se un blocco segue il terreno ma il telefono non aveva rete, le quote le fa il
+computer al salvataggio.
+
 ### Importare o esportare il piano (KML, KMZ, GeoJSON)
 
 Il piano si può preparare fuori dall'app, nel GIS o in Google Earth, e portarlo dentro con

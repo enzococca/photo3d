@@ -33,8 +33,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
+import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Il drone in pochi gesti: collega il telecomando, scegli o importa il piano, manda la tratta,
@@ -81,8 +85,15 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     var centroDeciso by remember { mutableStateOf(false) }
     var seguiMappa by remember { mutableStateOf(true) }
     var satellite by remember { mutableStateOf(true) }
-    var disegno by remember { mutableStateOf(false) }
-    var vertici by remember { mutableStateOf<List<PuntoVolo>>(emptyList()) }
+    // i blocchi disegnati qui (griglie, anelli, percorsi): quale si sta lavorando e che cosa si tocca sulla mappa
+    val etichetteBlocco = mapOf(TipoBlocco.GRIGLIA to stringResource(R.string.blocco_griglia),
+                                TipoBlocco.ANELLO to stringResource(R.string.blocco_anello),
+                                TipoBlocco.PERCORSO to stringResource(R.string.blocco_percorso))
+    var blocchi by remember { mutableStateOf(listOf(Blocco(TipoBlocco.GRIGLIA, etichetteBlocco.getValue(TipoBlocco.GRIGLIA) + " 1"))) }
+    var bloccoScelto by remember { mutableStateOf(0) }
+    var modoDisegno by remember { mutableStateOf<ModoDisegno?>(null) }
+    var raggio by remember { mutableStateOf("30") }
+    var scaricoTerreno by remember { mutableStateOf(false) }
     // i percorsi letti da un file (KML, KMZ, GeoJSON) e quale si sta volando: -1 è la griglia
     var importati by remember { mutableStateOf<List<Percorso>>(emptyList()) }
     var scelto by remember { mutableStateOf(-1) }
@@ -107,6 +118,9 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val testoPianoRicordato = stringResource(R.string.piano_ricordato)
     val testoPianoDimenticato = stringResource(R.string.piano_dimenticato)
     val testoNessunRegistro = stringResource(R.string.nessun_registro)
+    val testoTerrenoNonDisponibile = stringResource(R.string.terreno_non_disponibile)
+    val testoPianoSalvatoServer = stringResource(R.string.piano_salvato_server)
+    val testoPianoSalvatoErrore = stringResource(R.string.piano_salvato_errore)
     val nomeSessione = remember { vm.archivio.carica(idSessione)?.nome ?: "piano" }
     // i piani disegnati sul computer col pianificatore del server
     var pianiServer by remember { mutableStateOf<List<PianoServer>?>(null) }
@@ -189,22 +203,17 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     fun numero(testo: String, seManca: Double): Double = testo.replace(',', '.').toDoubleOrNull() ?: seManca
     val minutiPerBatteria = numero(minutiBatteria, 18.0).coerceAtLeast(3.0)
 
-    fun piano(): PianoVolo? {
-        val c = centro ?: vm.drone.posizione() ?: return null
-        return PianoVolo(
-            nome = nomeSessione,
-            centro = c,
-            latoMetri = numero(lato, 60.0),
-            altezzaMetri = numero(altezza, 40.0),
-            sovrapposizioneAvanti = numero(avanti, 80.0) / 100,
-            sovrapposizioneLato = numero(lateraleSovrapp, 65.0) / 100,
-            velocita = numero(velocita, 5.0),
-            camera = camera,
-            orientamentoGradi = orientamento.toDouble(),
-            inclinazioneGradi = inclinazione.toDouble(),
-            poligono = if (vertici.size >= 3) vertici else emptyList(),
-        )
-    }
+    /** Il blocco coi valori dei campi: i campi sono l'editor del blocco scelto. */
+    fun conCampi(b: Blocco): Blocco = b.copy(
+        quota = numero(altezza, b.quota), avanti = numero(avanti, b.avanti), lato = numero(lateraleSovrapp, b.lato),
+        velocita = numero(velocita, b.velocita), inclinazione = inclinazione.toDouble(), orientamento = orientamento.toDouble(),
+        latoMetri = numero(lato, b.latoMetri), raggio = numero(raggio, b.raggio))
+    /** I blocchi con quello scelto aggiornato dai campi: da fare prima di cambiare blocco o di salvare. */
+    fun blocchiCoiCampi(): List<Blocco> = blocchi.mapIndexed { i, b -> if (i == bloccoScelto) conCampi(b) else b }
+    val centroPiano: PuntoVolo? = centro ?: vm.drone.posizione()
+    fun bloccoAttuale(): Blocco? = if (scelto < 0) blocchi.getOrNull(bloccoScelto)?.let { conCampi(it) } else null
+    fun pianoDisegnato(): PianoDisegnato = PianoDisegnato(nomeSessione, camera, altaRisoluzione, minutiPerBatteria, modo,
+                                                          blocchiCoiCampi(), centroPiano, terrenoPiano)
 
     /** Un percorso importato con la camera e il modo di scatto attuali, ma con i suoi parametri. */
     fun conCamera(base: Percorso): Percorso = base.copy(
@@ -231,7 +240,25 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
             return regolato.copy(inclinazione = inclinazione.toDouble(), velocita = numero(velocita, 5.0),
                                  intervalloMinimo = camera.intervalloMinimo(altaRisoluzione), poi = poi) to esito
         }
-        return piano()?.percorso(modo, camera.intervalloMinimo(altaRisoluzione)) to Regolazione.Libera
+        return bloccoAttuale()?.percorso(centroPiano, camera, modo, altaRisoluzione, terrenoPiano) to Regolazione.Libera
+    }
+
+    // Le quote del terreno per i blocchi disegnati qui: dalla rete, una volta (la spunta o il tasto),
+    // poi restano col piano. Il riferimento è il centro del piano: in volo le quote si riportano
+    // al decollo vero come per i piani del server.
+    val ambito = rememberCoroutineScope()
+    fun scaricaTerreno() {
+        val piano = pianoDisegnato()
+        val c = piano.centro ?: run { messaggio = testoServePosizione; return }
+        val punti = piano.blocchi.flatMap { it.percorso(c, camera, ModoScatto.INTERVALLO, false, null)?.punti ?: emptyList() }
+        scaricoTerreno = true
+        ambito.launch {
+            val nuovo = withContext(Dispatchers.IO) {
+                runCatching { TerrenoOnline.griglia(punti, c, TerrenoOnline.sorgenteDallaRete(File(contesto.cacheDir, "terreno"))) }.getOrNull()
+            }
+            scaricoTerreno = false
+            if (nuovo == null) messaggio = testoTerrenoNonDisponibile else { terrenoPiano = nuovo; messaggio = null }
+        }
     }
 
     // quando si sceglie un blocco importato, i campi prendono i suoi valori e la mappa va lì
@@ -247,6 +274,17 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         }
     }
 
+    // quando si sceglie un blocco disegnato qui, i campi prendono i suoi valori
+    fun caricaCampi(b: Blocco) {
+        altezza = Wpml.num(b.quota); avanti = Wpml.num(b.avanti); lateraleSovrapp = Wpml.num(b.lato)
+        velocita = Wpml.num(b.velocita); inclinazione = b.inclinazione.toFloat(); orientamento = b.orientamento.toFloat()
+        lato = Wpml.num(b.latoMetri); raggio = Wpml.num(b.raggio)
+    }
+    LaunchedEffect(bloccoScelto, scelto, blocchi.size) {
+        if (scelto >= 0) return@LaunchedEffect
+        blocchi.getOrNull(bloccoScelto)?.let { caricaCampi(it) }
+    }
+
     var accogliDopo by remember { mutableStateOf<Pair<PianiImportati, String>?>(null) }
     // il file del piano: una traccia diventa un percorso, un poligono l'area della griglia
     val importaPiano = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -255,7 +293,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
         runCatching {
             val dati = contesto.contentResolver.openInputStream(uri)!!.use { it.readBytes() }
             LettorePiani.leggi(nome, dati, camera, numero(avanti, 80.0) / 100, altaRisoluzione, numero(altezza, 50.0))
-                .also { PianiSalvati.ricorda(contesto, nome, dati) }
+                .also { PianiSalvati.ricorda(contesto, idSessione, nome, dati) }
         }.onSuccess { letto -> accogliDopo = letto to nome }
          .onFailure { messaggio = testoPianoErrore.format(it.message ?: it.javaClass.simpleName) }
     }
@@ -264,9 +302,16 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     fun accogli(letto: PianiImportati, nome: String) {
         if (letto.vuoto) { messaggio = testoPianoVuoto; return }
         if (letto.percorsi.isNotEmpty()) { importati = letto.percorsi; scelto = 0 }
-        terrenoPiano = letto.terreno
+        terrenoPiano = letto.terreno ?: terrenoPiano
         letto.aree.firstOrNull()?.let { area ->
-            vertici = area; disegno = false
+            // l'area del file diventa l'area della griglia disegnata qui
+            val i = blocchi.indexOfFirst { it.tipo == TipoBlocco.GRIGLIA }
+            if (i >= 0) { blocchi = blocchi.mapIndexed { k, b -> if (k == i) b.copy(area = area) else b }; bloccoScelto = i }
+            else {
+                blocchi = blocchi + Blocco(TipoBlocco.GRIGLIA, nomeNuovoBlocco(TipoBlocco.GRIGLIA, blocchi, etichetteBlocco.getValue(TipoBlocco.GRIGLIA)), area = area)
+                bloccoScelto = blocchi.lastIndex
+            }
+            modoDisegno = null
             if (letto.percorsi.isEmpty()) {
                 scelto = -1; centroDeciso = true
                 centro = centroide(area); inquadra = centro
@@ -284,11 +329,29 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     LaunchedEffect(Unit) {
         if (ripristinato || importati.isNotEmpty()) return@LaunchedEffect
         ripristinato = true
-        PianiSalvati.ricordato(contesto)?.let { (nome, dati) ->
+        // prima il piano disegnato qui (blocchi, camera, terreno), poi il file importato o scaricato
+        PianiSalvati.disegnato(contesto, idSessione)?.let { PianoDisegnato.daTesto(it) }?.let { p ->
+            if (p.blocchi.isNotEmpty()) {
+                blocchi = p.blocchi; bloccoScelto = 0
+                // i campi si caricano qui: con un blocco solo l'effetto sopra non vedrebbe nessun cambiamento
+                caricaCampi(p.blocchi[0])
+                camera = p.camera; altaRisoluzione = p.alta; modo = p.modo; minutiBatteria = Wpml.num(p.minutiBatteria)
+                terrenoPiano = p.terreno ?: terrenoPiano
+                p.centro?.let { centro = it; centroDeciso = true; inquadra = it }
+            }
+        }
+        PianiSalvati.ricordato(contesto, idSessione)?.let { (nome, dati) ->
             runCatching { LettorePiani.leggi(nome, dati, camera, numero(avanti, 80.0) / 100, altaRisoluzione, numero(altezza, 50.0)) }
                 .onSuccess { letto -> if (!letto.vuoto) { accogli(letto, nome); messaggio = testoPianoRicordato.format(nome.removeSuffix(".kml")) } }
-                .onFailure { PianiSalvati.dimentica(contesto) }
+                .onFailure { PianiSalvati.dimentica(contesto, idSessione) }
         }
+    }
+    // il piano disegnato resta col progetto: si salva da solo a ogni ritocco (dopo il ripristino, non prima)
+    LaunchedEffect(blocchi, bloccoScelto, altezza, avanti, lateraleSovrapp, velocita, inclinazione, orientamento, lato, raggio,
+                   camera, modo, altaRisoluzione, minutiBatteria, centro, terrenoPiano) {
+        if (!ripristinato) return@LaunchedEffect
+        kotlinx.coroutines.delay(700)
+        runCatching { PianiSalvati.ricordaDisegnato(contesto, idSessione, pianoDisegnato().json().toString()) }
     }
 
     val (percorso, regolazione) = percorsoAttuale()
@@ -441,7 +504,7 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                                 runCatching {
                                     LettorePiani.leggi(p.nome + ".kml", dati, camera, numero(avanti, 80.0) / 100,
                                                        altaRisoluzione, numero(altezza, 50.0))
-                                        .also { PianiSalvati.ricorda(contesto, p.nome + ".kml", dati) }
+                                        .also { PianiSalvati.ricorda(contesto, idSessione, p.nome + ".kml", dati) }
                                 }.onSuccess { letto -> accogliDopo = letto to p.nome }
                                  .onFailure { messaggio = testoPianoErrore.format(it.message ?: "") }
                             }
@@ -473,7 +536,17 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
     val orizzontale = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
     // La mappa: in verticale sopra i comandi, in orizzontale nel pannello di sinistra, alta quanto lo schermo.
-    val griglia = if (scelto < 0) piano() else null
+    val bloccoInMappa = bloccoAttuale()
+    val griglia = bloccoInMappa?.griglia(centroPiano, camera)
+    // i punti che si stanno disegnando: l'area della griglia o i punti del percorso del blocco scelto
+    val vertici = when (bloccoInMappa?.tipo) {
+        TipoBlocco.GRIGLIA -> bloccoInMappa.area
+        TipoBlocco.PERCORSO -> bloccoInMappa.punti
+        else -> emptyList()
+    }
+    // il centro della mappa comanda solo la griglia senza area e l'anello senza centro suo
+    val seguiIlCentro = seguiMappa && modoDisegno == null && scelto < 0 && bloccoInMappa?.let {
+        (it.tipo == TipoBlocco.GRIGLIA && it.area.size < 3) || (it.tipo == TipoBlocco.ANELLO && it.centro == null) } == true
     val inVolo = missione.fase == FaseMissione.IN_VOLO || missione.fase == FaseMissione.INTERROTTA ||
                  missione.fase == FaseMissione.FINITA
     val mappaBlocco: @Composable (Modifier) -> Unit = { mod ->
@@ -488,14 +561,23 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                       tratta = tratta?.let { it.da..it.a },
                       volati = if (inVolo) missione.raggiunto + 1 else 0,
                       poi = percorso?.poi,
-                      seguiCentroMappa = seguiMappa && !disegno && scelto < 0,
+                      seguiCentroMappa = seguiIlCentro,
                       inquadra = inquadra, posizioneDrone = posizioneViva, seguiDrone = seguiDrone && inVolo,
-                      satellite = satellite, disegno = disegno, vertici = vertici,
+                      satellite = satellite, disegno = modoDisegno != null, vertici = vertici,
+                      chiudiDisegno = modoDisegno != ModoDisegno.PERCORSO || bloccoInMappa?.chiuso == true,
                       modifier = Modifier.fillMaxSize(),
                       // toccare la mappa mette via anche la tastiera: nel video restava
                       // aperta anche mentre si trascinava la mappa, coprendo mezzo schermo
                       toccata = { centroDeciso = true; fuoco.clearFocus() },
-                      verticeAggiunto = { v -> vertici = vertici + v }) { nuovo -> centro = nuovo }
+                      verticeAggiunto = { v ->
+                          val i = bloccoScelto
+                          when (modoDisegno) {
+                              ModoDisegno.AREA -> blocchi = blocchi.mapIndexed { k, b -> if (k == i) b.copy(area = b.area + v) else b }
+                              ModoDisegno.PERCORSO -> blocchi = blocchi.mapIndexed { k, b -> if (k == i) b.copy(punti = b.punti + v) else b }
+                              ModoDisegno.CENTRO -> { blocchi = blocchi.mapIndexed { k, b -> if (k == i) b.copy(centro = v) else b }; modoDisegno = null }
+                              null -> {}
+                          }
+                      }) { nuovo -> centro = nuovo }
             FilterChip(selected = satellite, onClick = { satellite = !satellite },
                        label = { Text(if (satellite) stringResource(R.string.satellite) else stringResource(R.string.mappa)) },
                        modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
@@ -583,16 +665,16 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                                label = { Text(stringResource(R.string.griglia_disegnata)) })
                     importati.forEachIndexed { i, p ->
                         // «⛰» sul blocco che segue il terreno: le quote per punto arrivano dal piano
-                        FilterChip(selected = scelto == i, onClick = { scelto = i },
+                        FilterChip(selected = scelto == i, onClick = { if (scelto < 0) blocchi = blocchiCoiCampi(); scelto = i },
                                    label = { Text(p.nome + (if (p.segueTerreno) " ⛰" else "") + (if (p.puntiSpeciali > 0) " ★" else "")) })
                     }
                 }
                 // Sta su una riga sua: in fondo a quella che scorre, con più blocchi, finiva fuori dallo
                 // schermo e sembrava che un piano non si potesse togliere (campo, 2026-09-20).
                 OutlinedButton(onClick = {
-                    PianiSalvati.dimentica(contesto)
-                    importati = emptyList(); scelto = -1; vertici = emptyList(); ripresa = null
-                    terrenoPiano = null
+                    PianiSalvati.dimentica(contesto, idSessione)
+                    importati = emptyList(); scelto = -1; ripresa = null
+                    terrenoPiano = if (blocchi.any { it.segueTerreno }) terrenoPiano else null
                     messaggio = testoPianoDimenticato
                 }) { Text(stringResource(R.string.dimentica_piano), color = MaterialTheme.colorScheme.error) }
                 // Lo stato del terreno si dice SEMPRE: quando il piano non lo seguiva non compariva
@@ -650,49 +732,172 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                      style = MaterialTheme.typography.labelSmall)
             }
 
-            // ---- la griglia disegnata qui: area, direzione, lato
+            // ---- i blocchi disegnati qui: griglie, anelli, percorsi
             if (scelto < 0) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                val blocco = blocchi.getOrNull(bloccoScelto)
+                Text(stringResource(R.string.blocchi_spiega), style = MaterialTheme.typography.bodySmall)
+                var menuBlocco by remember { mutableStateOf(false) }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    if (!disegno) {
-                        OutlinedButton(onClick = { disegno = true; vertici = emptyList() }) {
-                            Text(stringResource(R.string.disegna_area))
-                        }
-                        if (vertici.size >= 3) {
-                            TextButton(onClick = { vertici = emptyList() }) {
-                                Text(stringResource(R.string.cancella_area))
+                    blocchi.forEachIndexed { i, b ->
+                        FilterChip(selected = i == bloccoScelto,
+                                   onClick = { if (i != bloccoScelto) { blocchi = blocchiCoiCampi(); bloccoScelto = i; modoDisegno = null; trattaScelta = 1 } },
+                                   label = { Text(b.nome + (if (b.segueTerreno) " ⛰" else "")) })
+                    }
+                    Box {
+                        OutlinedButton(onClick = { menuBlocco = true }) { Text(stringResource(R.string.aggiungi_blocco)) }
+                        DropdownMenu(expanded = menuBlocco, onDismissRequest = { menuBlocco = false }) {
+                            TipoBlocco.values().forEach { t ->
+                                DropdownMenuItem(text = { Text(etichetteBlocco.getValue(t)) }, onClick = {
+                                    menuBlocco = false
+                                    val nuovo = Blocco(t, nomeNuovoBlocco(t, blocchi, etichetteBlocco.getValue(t)))
+                                    blocchi = blocchiCoiCampi() + nuovo
+                                    bloccoScelto = blocchi.lastIndex
+                                    // un percorso si comincia a toccare subito; griglia e anello partono dal centro della mappa
+                                    modoDisegno = if (t == TipoBlocco.PERCORSO) ModoDisegno.PERCORSO else null
+                                    trattaScelta = 1
+                                })
                             }
-                        }
-                    } else {
-                        Text(stringResource(R.string.tocca_vertici, vertici.size),
-                             style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.weight(1f))
-                        TextButton(onClick = { vertici = vertici.dropLast(1) },
-                                   enabled = vertici.isNotEmpty()) {
-                            Text(stringResource(R.string.annulla_punto))
-                        }
-                        Button(onClick = { disegno = false }, enabled = vertici.size >= 3) {
-                            Text(stringResource(R.string.fine))
                         }
                     }
                 }
-                if (vertici.size >= 3) {
-                    Text(stringResource(R.string.area_disegnata), style = MaterialTheme.typography.bodySmall)
+                fun aggiorna(cambia: (Blocco) -> Blocco) { blocchi = blocchi.mapIndexed { k, b -> if (k == bloccoScelto) cambia(b) else b } }
+                when (blocco?.tipo) {
+                    TipoBlocco.GRIGLIA -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (modoDisegno != ModoDisegno.AREA) {
+                                OutlinedButton(onClick = { modoDisegno = ModoDisegno.AREA; aggiorna { it.copy(area = emptyList()) } }) {
+                                    Text(stringResource(R.string.disegna_area))
+                                }
+                                if (blocco.area.size >= 3) {
+                                    TextButton(onClick = { aggiorna { it.copy(area = emptyList()) } }) { Text(stringResource(R.string.cancella_area)) }
+                                }
+                            } else {
+                                Text(stringResource(R.string.tocca_vertici, blocco.area.size), style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { aggiorna { it.copy(area = it.area.dropLast(1)) } }, enabled = blocco.area.isNotEmpty()) {
+                                    Text(stringResource(R.string.annulla_punto))
+                                }
+                                Button(onClick = { modoDisegno = null }, enabled = blocco.area.size >= 3) { Text(stringResource(R.string.fine)) }
+                            }
+                        }
+                        if (blocco.area.size >= 3) {
+                            Text(stringResource(R.string.area_disegnata), style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = seguiMappa, onCheckedChange = { seguiMappa = it })
+                                Text(stringResource(R.string.segui_mappa), style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text(stringResource(R.string.area_lato, lato.toIntOrNull() ?: 60), style = MaterialTheme.typography.bodySmall)
+                            Slider(value = (lato.toFloatOrNull() ?: 60f).coerceIn(20f, 1500f),
+                                   onValueChange = { lato = it.toInt().toString() }, valueRange = 20f..1500f)
+                        }
+                        Text(stringResource(R.string.direzione_strisciate, orientamento.toInt()), style = MaterialTheme.typography.bodySmall)
+                        Slider(value = orientamento, onValueChange = { orientamento = it }, valueRange = 0f..179f)
+                    }
+                    TipoBlocco.ANELLO -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (modoDisegno == ModoDisegno.CENTRO) {
+                                Text(stringResource(R.string.tocca_centro), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { modoDisegno = null }) { Text(stringResource(R.string.annulla)) }
+                            } else {
+                                Text(stringResource(if (blocco.centro == null) R.string.centro_anello_mappa else R.string.centro_anello_fisso),
+                                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                if (blocco.centro == null) {
+                                    TextButton(onClick = { modoDisegno = ModoDisegno.CENTRO }) { Text(stringResource(R.string.segna_centro)) }
+                                } else {
+                                    TextButton(onClick = { aggiorna { it.copy(centro = null) } }) { Text(stringResource(R.string.libera_centro)) }
+                                }
+                            }
+                        }
+                        if (blocco.centro == null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = seguiMappa, onCheckedChange = { seguiMappa = it })
+                                Text(stringResource(R.string.segui_mappa), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        Text(stringResource(R.string.raggio_anello) + ": " + (raggio.toIntOrNull() ?: 30) + " m", style = MaterialTheme.typography.bodySmall)
+                        Slider(value = (raggio.toFloatOrNull() ?: 30f).coerceIn(5f, 300f),
+                               onValueChange = { raggio = it.toInt().toString() }, valueRange = 5f..300f)
+                    }
+                    TipoBlocco.PERCORSO -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (modoDisegno != ModoDisegno.PERCORSO) {
+                                OutlinedButton(onClick = { modoDisegno = ModoDisegno.PERCORSO }) { Text(stringResource(R.string.disegna_percorso)) }
+                                if (blocco.punti.isNotEmpty()) {
+                                    TextButton(onClick = { aggiorna { it.copy(punti = emptyList()) } }) { Text(stringResource(R.string.cancella_percorso)) }
+                                }
+                            } else {
+                                Text(stringResource(R.string.tocca_punti, blocco.punti.size), style = MaterialTheme.typography.bodySmall)
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { aggiorna { it.copy(punti = it.punti.dropLast(1)) } }, enabled = blocco.punti.isNotEmpty()) {
+                                    Text(stringResource(R.string.annulla_punto))
+                                }
+                                Button(onClick = { modoDisegno = null }, enabled = blocco.punti.size >= 2) { Text(stringResource(R.string.fine)) }
+                            }
+                        }
+                        if (blocco.punti.size >= 2) {
+                            Text(stringResource(R.string.percorso_disegnato, blocco.punti.size, lunghezzaMetri(blocco.punti).roundToInt()),
+                                 style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = blocco.chiuso, onCheckedChange = { on -> aggiorna { it.copy(chiuso = on) } })
+                            Text(stringResource(R.string.percorso_chiuso), style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = blocco.versoCentro, onCheckedChange = { on -> aggiorna { it.copy(versoCentro = on) } })
+                            Text(stringResource(R.string.verso_centro), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    null -> {}
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = seguiMappa, onCheckedChange = { seguiMappa = it })
-                    Text(stringResource(R.string.segui_mappa), style = MaterialTheme.typography.bodySmall)
+                if (blocco != null) {
+                    // il terreno: la spunta scarica le quote (serve internet), poi restano col piano
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = blocco.segueTerreno, onCheckedChange = { on ->
+                            aggiorna { it.copy(segueTerreno = on) }
+                            if (on) scaricaTerreno()
+                        })
+                        Text(stringResource(R.string.segue_terreno_spunta), style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (blocco.segueTerreno) {
+                        val t = terrenoPiano
+                        val copre = t != null && (percorso?.punti ?: emptyList()).all { t.suolo(it) != null }
+                        when {
+                            scaricoTerreno -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.terreno_scarico), style = MaterialTheme.typography.bodySmall)
+                            }
+                            t == null || !copre -> Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(if (t == null) R.string.terreno_non_disponibile else R.string.terreno_non_copre),
+                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { scaricaTerreno() }) { Text(stringResource(R.string.scarica_terreno)) }
+                            }
+                            else -> {
+                                val note = t.quote.filterNotNull()
+                                Text(stringResource(R.string.terreno_pronto, note.min().roundToInt(), note.max().roundToInt(), t.suoloRiferimento.roundToInt()),
+                                     style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = !occupato && blocchi.any { it.pronto(centroPiano) }, onClick = {
+                            blocchi = blocchiCoiCampi()
+                            occupato = true
+                            vm.salvaPianoSulServer(pianoDisegnato().json()) { id, errore ->
+                                occupato = false
+                                messaggio = if (id != null) testoPianoSalvatoServer.format(id) else testoPianoSalvatoErrore.format(errore ?: "")
+                            }
+                        }) { Text(stringResource(R.string.salva_sul_computer)) }
+                        OutlinedButton(onClick = {
+                            val resto = blocchi.filterIndexed { k, _ -> k != bloccoScelto }
+                            blocchi = resto.ifEmpty { listOf(Blocco(TipoBlocco.GRIGLIA, etichetteBlocco.getValue(TipoBlocco.GRIGLIA) + " 1")) }
+                            bloccoScelto = bloccoScelto.coerceIn(0, blocchi.lastIndex); modoDisegno = null; trattaScelta = 1
+                        }) { Text(stringResource(R.string.togli_blocco), color = MaterialTheme.colorScheme.error) }
+                    }
+                    Text(stringResource(R.string.piano_del_progetto), style = MaterialTheme.typography.labelSmall)
                 }
-                if (vertici.size < 3) {
-                    Text(stringResource(R.string.area_lato, lato.toIntOrNull() ?: 60),
-                         style = MaterialTheme.typography.bodySmall)
-                    Slider(value = (lato.toFloatOrNull() ?: 60f).coerceIn(20f, 1500f),
-                           onValueChange = { lato = it.toInt().toString() },
-                           valueRange = 20f..1500f)
-                }
-                Text(stringResource(R.string.direzione_strisciate, orientamento.toInt()),
-                     style = MaterialTheme.typography.bodySmall)
-                Slider(value = orientamento, onValueChange = { orientamento = it }, valueRange = 0f..179f)
             }
 
             TitoloPasso(3, stringResource(R.string.passo_regola), fatto = percorso != null && tratte.isNotEmpty(),
@@ -719,14 +924,18 @@ fun SchermataDrone(vm: AppVM, idSessione: String, chiudi: () -> Unit) {
                 }
             }
 
-            if (scelto < 0) {
+            val bloccoDeiCampi = if (scelto < 0) blocchi.getOrNull(bloccoScelto) else null
+            if (bloccoDeiCampi != null && bloccoDeiCampi.tipo != TipoBlocco.PERCORSO && bloccoDeiCampi.area.size < 3 && bloccoDeiCampi.centro == null) {
                 Text(if (vm.drone.posizioneDrone() != null)
                          stringResource(R.string.griglia_su_drone)
                      else stringResource(R.string.griglia_su_telefono),
                      style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (scelto < 0) CampoNumero(lato, { lato = it }, stringResource(R.string.lato_area), Modifier.weight(1f))
+                if (bloccoDeiCampi?.tipo == TipoBlocco.GRIGLIA && bloccoDeiCampi.area.size < 3)
+                    CampoNumero(lato, { lato = it }, stringResource(R.string.lato_area), Modifier.weight(1f))
+                if (bloccoDeiCampi?.tipo == TipoBlocco.ANELLO)
+                    CampoNumero(raggio, { raggio = it }, stringResource(R.string.raggio_anello), Modifier.weight(1f))
                 CampoNumero(altezza, { altezza = it }, stringResource(R.string.quota), Modifier.weight(1f))
                 CampoNumero(velocita, { velocita = it }, stringResource(R.string.velocita), Modifier.weight(1f), decimali = true)
             }
@@ -1318,3 +1527,5 @@ private fun testoCorrezione(contesto: android.content.Context, c: CorrezioneDeco
     }
 }
 
+/** Che cosa aggiunge un tocco sulla mappa: un angolo dell'area, un punto del percorso, il centro dell'anello. */
+private enum class ModoDisegno { AREA, PERCORSO, CENTRO }

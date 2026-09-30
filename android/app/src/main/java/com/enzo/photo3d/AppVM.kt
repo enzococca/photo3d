@@ -166,6 +166,15 @@ class AppVM(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Il piano disegnato qui va sul computer, fra i piani del pianificatore: torna l'id con cui è salvato. */
+    fun salvaPianoSulServer(piano: org.json.JSONObject, al: (String?, String?) -> Unit) {
+        val c = client() ?: run { al(null, getApplication<Application>().getString(R.string.nessun_mac)); return }
+        viewModelScope.launch(Dispatchers.IO) {
+            val esito = runCatching { c.salvaPiano(piano) }
+            withContext(Dispatchers.Main) { al(esito.getOrNull(), esito.exceptionOrNull()?.message) }
+        }
+    }
+
     /** Il KML di un piano del server, pronto per l'importazione. */
     fun scaricaPiano(id: String, al: (ByteArray?, String?) -> Unit) {
         val c = client() ?: run { al(null, getApplication<Application>().getString(R.string.nessun_mac)); return }

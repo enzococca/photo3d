@@ -137,7 +137,7 @@
     <string name="piano_importato">Read %1$d routes and %2$d areas from %3$s</string>
     <string name="piano_non_letto">No track or area found in the file</string>
     <string name="piano_errore">Could not read the file: %1$s</string>
-    <string name="griglia_disegnata">Grid drawn here</string>
+    <string name="griglia_disegnata">Drawn here</string>
     <string name="piano_ricordato">Plan “%1$s” restored from the last time. It stays until you forget it.</string>
     <string name="piano_dimenticato">Plan forgotten: the phone no longer keeps it.</string>
     <string name="dimentica_piano">Remove the plan from the phone</string>
@@ -275,7 +275,7 @@
     <string name="voce_rientro_rifiutato">Careful: the aircraft refused to return home. %1$s</string>
     <string name="passo_collega">Connect the drone</string>
     <string name="passo_piano">Choose the plan</string>
-    <string name="passo_piano_spiega">Fetch it from the server, import a file, or draw the area here.</string>
+    <string name="passo_piano_spiega">Fetch it from the server, import a file, or draw grids, rings and paths here.</string>
     <string name="passo_regola">Adjust and check</string>
     <string name="passo_regola_spiega">Camera angle, altitude and overlaps; below, how many shots, minutes and legs come out.</string>
     <string name="passo_regola_riassunto">%1$d shots · %2$d min · %3$d legs</string>
@@ -297,4 +297,32 @@
     <string name="foto_a_mano">📷 Take one photo</string>
     <string name="foto_a_mano_fatta">Photo taken</string>
     <string name="foto_a_mano_non_disponibile">Manual shot is not available with this drone: use the controller button</string>
+    <!-- blocchi disegnati sul telefono: griglie, anelli, percorsi, terreno -->
+    <string name="blocco_griglia">Grid</string>
+    <string name="blocco_anello">Ring</string>
+    <string name="blocco_percorso">Path</string>
+    <string name="aggiungi_blocco">Add block</string>
+    <string name="togli_blocco">Remove this block</string>
+    <string name="blocchi_spiega">Grids, rings and paths, each with its own settings: you fly them one at a time, like the blocks from the computer.</string>
+    <string name="centro_anello_mappa">Ring centre: the map centre</string>
+    <string name="centro_anello_fisso">Ring centre: fixed on the map</string>
+    <string name="tocca_centro">Tap the centre on the map</string>
+    <string name="segna_centro">Set the centre on the map…</string>
+    <string name="libera_centro">Follow the map centre again</string>
+    <string name="raggio_anello">Radius (m)</string>
+    <string name="disegna_percorso">Draw the path</string>
+    <string name="tocca_punti">Tap the points in order (%1$d)</string>
+    <string name="cancella_percorso">Clear the path</string>
+    <string name="percorso_chiuso">Closed: back to the first point</string>
+    <string name="percorso_disegnato">Path drawn by hand: %1$d points, %2$d m</string>
+    <string name="segue_terreno_spunta">Follow the terrain (elevations from the internet)</string>
+    <string name="terreno_scarico">Fetching the terrain elevations…</string>
+    <string name="terreno_non_disponibile">Elevations not available: internet is needed. Until then the plan flies at a fixed height.</string>
+    <string name="terreno_pronto">Terrain loaded: ground from %1$d to %2$d m, take-off reference %3$d m</string>
+    <string name="terreno_non_copre">The terrain loaded no longer covers the plan.</string>
+    <string name="scarica_terreno">Fetch the terrain</string>
+    <string name="salva_sul_computer">Save to the computer</string>
+    <string name="piano_salvato_server">Saved on the computer as “%1$s”: it is in the planner and in “Plan from the server”.</string>
+    <string name="piano_salvato_errore">Could not save on the computer: %1$s</string>
+    <string name="piano_del_progetto">The plan stays with this project: it comes back when you reopen it.</string>
 </resources>

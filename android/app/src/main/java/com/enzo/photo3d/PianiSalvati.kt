@@ -3,24 +3,63 @@ package com.enzo.photo3d
 import android.content.Context
 import java.io.File
 
-/** Il piano di volo caricato (da file o dal server) resta sul telefono: alla riapertura si
- *  ritrova com'era, finché non lo si dimentica apposta. Si conserva il file originale e il suo
- *  nome, e lo si rilegge con i parametri del momento. */
+/**
+ * I piani di volo di ogni progetto restano sul telefono, nella cartella della sua sessione: il
+ * file importato (o scaricato dal server) com'era, e il piano disegnato qui come JSON. Aprendo il
+ * progetto si ritrovano com'erano, finché non li si toglie apposta. Fino alla 1.9.42 c'era un
+ * piano solo per tutta l'app, che ricompariva in ogni progetto: quello vecchio lo eredita il primo
+ * progetto che si apre, e poi sparisce da lì.
+ */
 object PianiSalvati {
-    private fun cartella(c: Context) = File(c.filesDir, "piano").apply { mkdirs() }
-    private fun dati(c: Context) = File(cartella(c), "piano.dati")
-    private fun nome(c: Context) = File(cartella(c), "piano.nome")
+    private fun radice(c: Context) = File(c.filesDir, "piani")
+    private fun cartella(c: Context, idSessione: String) = File(radice(c), idSessione).apply { mkdirs() }
+    private fun dati(c: Context, id: String) = File(cartella(c, id), "piano.dati")
+    private fun nome(c: Context, id: String) = File(cartella(c, id), "piano.nome")
+    private fun disegnatoFile(c: Context, id: String) = File(cartella(c, id), "disegnato.json")
+    /** Prima della 1.9.43: un piano solo per tutta l'app. */
+    private fun vecchia(c: Context) = File(c.filesDir, "piano")
 
-    fun ricorda(c: Context, nomeFile: String, contenuto: ByteArray) {
-        dati(c).writeBytes(contenuto)
-        nome(c).writeText(nomeFile)
+    fun ricorda(c: Context, idSessione: String, nomeFile: String, contenuto: ByteArray) {
+        dati(c, idSessione).writeBytes(contenuto)
+        nome(c, idSessione).writeText(nomeFile)
     }
 
-    fun ricordato(c: Context): Pair<String, ByteArray>? =
-        if (dati(c).isFile && nome(c).isFile) nome(c).readText() to dati(c).readBytes() else null
+    /** Il file di piano di questo progetto; se non ne ha, eredita quello vecchio di tutta l'app. */
+    fun ricordato(c: Context, idSessione: String): Pair<String, ByteArray>? {
+        if (!dati(c, idSessione).isFile) adottaIlVecchio(c, idSessione)
+        val d = dati(c, idSessione)
+        val n = nome(c, idSessione)
+        return if (d.isFile && n.isFile) n.readText() to d.readBytes() else null
+    }
 
-    fun dimentica(c: Context) {
-        dati(c).delete()
-        nome(c).delete()
+    private fun adottaIlVecchio(c: Context, idSessione: String) {
+        val v = vecchia(c)
+        val vd = File(v, "piano.dati")
+        val vn = File(v, "piano.nome")
+        if (vd.isFile && vn.isFile) {
+            ricorda(c, idSessione, vn.readText(), vd.readBytes())
+        }
+        v.deleteRecursively()
+    }
+
+    fun dimentica(c: Context, idSessione: String) {
+        dati(c, idSessione).delete()
+        nome(c, idSessione).delete()
+    }
+
+    fun ricordaDisegnato(c: Context, idSessione: String, json: String) {
+        disegnatoFile(c, idSessione).writeText(json)
+    }
+
+    fun disegnato(c: Context, idSessione: String): String? =
+        disegnatoFile(c, idSessione).takeIf { it.isFile }?.readText()
+
+    fun dimenticaDisegnato(c: Context, idSessione: String) {
+        disegnatoFile(c, idSessione).delete()
+    }
+
+    fun dimenticaTutto(c: Context, idSessione: String) {
+        dimentica(c, idSessione)
+        dimenticaDisegnato(c, idSessione)
     }
 }

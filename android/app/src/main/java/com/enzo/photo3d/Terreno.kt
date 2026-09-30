@@ -43,6 +43,14 @@ data class TerrenoDelPiano(
         return q00!! * (1 - tr) * (1 - tc) + q01!! * (1 - tr) * tc + q10!! * tr * (1 - tc) + q11!! * tr * tc
     }
 
+    /** Il JSON con le chiavi del server (piano.json e KML): è lo stesso che [da] rilegge. */
+    fun json(): JSONObject = JSONObject()
+        .put("sud", sud).put("ovest", ovest).put("passoLat", passoLat).put("passoLon", passoLon)
+        .put("righe", righe).put("colonne", colonne).put("passoM", Math.round(passoLat * METRI_PER_GRADO * 10) / 10.0)
+        .put("quote", org.json.JSONArray().apply { quote.forEach { put(it ?: JSONObject.NULL) } })
+        .put("suoloRiferimento", suoloRiferimento)
+        .put("riferimento", org.json.JSONArray().put(riferimento.lat).put(riferimento.lon))
+
     companion object {
         /** Dal JSON che il server mette dentro il KML; null se manca qualcosa o non torna. */
         fun da(testo: String): TerrenoDelPiano? = runCatching {
