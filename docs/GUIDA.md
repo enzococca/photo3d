@@ -249,7 +249,7 @@ lì (punti speciali, target, tratte per batteria) e lo scarichi da qualunque tel
 dal server**. Se un blocco segue il terreno ma il telefono non aveva rete, le quote le fa il
 computer al salvataggio.
 
-**Senza rete e con il computer spento.** Sul campo si lavora lo stesso, e si sincronizza dopo:
+**Senza rete e con il computer spento (dalla 1.9.44).** Sul campo si lavora lo stesso, e si sincronizza dopo:
 
 - **Salva sul computer** a computer spento non fallisce: il piano resta sul telefono segnato
   «da mandare» (la riga *Il piano aspetta il computer*) e parte da solo appena l'app vede il
@@ -289,6 +289,11 @@ Google Earth e in QGIS.
 **La pagina è una procedura a passi.** Si lavora dall'alto in basso, e ogni passo dice da solo a
 che punto è: una spunta verde quando è fatto, a destra il riassunto di quel che contiene, e quello
 da fare adesso è aperto ed evidenziato.
+
+> **Anche i piani disegnati sul telefono arrivano qui.** Quelli salvati con **Salva sul computer**
+> stanno fra i piani salvati (passo 1, «apri un piano salvato») col nome del progetto seguito da
+> «· telefono»: si riaprono, si completano (punti speciali, target, tratte) e si risalvano; il
+> telefono li riprende con **Piano dal server**.
 
 1. **Dove si vola** — coordinate, «Dove sono», oppure apri un piano salvato o un file;
 2. **Con che drone** — camera, minuti per batteria, alta risoluzione;
@@ -1080,7 +1085,9 @@ Nell'app: **Impostazioni → Manuale**, indirizzo `https://…` e parola d'ordin
 | «Il punto di decollo è a … km dal volo» (in rosso, nel pianificatore) | Il decollo è rimasto da un altro piano: hai disegnato un'area nuova senza premere **Nuovo**. Per le quote che seguono il terreno il server lo ignora da solo (parte dal primo waypoint), ma va tolto con **Togli quel decollo** e rimesso al passo 6. Prima di questa correzione un piano così usciva con tutte le quote a 500 m: riaprilo e risalvalo, si sistema da solo |
 | In volo qualcosa non torna (contatore fermo, quota che non si vede, scatti non contati) | A ogni missione l'app scrive una **scatola nera**: un CSV con quel che manda il drone e quel che decide l'app, secondo per secondo. Arriva al computer con le foto (cartella della sessione, `registri/`), oppure nella schermata Drone **Condividi il registro dell'ultimo volo**. Mandalo insieme alla descrizione di quel che hai visto |
 | Cambio altezza o sovrapposizione sul telefono e il risultato resta uguale | Dalla 1.9.39 valgono anche sui piani che seguono il terreno: cambiando l'altezza tutte le quote si spostano di altrettanto, cambiando la sovrapposizione i punti si rifanno sul terreno che il piano porta con sé, e sotto i campi c'è scritto che cosa è successo. Solo se il blocco ha **punti speciali** restano quelle del piano: si cambiano dal pianificatore |
-| Android: non trovo come cancellare | Un oggetto o un volo: **tieni premuto** sulla riga nell'elenco, o **Elimina** in alto dentro la sessione (sparisce dal telefono; quel che è sul computer resta). Il piano caricato: **Togli il piano dal telefono**, sotto i blocchi. Un piano sul server: **Piano dal server** → la ✕ accanto al nome |
+| Android: non trovo come cancellare | Un oggetto o un volo: **tieni premuto** sulla riga nell'elenco, o **Elimina** in alto dentro la sessione (sparisce dal telefono; quel che è sul computer resta). Il piano importato: **Togli il piano dal telefono**; un blocco disegnato: **Togli questo blocco**. Un piano sul server: **Piano dal server** → la ✕ accanto al nome |
+| Android: «Salva sul computer» dice che il piano aspetta il computer | È normale a computer spento o fuori dalla sua rete: il piano è sul telefono e parte da solo appena l'app vede il server (accendi il Mac sulla stessa rete, o riapri l'app). Se il Mac è acceso e non parte: parola d'ordine (errore 401) o telefono che non lo vede (semaforo nella prima schermata) |
+| Android: «Segue il terreno» resta a quota fissa | Mancano le quote: serve internet in quel momento, oppure la zona preparata prima con **Prepara la zona per lavorare senza rete**. L'app riprova da sola ogni mezzo minuto; salvando sul computer le quote le fa il Mac |
 | Il modello sembra un'immagine ferma | Trascina con **un dito** per ruotare, due dita per lo zoom. Con le forbici attive il primo tocco piazza un punto: toccale di nuovo per uscire |
 | L'invio al Mac sembra fermo | Ora la riga sotto la barra dice a che punto è: «Preparo la sessione sul Mac…» oppure «Foto 3 di 120 · 8,4 MB di 12,1 MB». Se resta sulla prima riga, il Mac non risponde: stessa rete, oppure indirizzo a mano (⚙). Le foto del drone pesano parecchio: la barra avanza dentro la singola foto |
 | Voglio sapere se la richiesta è arrivata al computer | Il server scrive ogni chiamata in **`photo3d-richieste.log`**, nella cartella delle foto: data, chi ha chiamato, che cosa, l'esito e quanto ci ha messo |
