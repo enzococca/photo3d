@@ -10,7 +10,9 @@ import datetime
 import hashlib
 import json
 import os
+import platform
 import shutil
+import tarfile
 import subprocess
 import sys
 import urllib.request
@@ -93,8 +95,56 @@ def scarica(url: str, dest: Path, sha: str, log: Log) -> None:
     log("INFO verificato %s" % dest.name)
 
 
+UV_RELEASE = "https://github.com/astral-sh/uv/releases/latest/download/"
+
+
+def nome_uv() -> str:
+    """L'archivio di uv per questa macchina, com'è pubblicato su GitHub."""
+    arm = platform.machine().lower() in ("arm64", "aarch64")
+    chiave = chiave_piattaforma()
+    if chiave == "darwin":
+        return "uv-aarch64-apple-darwin.tar.gz" if arm else "uv-x86_64-apple-darwin.tar.gz"
+    if chiave == "win32":
+        return "uv-aarch64-pc-windows-msvc.zip" if arm else "uv-x86_64-pc-windows-msvc.zip"
+    return "uv-aarch64-unknown-linux-gnu.tar.gz" if arm else "uv-x86_64-unknown-linux-gnu.tar.gz"
+
+
+def uv_scaricato() -> Path:
+    return registry.radice() / "uv" / ("uv.exe" if os.name == "nt" else "uv")
+
+
+def scarica_uv(log: Log) -> str:
+    """uv dal suo sito, nella cartella dei motori: su Windows e Linux nessuno ce l'ha, e senza
+    non si installa niente. Si prende l'ultima versione, come fa l'app del Mac."""
+    nome = nome_uv()
+    dove = uv_scaricato().parent
+    dove.mkdir(parents=True, exist_ok=True)
+    archivio = dove / nome
+    log("INFO scarico uv (%s)" % nome)
+    richiesta = urllib.request.Request(UV_RELEASE + nome, headers={"User-Agent": "Photo3D"})
+    with urllib.request.urlopen(richiesta, timeout=60) as r, open(archivio, "wb") as f:
+        shutil.copyfileobj(r, f)
+    if nome.endswith(".zip"):
+        with zipfile.ZipFile(archivio) as z:
+            z.extractall(dove)
+    else:
+        with tarfile.open(archivio) as t:
+            t.extractall(dove)
+    archivio.unlink(missing_ok=True)
+    # l'archivio ha una cartella dentro (uv-x86_64-…/uv): si porta su l'eseguibile
+    for trovato in dove.rglob("uv.exe" if os.name == "nt" else "uv"):
+        if trovato.is_file() and trovato != uv_scaricato():
+            trovato.replace(uv_scaricato())
+            break
+    if not uv_scaricato().is_file():
+        raise RuntimeError("uv non trovato nell'archivio scaricato")
+    uv_scaricato().chmod(0o755)
+    return str(uv_scaricato())
+
+
 def trova_uv(log: Log) -> str:
     candidati = [
+        uv_scaricato(),                                            # quello scaricato da qui
         Path.home() / "Library/Application Support/Photo3D/uv",   # quello che scarica l'app Mac
         Path.home() / ".local/bin/uv",
         Path("/opt/homebrew/bin/uv"),
@@ -106,7 +156,10 @@ def trova_uv(log: Log) -> str:
     for c in candidati:
         if c.is_file():
             return str(c)
-    raise RuntimeError("uv non trovato. Installalo con: curl -LsSf https://astral.sh/uv/install.sh | sh")
+    try:
+        return scarica_uv(log)
+    except (OSError, RuntimeError) as exc:
+        raise RuntimeError("uv non trovato e non scaricabile (%s). Installalo con: curl -LsSf https://astral.sh/uv/install.sh | sh" % exc)
 
 
 def _esegui(argv: list[str], log: Log) -> None:

@@ -78,8 +78,14 @@ TRADUZIONI = {
     "Metashape: non trovato (percorso atteso %s; altro percorso: variabile PHOTO3D_METASHAPE)":
         "Metashape: not found (expected path %s; other path: PHOTO3D_METASHAPE variable)",
     "Riconoscimento oggetto (SAM2)": "Object recognition (SAM2)",
-    "Non incluso in questo eseguibile: le foto si usano intere, senza maschere. Per le maschere serve l'installazione da sorgente (uv sync --extra masks).":
-        "Not included in this executable: photos are used whole, without masks. Masks need the source install (uv sync --extra masks).",
+    "Scarica e installa (circa 500 MB)": "Download and install (about 500 MB)",
+    "Installato: le foto degli oggetti si isolano dallo sfondo (maschere).":
+        "Installed: object photos are isolated from the background (masks).",
+    "Non incluso nell'eseguibile: le foto si usano intere. Con «Scarica e installa» torch e SAM2 vanno in una cartella a parte (serve internet, una volta sola).":
+        "Not included in the executable: photos are used whole. “Download and install” puts torch and SAM2 in a folder of their own (internet needed, once).",
+    "Installazione del riconoscimento oggetto avviata: guarda la scheda Registro":
+        "Object recognition installation started: see the Log tab",
+    "Riconoscimento oggetto (SAM2): %s": "Object recognition (SAM2): %s",
     "Server fermato.": "Server stopped.",
     "ODM: raggiungibile su %s": "ODM: reachable at %s",
     "ODM: non raggiungibile (docker non avviato?)": "ODM: not reachable (is Docker running?)",
@@ -263,9 +269,13 @@ class Finestra:
 
         maschere = ttk.LabelFrame(self.radice, text=_("Riconoscimento oggetto (SAM2)"))
         maschere.pack(fill="x", **pad)
-        ttk.Label(maschere, wraplength=560, justify="left",
-                  text=_("Non incluso in questo eseguibile: le foto si usano intere, senza maschere. Per le maschere serve l'installazione da sorgente (uv sync --extra masks).")
-                  ).pack(anchor="w", padx=8, pady=4)
+        rm = ttk.Frame(maschere)
+        rm.pack(fill="x", padx=8, pady=6)
+        self.bottone_sam2 = ttk.Button(rm, text=_("Scarica e installa (circa 500 MB)"), command=self._installa_sam2)
+        self.bottone_sam2.pack(side="left")
+        self.etichetta_sam2 = ttk.Label(rm, wraplength=470, justify="left")
+        self.etichetta_sam2.pack(side="left", padx=10)
+        self._aggiorna_sam2()
 
         drone = ttk.LabelFrame(self.radice, text=_("Volo del drone"))
         drone.pack(fill="x", **pad)
@@ -416,6 +426,12 @@ class Finestra:
             self._scrivi(_("Motore open: %s") % (_("installato") if _eng.available("open") else _("non installato")))
         except Exception as errore:  # noqa: BLE001 - un motore che non si legge non deve fermare la finestra
             self._scrivi(_("Motore open: %s") % errore)
+        try:
+            from .engines import sam2 as _sam2
+
+            self._scrivi(_("Riconoscimento oggetto (SAM2): %s") % (_("installato") if _sam2.available() else _("non installato")))
+        except Exception as errore:  # noqa: BLE001
+            self._scrivi(_("Riconoscimento oggetto (SAM2): %s") % errore)
 
     def _avvia(self) -> None:
         porta = int(self.porta.get())
@@ -541,6 +557,42 @@ class Finestra:
             self._scrivi(_("Installazione del motore avviata: guarda la scheda Registro"))
         except OSError as exc:
             self._scrivi(_("Installazione non avviata: %s") % exc)
+
+    def _aggiorna_sam2(self) -> None:
+        from .engines import sam2 as _sam2
+
+        pronto = _sam2.available()
+        self.etichetta_sam2.configure(
+            text=_("Installato: le foto degli oggetti si isolano dallo sfondo (maschere).") if pronto
+            else _("Non incluso nell'eseguibile: le foto si usano intere. Con «Scarica e installa» torch e SAM2 vanno in una cartella a parte (serve internet, una volta sola)."))
+        self.bottone_sam2.configure(state="disabled" if pronto else "normal")
+
+    def _installa_sam2(self) -> None:
+        """Come il motore open: lo fa il server, il Registro mostra l'avanzamento, la riga qui sopra si aggiorna."""
+        import urllib.request
+
+        if self._uvicorn is None:
+            self._scrivi(_("Avvia prima il server."))
+            return
+        richiesta = self._url("/api/engines/sam2/install")
+        richiesta.data = b"{}"
+        richiesta.add_header("Content-Type", "application/json")
+        richiesta.method = "POST"
+        try:
+            urllib.request.urlopen(richiesta, timeout=5).read()
+            self._scrivi(_("Installazione del riconoscimento oggetto avviata: guarda la scheda Registro"))
+            self._sam2_giri = 0
+            self.radice.after(5000, self._sondaggio_sam2)
+        except OSError as exc:
+            self._scrivi(_("Installazione non avviata: %s") % exc)
+
+    def _sondaggio_sam2(self) -> None:
+        from .engines import sam2 as _sam2
+
+        self._aggiorna_sam2()
+        self._sam2_giri = getattr(self, "_sam2_giri", 0) + 1
+        if not _sam2.available() and self._sam2_giri < 720:       # un'ora, poi si smette di guardare
+            self.radice.after(5000, self._sondaggio_sam2)
 
     # ---------- QR e diario
 

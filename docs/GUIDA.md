@@ -888,6 +888,17 @@ Il computer lo riconosce nelle altre foto e le mostra con un contorno giallo.
 > Nei rilievi di scavo o da drone **non serve**: lì l'oggetto è il terreno. Senza tocco non
 > viene fatta alcuna maschera.
 
+**Su Windows e Linux il riconoscimento si installa a parte.** L'eseguibile non lo porta dentro
+(torch pesa centinaia di MB): nella finestra del server, riquadro **Riconoscimento oggetto
+(SAM2)**, premi **Scarica e installa (circa 500 MB)** col server avviato. Il server scarica
+`uv`, un Python suo, torch (la versione senza CUDA: va su qualunque PC, con la GPU non serve
+nulla) e i pesi di SAM2 in una cartella a parte (`%LOCALAPPDATA%\Photo3D\engines\sam2` su
+Windows, `~/.photo3d/engines/sam2` su Linux), come fa per il motore gratuito; l'avanzamento sta
+nella scheda **Registro**. Serve internet una volta sola; da lì le maschere funzionano come sul
+Mac e l'app le propone (il semaforo «maschere» di *Collega app e server*). Senza schermo:
+`photo3d-server --installa-motore sam2`. Sul Mac non serve: l'app li scarica da sé alla prima
+apertura.
+
 ## 7. Dai la misura reale
 
 Nella sezione **Scala metrica** (con Metashape):
@@ -1094,4 +1105,5 @@ Nell'app: **Impostazioni → Manuale**, indirizzo `https://…` e parola d'ordin
 | macOS: "sviluppatore non identificato" | Stai aprendo una copia vecchia: usa il **DMG firmato** e trascina l'app in Applicazioni |
 | macOS: premo Avvia e il server non parte | Se salvi su un **disco esterno**, autorizza l'app: Impostazioni di Sistema → **Privacy e sicurezza → File e cartelle** → attiva **Photo3DServer** (serve dopo ogni aggiornamento) |
 | macOS: «Il server è uscito con codice 3» | La porta è ancora di un server precedente rimasto appeso (succedeva cambiando cartella). Dalla 1.9.42 l'app lo chiude da sola: premi di nuovo **Avvia**. Prima: nel Terminale `lsof -ti tcp:8765 \| xargs kill`, poi Avvia |
+| Windows/Linux: «SAM2 non incluso» o le maschere non partono | Dalla 1.9.45 si installa dalla finestra del server: **Riconoscimento oggetto (SAM2) → Scarica e installa**, col server avviato e con internet (circa 500 MB, una volta). Se fallisce, la ragione è nella scheda Registro; riprovando riparte da dove era (uv e i pesi già scaricati restano) |
 | Linux: il servizio non parte | `journalctl -u photo3d -f` — quasi sempre è la porta occupata da un altro server già avviato |

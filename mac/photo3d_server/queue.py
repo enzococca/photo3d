@@ -18,6 +18,14 @@ from .storage import SessionStorage, now_iso
 # "PROGRESS <stage> <pct>" finisce accodata al suo output: cerchiamo ovunque nella riga.
 PROGRESS_RE = re.compile(r"PROGRESS\s+(\S+)\s+([0-9.]+)\s*$")
 JOB_SCRIPT = Path(__file__).with_name("metashape_job.py")
+
+
+def radice_sorgenti() -> Path:
+    """Da dove un interprete esterno (motore open, SAM2) importa `photo3d_server`: i sorgenti
+    accanto a questo file, oppure, nell'eseguibile PyInstaller, la copia dei .py messa fra i dati."""
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+    return Path(__file__).parent.parent
 LOG_TAIL_LINES = 15
 
 Runner = Callable[[list[str], dict[str, str], Callable[[str], None]], int]
@@ -96,7 +104,7 @@ class ProcessingQueue:
             from .engines import registry as engine_registry
 
             argv = [str(engine_registry.python_open()), "-m", "photo3d_server.colmap_job"]
-            env["PYTHONPATH"] = str(Path(__file__).parent.parent)
+            env["PYTHONPATH"] = str(radice_sorgenti())
             env["PHOTO3D_OPENMVS"] = str(engine_registry.openmvs_dir())
             manifest = engine_registry.manifest() or {}
             env["PHOTO3D_CUDA"] = "1" if manifest.get("cuda") else "0"
@@ -138,10 +146,11 @@ class ProcessingQueue:
                         on_line("INFO maschere già pronte: riuso (%d file)" % existing)
                     else:
                         runner = self.mask_runner or self._default_mask_runner
-                        if self.mask_runner is None and not self.settings.masks_available:
+                        if self.mask_runner is None and not self.masks_available():
                             raise RuntimeError(
-                                "Maschere richieste ma SAM2/pesi non disponibili: installa l'extra 'masks' "
-                                "(uv sync --extra masks) o imposta PHOTO3D_SAM_WEIGHTS."
+                                "Maschere richieste ma SAM2 non disponibile: nella finestra del server "
+                                "«Riconoscimento oggetto → Scarica e installa», oppure l'extra 'masks' "
+                                "(uv sync --extra masks) o PHOTO3D_SAM_WEIGHTS."
                             )
                         self.storage.update(session_id, stage="masks", progress=0.0)
                         on_line("INFO passo maschere (SAM2)")
@@ -285,17 +294,37 @@ class ProcessingQueue:
             "versioni: %s" % self._versioni(motore),
         ]
 
-    def _default_mask_runner(
-        self,
-        session_dir: str,
-        object_point: Optional[dict],
-        object_photo: Optional[str],
-        log: Callable[[str], None],
-    ) -> dict:
-        from . import masks
+    def masks_available(self) -> bool:
+        """Il server ha torch, oppure c'è il SAM2 installato a parte."""
+        from .engines import sam2
 
-        predict = masks.make_sam_predict(self.settings.sam_weights, log=log)
-        return masks.generate_masks(Path(session_dir), object_point, predict, log=log, object_photo=object_photo)
+        return self.settings.masks_available or sam2.available()
+
+    def _default_mask_runner(
+        self, session_dir: str, object_point: Optional[dict], object_photo: Optional[str], log: Callable[[str], None]
+    ) -> dict:
+        if self.settings.masks_available:
+            from . import masks
+
+            predict = masks.make_sam_predict(self.settings.sam_weights, log=log)
+            return masks.generate_masks(Path(session_dir), object_point, predict, log=log, object_photo=object_photo)
+        # SAM2 installato a parte (Windows e Linux, o un Mac senza l'extra): gira nel suo interprete,
+        # con lo stesso protocollo dei motori esterni, e lascia l'esito in un file
+        from .engines import sam2
+
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(radice_sorgenti())
+        env["PHOTO3D_SESSION_DIR"] = str(session_dir)
+        env["PHOTO3D_SAM_WEIGHTS"] = str(sam2.pesi())
+        env["PHOTO3D_OBJECT_POINT"] = json.dumps(object_point)
+        env["PHOTO3D_OBJECT_PHOTO"] = object_photo or ""
+        argv = [str(sam2.python_sam2()), "-m", "photo3d_server.masks_job"]
+        log("COMANDO " + " ".join(argv))
+        codice = self.runner(argv, env, log)
+        if codice != 0:
+            raise RuntimeError("SAM2 ha risposto %d: vedi le righe sopra" % codice)
+        esito = Path(session_dir) / "metashape" / "masks-result.json"
+        return json.loads(esito.read_text()) if esito.is_file() else {}
 
     @staticmethod
     def _read_result(ms_dir: Path) -> dict:

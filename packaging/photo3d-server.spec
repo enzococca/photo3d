@@ -12,6 +12,9 @@ for nome in pacchetti:
 
 # la pagina del pianificatore di volo (HTML, JS, Leaflet) sta nel pacchetto, non nei .py
 datas += collect_data_files("photo3d_server", subdir="web")
+# e i sorgenti .py del pacchetto: il motore open e SAM2 girano in un interprete a parte, che
+# importa photo3d_server da questa copia (PYTHONPATH = la cartella dei dati estratti)
+datas += collect_data_files("photo3d_server", include_py_files=True)
 
 a = Analysis(["avvio.py"], pathex=["mac"], binaries=binaries, datas=datas,
              hiddenimports=hiddenimports, noarchive=False)

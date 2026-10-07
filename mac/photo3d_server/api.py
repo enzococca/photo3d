@@ -18,6 +18,7 @@ from . import config as config_mod
 from .config import ENGINE_NAMES, PRESET_NAMES, Settings, destinations
 from . import target
 from .engines import install as engine_install
+from .engines import sam2
 from .engines import registry as engine_registry
 import shutil
 import subprocess
@@ -107,18 +108,50 @@ REGISTRO_NAME_RE = re.compile(r"^volo-\d{8}-\d{6}\.csv$")
 def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings) -> FastAPI:
     app = FastAPI(title="photo3d-server", version=VERSION)
 
-    stato_motore: dict = {"stato": "fermo", "messaggio": "", "percentuale": 0.0, "righe": []}
+    # le installazioni che il server fa da sé: il motore open e il riconoscimento oggetto (SAM2),
+    # ognuna col suo stato, sotto lo stesso lucchetto
+    stati_installazione: dict = {nome: {"stato": "fermo", "messaggio": "", "percentuale": 0.0, "righe": []}
+                                 for nome in ("open", "sam2")}
+    stato_motore: dict = stati_installazione["open"]
     lucchetto_motore = threading.Lock()
 
-    def _registra(riga: str) -> None:
+    def _registratore(nome: str):
+        def registra(riga: str) -> None:
+            with lucchetto_motore:
+                s = stati_installazione[nome]
+                s["righe"].append(riga)
+                del s["righe"][:-300]
+                m = PROGRESS_INSTALL_RE.search(riga)
+                if m:
+                    s["percentuale"] = float(m.group(1))
+                else:
+                    s["messaggio"] = riga
+        return registra
+
+    _registra = _registratore("open")
+
+    def _avvia_installazione(nome: str, lavoro) -> dict:
+        s = stati_installazione[nome]
         with lucchetto_motore:
-            stato_motore["righe"].append(riga)
-            del stato_motore["righe"][:-300]
-            m = PROGRESS_INSTALL_RE.search(riga)
-            if m:
-                stato_motore["percentuale"] = float(m.group(1))
-            else:
-                stato_motore["messaggio"] = riga
+            if s["stato"] == "in corso":
+                raise HTTPException(status_code=409, detail="Installazione già in corso")
+            s.update(stato="in corso", messaggio="", percentuale=0.0, righe=[])
+
+        def corpo() -> None:
+            try:
+                lavoro(_registratore(nome))
+                with lucchetto_motore:
+                    s.update(stato="fatto", percentuale=100.0)
+            except Exception as exc:  # noqa: BLE001 - la ragione deve arrivare all'utente
+                with lucchetto_motore:
+                    s.update(stato="fallito", messaggio=str(exc))
+
+        threading.Thread(target=corpo, name="photo3d-install-" + nome, daemon=True).start()
+        with lucchetto_motore:
+            return dict(s, righe=list(s["righe"]))
+
+    def _maschere_disponibili() -> bool:
+        return settings.masks_available or sam2.available()
 
     # Il registro delle richieste: una riga per chiamata dentro la cartella delle foto. Serve dopo,
     # sul campo, quando «l'invio resta a zero» e non si sa se la richiesta sia mai arrivata al Mac.
@@ -202,7 +235,8 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             "root": str(storage.root),
             "metashapeAvailable": settings.metashape_available,
             "odmAvailable": _odm_raggiungibile(),
-            "masksAvailable": settings.masks_available,
+            "masksAvailable": _maschere_disponibili(),
+            "sam2DownloadMB": sam2.PESO_MB[engine_install.chiave_piattaforma()],
             "freeBytes": storage.free_bytes(),
             "openAvailable": engine_registry.available("open"),
             "openDownloadMB": engine_install.PESO_MB[engine_install.chiave_piattaforma()],
@@ -643,23 +677,26 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
 
     @app.post("/api/engines/open/install", status_code=202)
     def installa_motore(body: InstallBody) -> dict:
-        with lucchetto_motore:
-            if stato_motore["stato"] == "in corso":
-                raise HTTPException(status_code=409, detail="Installazione già in corso")
-            stato_motore.update(stato="in corso", messaggio="", percentuale=0.0, righe=[])
+        return _avvia_installazione("open", lambda log: engine_install.installa(log, solo_scarica=body.soloScarica))
 
-        def lavora() -> None:
-            try:
-                engine_install.installa(_registra, solo_scarica=body.soloScarica)
-                with lucchetto_motore:
-                    stato_motore.update(stato="fatto", percentuale=100.0)
-            except Exception as exc:  # noqa: BLE001 - la ragione deve arrivare all'utente
-                with lucchetto_motore:
-                    stato_motore.update(stato="fallito", messaggio=str(exc))
+    # il riconoscimento oggetto: nell'eseguibile di Windows e Linux non c'è, si scarica da qui
+    @app.post("/api/engines/sam2/install", status_code=202)
+    def installa_sam2() -> dict:
+        return _avvia_installazione("sam2", lambda log: sam2.installa(log))
 
-        threading.Thread(target=lavora, name="photo3d-install", daemon=True).start()
+    @app.get("/api/engines/sam2/install")
+    def stato_installazione_sam2() -> dict:
         with lucchetto_motore:
-            return dict(stato_motore, righe=list(stato_motore["righe"]))
+            return dict(stati_installazione["sam2"], righe=list(stati_installazione["sam2"]["righe"]))
+
+    @app.delete("/api/engines/sam2")
+    def rimuovi_sam2() -> dict:
+        with lucchetto_motore:
+            if stati_installazione["sam2"]["stato"] == "in corso":
+                raise HTTPException(status_code=409, detail="Installazione in corso: attendi che finisca prima di rimuovere")
+            sam2.rimuovi()
+            stati_installazione["sam2"].update(stato="fermo", messaggio="", percentuale=0.0, righe=[])
+        return {"masksAvailable": _maschere_disponibili()}
 
     @app.get("/api/engines/open/install")
     def stato_installazione() -> dict:
