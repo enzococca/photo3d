@@ -133,8 +133,9 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
     def _avvia_installazione(nome: str, lavoro) -> dict:
         s = stati_installazione[nome]
         with lucchetto_motore:
-            if s["stato"] == "in corso":
-                raise HTTPException(status_code=409, detail="Installazione già in corso")
+            # una alla volta: due insieme si contenderebbero uv e il Python da scaricare
+            if any(x["stato"] == "in corso" for x in stati_installazione.values()):
+                raise HTTPException(status_code=409, detail="Un'altra installazione è in corso: aspetta che finisca")
             s.update(stato="in corso", messaggio="", percentuale=0.0, righe=[])
 
         def corpo() -> None:

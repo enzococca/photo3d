@@ -28,6 +28,14 @@ secondo la lingua del sistema (`PHOTO3D_LINGUA=it` o `en` per forzarla).
 
 ![La finestra su Windows e Linux](img/finestra-linux.jpg)
 
+Dalla 1.9.46 la finestra dice lo stato coi colori: in testa **Server acceso** in verde o
+**Server spento** in rosso; accanto a ogni installazione (motore gratuito, riconoscimento
+oggetto) **Installato** in verde, **Non installato** in arancio, **Installazione in corso · 45%**
+con la barra mentre lavora, e **Problema: …** in rosso se qualcosa va storto, col tasto
+**Dettagli** che apre il registro di quella installazione. Nel diario della scheda *Server* e
+nella scheda *Registro* le righe sono colorate allo stesso modo: rosso gli errori, arancio
+quello che manca, verde quello che è andato.
+
 **Linux**
 
 ```bash
@@ -893,8 +901,10 @@ Il computer lo riconosce nelle altre foto e le mostra con un contorno giallo.
 (SAM2)**, premi **Scarica e installa (circa 500 MB)** col server avviato. Il server scarica
 `uv`, un Python suo, torch (la versione senza CUDA: va su qualunque PC, con la GPU non serve
 nulla) e i pesi di SAM2 in una cartella a parte (`%LOCALAPPDATA%\Photo3D\engines\sam2` su
-Windows, `~/.photo3d/engines/sam2` su Linux), come fa per il motore gratuito; l'avanzamento sta
-nella scheda **Registro**. Serve internet una volta sola; da lì le maschere funzionano come sul
+Windows, `~/.photo3d/engines/sam2` su Linux), come fa per il motore gratuito; la percentuale e la
+barra stanno accanto al tasto, il dettaglio riga per riga nella scheda **Registro** (voce
+*Installazione · riconoscimento oggetto*), e un problema compare in rosso col tasto **Dettagli**.
+Si installa una cosa alla volta. Serve internet una volta sola; da lì le maschere funzionano come sul
 Mac e l'app le propone (il semaforo «maschere» di *Collega app e server*). Senza schermo:
 `photo3d-server --installa-motore sam2`. Sul Mac non serve: l'app li scarica da sé alla prima
 apertura.

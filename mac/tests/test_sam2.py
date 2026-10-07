@@ -169,3 +169,21 @@ def test_il_nome_di_uv_segue_la_macchina(monkeypatch):
     monkeypatch.setattr(inst.os, "name", "posix")
     monkeypatch.setattr(inst.platform, "machine", lambda: "aarch64")
     assert inst.nome_uv() == "uv-aarch64-unknown-linux-gnu.tar.gz"
+
+
+def test_una_installazione_alla_volta(dove, storage, settings, monkeypatch):
+    """Due insieme si contendono uv e la cartella dei motori: la seconda aspetta (409)."""
+    from tests.test_piano_api import FakeQueue
+    from photo3d_server.engines import install as inst
+
+    c = TestClient(create_app(storage, FakeQueue(), settings))
+    monkeypatch.setattr(sam2, "installa", lambda log: time.sleep(0.4))
+    monkeypatch.setattr(inst, "installa", lambda log, solo_scarica=False: None)
+    assert c.post("/api/engines/sam2/install").status_code == 202
+    r = c.post("/api/engines/open/install", json={"soloScarica": False})
+    assert r.status_code == 409 and "altra installazione" in r.json()["detail"]
+    for _ in range(30):
+        if c.get("/api/engines/sam2/install").json()["stato"] != "in corso":
+            break
+        time.sleep(0.05)
+    assert c.post("/api/engines/open/install", json={"soloScarica": False}).status_code == 202

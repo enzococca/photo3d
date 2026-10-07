@@ -20,7 +20,7 @@ import tkinter as tk
 import uuid
 import webbrowser
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, font as tkfont, messagebox, ttk
 
 from .config import DEFAULT_PORT, Settings, resolve_root
 
@@ -63,7 +63,21 @@ TRADUZIONI = {
     "Collegamento pubblico in corso…": "Opening the public link…",
     "Collegamento pubblico chiuso.": "Public link closed.",
     "Indirizzo pubblico pronto: inquadra il QR dall'app.": "Public address ready: scan the QR from the app.",
-    "Installazione del motore avviata: guarda la scheda Registro": "Engine installation started: see the Log tab",
+    "Installazione avviata: l'avanzamento è qui sotto e nella scheda Registro.":
+        "Installation started: progress is shown below and in the Log tab.",
+    "Serve il server acceso per installare.": "The server must be running to install.",
+    "Installato": "Installed",
+    "Non installato": "Not installed",
+    "Installazione in corso": "Installing",
+    "Problema: %s": "Problem: %s",
+    "Dettagli": "Details",
+    "Un'altra installazione è in corso: aspetta che finisca.": "Another installation is running: wait for it to finish.",
+    "Installazione · motore gratuito": "Installation · free engine",
+    "Installazione · riconoscimento oggetto (SAM2)": "Installation · object recognition (SAM2)",
+    "Nessuna sessione ancora.": "No session yet.",
+    "Senza licenza, per oggetti e reperti: COLMAP, OpenMVS e Open3D in una cartella a parte (circa 150 MB, serve internet una volta).":
+        "No licence, for objects and finds: COLMAP, OpenMVS and Open3D in a folder of their own (about 150 MB, internet needed once).",
+    "Pronto: gli oggetti si elaborano anche senza Metashape.": "Ready: objects are processed even without Metashape.",
     "Installazione non avviata: %s": "Installation not started: %s",
     "(QR non disponibile)": "(QR not available)",
     "Server avviato sulla porta %d, cartella %s": "Server started on port %d, folder %s",
@@ -83,8 +97,6 @@ TRADUZIONI = {
         "Installed: object photos are isolated from the background (masks).",
     "Non incluso nell'eseguibile: le foto si usano intere. Con «Scarica e installa» torch e SAM2 vanno in una cartella a parte (serve internet, una volta sola).":
         "Not included in the executable: photos are used whole. “Download and install” puts torch and SAM2 in a folder of their own (internet needed, once).",
-    "Installazione del riconoscimento oggetto avviata: guarda la scheda Registro":
-        "Object recognition installation started: see the Log tab",
     "Riconoscimento oggetto (SAM2): %s": "Object recognition (SAM2): %s",
     "Server fermato.": "Server stopped.",
     "ODM: raggiungibile su %s": "ODM: reachable at %s",
@@ -190,12 +202,69 @@ def configurazione_uvicorn(app, porta: int):
     return uvicorn.Config(app, host="0.0.0.0", port=porta, log_level="warning", log_config=None, use_colors=False)
 
 
+# I colori dello stato, gli stessi della pagina web: verde a posto, arancio da fare, rosso problema.
+COLORI = {"ok": "#1b7f3b", "avviso": "#b26a00", "errore": "#b3261e", "corso": "#1e6fd9",
+          "comando": "#4a5a66", "nota": "#566"}
+_SEGNI_ERRORE = ("errore", "error", "traceback", "fallit", "failed", "exception", "problema", "non riuscit", "non avviat", "rifiut")
+_SEGNI_AVVISO = ("non trovat", "non raggiungibil", "non installat", "attenzione", "warning", "not found", "not installed")
+_SEGNI_OK = ("installato in", ": installato", "avviato", "pronto", "fatto", "started", "done", "installed", "ready", "riuscit", "completat")
+
+
+def classifica_riga(riga: str) -> str:
+    """Il colore di una riga di registro: si guarda che cosa dice, non chi l'ha scritta."""
+    r = riga.strip()
+    basso = r.lower()
+    if r.startswith("PROGRESS "):
+        return "avanzamento"
+    if r.startswith("COMANDO "):
+        return "comando"
+    if any(x in basso for x in _SEGNI_ERRORE):
+        return "errore"
+    if any(x in basso for x in _SEGNI_AVVISO):
+        return "avviso"
+    if any(x in basso for x in _SEGNI_OK):
+        return "ok"
+    return ""
+
+
+def riassunto_installazione(stato: dict | None, installato: bool, t=lambda x: x) -> tuple[str, str]:
+    """Che cosa dire accanto al bottone, e con che colore: (testo, tag)."""
+    if stato and stato.get("stato") == "in corso":
+        pct = int(round(float(stato.get("percentuale") or 0.0)))
+        messaggio = (stato.get("messaggio") or "").strip()
+        if messaggio.startswith(("INFO ", "COMANDO ")):
+            messaggio = messaggio.split(" ", 1)[1]
+        testo = "%s · %d%%" % (t("Installazione in corso"), pct)
+        if messaggio:
+            testo += " · " + (messaggio[:70] + "…" if len(messaggio) > 70 else messaggio)
+        return testo, "corso"
+    if stato and stato.get("stato") == "fallito" and not installato:
+        return t("Problema: %s") % ((stato.get("messaggio") or "").strip()[:120] or "?"), "errore"
+    if installato:
+        return t("Installato"), "ok"
+    return t("Non installato"), "avviso"
+
+
+def colora_testo(widget: "tk.Text") -> None:
+    """I tag dei colori su un riquadro di testo: una volta, poi ogni riga porta il suo."""
+    for tag, colore in COLORI.items():
+        widget.tag_configure(tag, foreground=colore)
+    widget.tag_configure("errore", foreground=COLORI["errore"], font=("TkFixedFont", 10, "bold"))
+    widget.tag_configure("avanzamento", foreground="#8a9399")
+
+
+def inserisci_colorato(widget: "tk.Text", righe: list[str]) -> None:
+    for riga in righe:
+        widget.insert("end", riga + "\n", classifica_riga(riga))
+
+
 class Finestra:
     def __init__(self) -> None:
         assicura_flussi(Path(resolve_root()) / "photo3d-finestra.log")
         self.radice = tk.Tk()
         self.radice.title("Photo3D Server")
-        self.radice.minsize(620, 620)
+        self.radice.minsize(680, 740)
+        self._stili()
 
         self.cartella = tk.StringVar(value=str(resolve_root()))
         self.porta = tk.IntVar(value=DEFAULT_PORT)
@@ -222,11 +291,33 @@ class Finestra:
 
     # ---------- interfaccia
 
+    def _stili(self) -> None:
+        """Caratteri leggibili e colori che dicono lo stato: verde a posto, arancio da fare, rosso problema."""
+        for nome in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
+            try:
+                tkfont.nametofont(nome).configure(size=10)
+            except tk.TclError:
+                pass
+        try:
+            tkfont.nametofont("TkFixedFont").configure(size=10)
+        except tk.TclError:
+            pass
+        stile = ttk.Style(self.radice)
+        if platform.system() == "Windows" and "vista" in stile.theme_names():
+            stile.theme_use("vista")
+        stile.configure("Titolo.TLabel", font=("", 16, "bold"))
+        stile.configure("Acceso.TLabel", font=("", 16, "bold"), foreground=COLORI["ok"])
+        stile.configure("Spento.TLabel", font=("", 16, "bold"), foreground=COLORI["errore"])
+        for tag, colore in COLORI.items():
+            stile.configure("%s.TLabel" % tag.capitalize(), foreground=colore, font=("", 10, "bold"))
+        stile.configure("Nota.TLabel", foreground=COLORI["nota"])
+
     def _costruisci(self) -> None:
         pad = {"padx": 12, "pady": 6}
         testa = ttk.Frame(self.radice)
         testa.pack(fill="x", **pad)
-        ttk.Label(testa, textvariable=self.stato, font=("", 15, "bold")).pack(side="left")
+        self.etichetta_stato = ttk.Label(testa, textvariable=self.stato, style="Spento.TLabel")
+        self.etichetta_stato.pack(side="left")
         self.bottone = ttk.Button(testa, text=_("Avvia"), command=self._interruttore)
         self.bottone.pack(side="right")
 
@@ -262,20 +353,18 @@ class Finestra:
             side="left", fill="x", expand=True)
         ttk.Button(r2, text=_("Copia"), command=lambda: self._copia(self.indirizzo_pubblico.get())).pack(side="left")
 
-        motore = ttk.LabelFrame(self.radice, text=_("Motore gratuito · COLMAP + OpenMVS"))
-        motore.pack(fill="x", **pad)
-        ttk.Button(motore, text=_("Installa il motore gratuito"),
-                   command=self._installa_motore).pack(anchor="w", pady=4, padx=8)
-
-        maschere = ttk.LabelFrame(self.radice, text=_("Riconoscimento oggetto (SAM2)"))
-        maschere.pack(fill="x", **pad)
-        rm = ttk.Frame(maschere)
-        rm.pack(fill="x", padx=8, pady=6)
-        self.bottone_sam2 = ttk.Button(rm, text=_("Scarica e installa (circa 500 MB)"), command=self._installa_sam2)
-        self.bottone_sam2.pack(side="left")
-        self.etichetta_sam2 = ttk.Label(rm, wraplength=470, justify="left")
-        self.etichetta_sam2.pack(side="left", padx=10)
-        self._aggiorna_sam2()
+        # Le due installazioni che il server fa da sé: ognuna col suo bottone, lo stato colorato,
+        # la barra mentre lavora e «Dettagli» che porta al suo registro. Prima c'era solo un
+        # bottone e un rimando a una scheda che non mostrava niente (Windows, 2026-10-07).
+        self._installazioni: dict[str, dict] = {}
+        self._riquadro_installazione(
+            "open", _("Motore gratuito · COLMAP + OpenMVS"), _("Installa il motore gratuito"),
+            _("Senza licenza, per oggetti e reperti: COLMAP, OpenMVS e Open3D in una cartella a parte (circa 150 MB, serve internet una volta)."),
+            _("Pronto: gli oggetti si elaborano anche senza Metashape."), pad)
+        self._riquadro_installazione(
+            "sam2", _("Riconoscimento oggetto (SAM2)"), _("Scarica e installa (circa 500 MB)"),
+            _("Non incluso nell'eseguibile: le foto si usano intere. Con «Scarica e installa» torch e SAM2 vanno in una cartella a parte (serve internet, una volta sola)."),
+            _("Installato: le foto degli oggetti si isolano dallo sfondo (maschere)."), pad)
 
         drone = ttk.LabelFrame(self.radice, text=_("Volo del drone"))
         drone.pack(fill="x", **pad)
@@ -288,20 +377,41 @@ class Finestra:
 
         quaderno = ttk.Notebook(self.radice)
         quaderno.pack(fill="both", expand=True, **pad)
+        self.quaderno = quaderno
 
         scheda_server = ttk.Frame(quaderno)
         quaderno.add(scheda_server, text=_("Server"))
         self.etichetta_qr = ttk.Label(scheda_server)
         self.etichetta_qr.pack(side="left", padx=(0, 12))
-        self.diario = tk.Text(scheda_server, height=12, wrap="none")
+        self.diario = tk.Text(scheda_server, height=12, wrap="word")
         self.diario.pack(side="left", fill="both", expand=True)
+        colora_testo(self.diario)
         self.diario.configure(state="disabled")
 
-        scheda_registro = ttk.Frame(quaderno)
-        quaderno.add(scheda_registro, text=_("Registro"))
-        self._scheda_registro(scheda_registro)
+        self.scheda_registro = ttk.Frame(quaderno)
+        quaderno.add(self.scheda_registro, text=_("Registro"))
+        self._scheda_registro(self.scheda_registro)
 
         self._aggiorna_indirizzi()
+        self._pompa_installazioni()
+
+    def _riquadro_installazione(self, nome: str, titolo: str, bottone: str, spiega: str, pronto: str, pad: dict) -> None:
+        riquadro = ttk.LabelFrame(self.radice, text=titolo)
+        riquadro.pack(fill="x", **pad)
+        r1 = ttk.Frame(riquadro)
+        r1.pack(fill="x", padx=8, pady=(6, 2))
+        tasto = ttk.Button(r1, text=bottone, command=lambda: self._installa(nome))
+        tasto.pack(side="left")
+        stato = ttk.Label(r1, text="", style="Avviso.TLabel")
+        stato.pack(side="left", padx=10)
+        barra = ttk.Progressbar(r1, length=160, mode="determinate", maximum=100)
+        dettagli = ttk.Button(r1, text=_("Dettagli"), command=lambda: self._apri_dettagli(nome))
+        r2 = ttk.Frame(riquadro)
+        r2.pack(fill="x", padx=8, pady=(0, 6))
+        testo = ttk.Label(r2, wraplength=600, justify="left", style="Nota.TLabel")
+        testo.pack(side="left", fill="x")
+        self._installazioni[nome] = {"tasto": tasto, "stato": stato, "barra": barra, "dettagli": dettagli,
+                                     "testo": testo, "spiega": spiega, "pronto": pronto, "ultimo": None}
 
     def _apri_pianificatore(self) -> None:
         """Il pianificatore è una pagina servita dal server stesso: serve il server acceso."""
@@ -470,8 +580,7 @@ class Finestra:
 
         self._server_thread = threading.Thread(target=gira, daemon=True)
         self._server_thread.start()
-        self.stato.set(_("Server acceso"))
-        self.bottone.configure(text=_("Ferma"))
+        self._mostra_stato(acceso=True)
         self._scrivi(_("Server avviato sulla porta %d, cartella %s") % (impostazioni.port, radice))
         self._motori(impostazioni)
         if impostazioni.token:
@@ -483,9 +592,13 @@ class Finestra:
         if self._uvicorn is not None:
             self._uvicorn.should_exit = True
             self._uvicorn = None
-        self.stato.set(_("Server spento"))
-        self.bottone.configure(text=_("Avvia"))
+        self._mostra_stato(acceso=False)
         self._scrivi(_("Server fermato."))
+
+    def _mostra_stato(self, acceso: bool) -> None:
+        self.stato.set(_("Server acceso") if acceso else _("Server spento"))
+        self.etichetta_stato.configure(style="Acceso.TLabel" if acceso else "Spento.TLabel")
+        self.bottone.configure(text=_("Ferma") if acceso else _("Avvia"))
 
     # ---------- tunnel
 
@@ -539,60 +652,108 @@ class Finestra:
         self._scrivi(_("Collegamento pubblico chiuso."))
         self._aggiorna_qr()
 
-    # ---------- motore gratuito
+    # ---------- le installazioni che fa il server (motore gratuito, SAM2)
 
-    def _installa_motore(self) -> None:
-        """Lancia l'installazione sul server e lascia che il Registro mostri l'avanzamento."""
+    def _installato(self, nome: str) -> bool:
+        try:
+            if nome == "sam2":
+                from .engines import sam2 as _sam2
+
+                return _sam2.available()
+            from . import engines as _eng
+
+            return _eng.available(nome)
+        except Exception:  # noqa: BLE001 - una cartella illeggibile non deve fermare la finestra
+            return False
+
+    def _installa(self, nome: str) -> None:
+        """Lo fa il server in un suo thread: da qui si chiede, poi si guarda l'avanzamento ogni due secondi."""
         import json
+        import urllib.error
         import urllib.request
 
-        # self._url() costruisce già la Request con la parola d'ordine (se impostata):
-        # basta aggiungerci corpo, intestazione e metodo prima di inviarla.
-        richiesta = self._url("/api/engines/open/install")
+        if self._uvicorn is None:
+            self._scrivi(_("Serve il server acceso per installare."))
+            return
+        richiesta = self._url("/api/engines/%s/install" % nome)
         richiesta.data = json.dumps({"soloScarica": False}).encode()
         richiesta.add_header("Content-Type", "application/json")
         richiesta.method = "POST"
         try:
             urllib.request.urlopen(richiesta, timeout=5).read()
-            self._scrivi(_("Installazione del motore avviata: guarda la scheda Registro"))
+            self._scrivi(_("Installazione avviata: l'avanzamento è qui sotto e nella scheda Registro."))
+        except urllib.error.HTTPError as exc:
+            # il server dice perché (409: un'altra installazione in corso): lo si riporta com'è
+            try:
+                ragione = json.loads(exc.read().decode("utf-8", "replace")).get("detail", "")
+            except ValueError:
+                ragione = ""
+            if exc.code == 409:
+                self._scrivi(_("Un'altra installazione è in corso: aspetta che finisca."))
+            else:
+                self._scrivi(_("Installazione non avviata: %s") % (ragione or exc))
         except OSError as exc:
             self._scrivi(_("Installazione non avviata: %s") % exc)
+        self._pompa_installazioni(subito=True)
 
-    def _aggiorna_sam2(self) -> None:
-        from .engines import sam2 as _sam2
-
-        pronto = _sam2.available()
-        self.etichetta_sam2.configure(
-            text=_("Installato: le foto degli oggetti si isolano dallo sfondo (maschere).") if pronto
-            else _("Non incluso nell'eseguibile: le foto si usano intere. Con «Scarica e installa» torch e SAM2 vanno in una cartella a parte (serve internet, una volta sola)."))
-        self.bottone_sam2.configure(state="disabled" if pronto else "normal")
-
-    def _installa_sam2(self) -> None:
-        """Come il motore open: lo fa il server, il Registro mostra l'avanzamento, la riga qui sopra si aggiorna."""
+    def _stato_installazione(self, nome: str) -> dict | None:
+        """Lo stato che tiene il server; None a server spento o irraggiungibile."""
+        import json
         import urllib.request
 
         if self._uvicorn is None:
-            self._scrivi(_("Avvia prima il server."))
-            return
-        richiesta = self._url("/api/engines/sam2/install")
-        richiesta.data = b"{}"
-        richiesta.add_header("Content-Type", "application/json")
-        richiesta.method = "POST"
+            return None
         try:
-            urllib.request.urlopen(richiesta, timeout=5).read()
-            self._scrivi(_("Installazione del riconoscimento oggetto avviata: guarda la scheda Registro"))
-            self._sam2_giri = 0
-            self.radice.after(5000, self._sondaggio_sam2)
-        except OSError as exc:
-            self._scrivi(_("Installazione non avviata: %s") % exc)
+            with urllib.request.urlopen(self._url("/api/engines/%s/install" % nome), timeout=2) as r:
+                return json.load(r)
+        except (OSError, ValueError):
+            return None
 
-    def _sondaggio_sam2(self) -> None:
-        from .engines import sam2 as _sam2
+    def _pompa_installazioni(self, subito: bool = False) -> None:
+        """Ogni due secondi: per ogni riquadro, che cosa dice il server e che cosa c'è su disco."""
+        try:
+            for nome, w in self._installazioni.items():
+                stato = self._stato_installazione(nome)
+                installato = self._installato(nome)
+                testo, tag = riassunto_installazione(stato, installato, _)
+                w["stato"].configure(text=testo, style="%s.TLabel" % tag.capitalize())
+                in_corso = bool(stato and stato.get("stato") == "in corso")
+                if in_corso:
+                    w["barra"]["value"] = float(stato.get("percentuale") or 0.0)
+                    if not w["barra"].winfo_ismapped():
+                        w["barra"].pack(side="left", padx=6)
+                elif w["barra"].winfo_ismapped():
+                    w["barra"].pack_forget()
+                mostra_dettagli = bool(stato and stato.get("stato") in ("in corso", "fallito", "fatto"))
+                if mostra_dettagli and not w["dettagli"].winfo_ismapped():
+                    w["dettagli"].pack(side="left", padx=4)
+                elif not mostra_dettagli and w["dettagli"].winfo_ismapped():
+                    w["dettagli"].pack_forget()
+                w["tasto"].configure(state="disabled" if (installato or in_corso) else "normal")
+                w["testo"].configure(text=w["pronto"] if installato else w["spiega"],
+                                     style="Ok.TLabel" if installato else "Nota.TLabel")
+                # un esito nuovo (fatto o fallito) va detto anche nel diario, una volta
+                esito = stato.get("stato") if stato else None
+                if esito in ("fatto", "fallito") and w["ultimo"] != esito:
+                    if esito == "fallito":
+                        self._scrivi(_("Problema: %s") % (stato.get("messaggio") or ""), "errore")
+                    w["ultimo"] = esito
+                elif esito == "in corso":
+                    w["ultimo"] = None
+        except tk.TclError:
+            return
+        finally:
+            if not subito:
+                self.radice.after(2000, self._pompa_installazioni)
 
-        self._aggiorna_sam2()
-        self._sam2_giri = getattr(self, "_sam2_giri", 0) + 1
-        if not _sam2.available() and self._sam2_giri < 720:       # un'ora, poi si smette di guardare
-            self.radice.after(5000, self._sondaggio_sam2)
+    def _apri_dettagli(self, nome: str) -> None:
+        """La scheda Registro sulla voce di questa installazione."""
+        self.quaderno.select(self.scheda_registro)
+        for i, voce in enumerate(self._voci_registro):
+            if voce[0] == "installazione" and voce[1] == nome:
+                self._sessioni.current(i)
+                self._cambia_sessione()
+                return
 
     # ---------- QR e diario
 
@@ -626,9 +787,9 @@ class Finestra:
         self._foto_qr = ImageTk.PhotoImage(Image.open(buffer))
         self.etichetta_qr.configure(image=self._foto_qr, text="")
 
-    def _scrivi(self, riga: str) -> None:
+    def _scrivi(self, riga: str, tag: str | None = None) -> None:
         self.diario.configure(state="normal")
-        self.diario.insert("end", riga + "\n")
+        self.diario.insert("end", riga + "\n", tag or classifica_riga(riga))
         self.diario.see("end")
         self.diario.configure(state="disabled")
 
@@ -640,8 +801,7 @@ class Finestra:
                 break
             if riga == "__server_fermo__":
                 self._uvicorn = None
-                self.stato.set(_("Server spento"))
-                self.bottone.configure(text=_("Avvia"))
+                self._mostra_stato(acceso=False)
                 continue
             if riga.startswith("__errore__"):
                 self._scrivi(_("Il server si è fermato: %s") % riga[len("__errore__"):])
@@ -671,21 +831,24 @@ class Finestra:
         return richiesta
 
     def _scheda_registro(self, genitore) -> None:
-        """Registro dell'elaborazione: stessa origine dell'app Mac, letta per offset."""
+        """Registro: le due installazioni e poi le sessioni (stessa origine dell'app Mac, letta per offset)."""
         riga = ttk.Frame(genitore)
         riga.pack(fill="x", padx=8, pady=6)
-        self._sessioni = ttk.Combobox(riga, state="readonly", width=32)
+        self._sessioni = ttk.Combobox(riga, state="readonly", width=40)
         self._sessioni.pack(side="left")
         self._sessioni.bind("<<ComboboxSelected>>", lambda _e: self._cambia_sessione())
         self._etichetta_motore = ttk.Label(riga, text="")
         self._etichetta_motore.pack(side="left", padx=8)
         ttk.Button(riga, text=_("Aggiorna"), command=self._carica_sessioni).pack(side="right")
 
-        self._elenco_sessioni: list[dict] = []
+        self._voci_registro: list[tuple] = []
         self._testo_registro = tk.Text(genitore, height=18, wrap="none", font="TkFixedFont")
         self._testo_registro.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        colora_testo(self._testo_registro)
         self._offset_registro = 0
         self._sessione_registro: str | None = None
+        self._installazione_registro: str | None = None
+        self._righe_installazione_viste = 0
         self._carica_sessioni()
         self._pompa_registro()
 
@@ -697,44 +860,74 @@ class Finestra:
             with urllib.request.urlopen(self._url("/api/sessions"), timeout=3) as r:
                 elenco = json.load(r)
         except (OSError, ValueError, tk.TclError):
-            return
-        self._elenco_sessioni = elenco
-        self._sessioni["values"] = [s["name"] for s in elenco]
-        if elenco and not self._sessione_registro:
-            self._sessioni.current(0)
+            elenco = []
+        scelta = self._sessioni.current()
+        self._voci_registro = [("installazione", "open", _("Installazione · motore gratuito")),
+                               ("installazione", "sam2", _("Installazione · riconoscimento oggetto (SAM2)"))]
+        self._voci_registro += [("sessione", s["id"], s["name"]) for s in elenco]
+        self._sessioni["values"] = [v[2] for v in self._voci_registro]
+        if scelta < 0:
+            # all'apertura: la prima sessione se c'è, altrimenti si resta sulle installazioni
+            self._sessioni.current(2 if elenco else 0)
             self._cambia_sessione()
 
     def _cambia_sessione(self) -> None:
         i = self._sessioni.current()
         if i < 0:
             return
-        self._sessione_registro = self._elenco_sessioni[i]["id"]
-        self._offset_registro = 0
+        tipo, chiave, _nome = self._voci_registro[i]
         self._testo_registro.delete("1.0", "end")
+        self._offset_registro = 0
+        self._righe_installazione_viste = 0
+        self._etichetta_motore.config(text="")
+        if tipo == "installazione":
+            self._installazione_registro, self._sessione_registro = chiave, None
+        else:
+            self._installazione_registro, self._sessione_registro = None, chiave
+        self._pompa_registro(subito=True)
 
-    def _pompa_registro(self) -> None:
+    def _pompa_registro(self, subito: bool = False) -> None:
         import json
         import urllib.request
 
         try:
-            if self._sessione_registro:
+            if self._installazione_registro:
+                stato = self._stato_installazione(self._installazione_registro)
+                if stato is not None:
+                    righe = stato.get("righe") or []
+                    # il server tiene le ultime trecento righe: se ne sono arrivate di nuove si aggiungono,
+                    # se la coda è ripartita da capo (installazione nuova) si riscrive tutto
+                    if len(righe) < self._righe_installazione_viste:
+                        self._testo_registro.delete("1.0", "end")
+                        self._righe_installazione_viste = 0
+                    nuove = righe[self._righe_installazione_viste:]
+                    if nuove:
+                        inserisci_colorato(self._testo_registro, nuove)
+                        self._testo_registro.see("end")
+                        self._righe_installazione_viste = len(righe)
+                    testo, _tag = riassunto_installazione(stato, self._installato(self._installazione_registro), _)
+                    self._etichetta_motore.config(text=testo)
+                else:
+                    self._etichetta_motore.config(text=_("Serve il server acceso per installare."))
+            elif self._sessione_registro:
                 url = self._url("/api/sessions/%s/log?da=%d" % (self._sessione_registro,
                                                                 self._offset_registro))
                 with urllib.request.urlopen(url, timeout=3) as r:
                     dati = json.load(r)
                 self._offset_registro = dati["prossimo"]
                 if dati["righe"]:
-                    self._testo_registro.insert("end", "\n".join(dati["righe"]) + "\n")
+                    inserisci_colorato(self._testo_registro, dati["righe"])
                     self._testo_registro.see("end")
                 self._etichetta_motore.config(
                     text="%s · %s" % (dati["engine"], dati.get("fase") or "—"))
-        except (OSError, ValueError, tk.TclError):
+        except (OSError, ValueError, tk.TclError, IndexError):
             pass
         finally:
             # Il sondaggio deve sopravvivere a qualunque errore: senza questo after()
             # nel finally, un'eccezione ferma il ciclo per sempre e la scheda smette
             # di aggiornarsi senza che nulla lo mostri in una GUI impacchettata.
-            self.radice.after(1500, self._pompa_registro)
+            if not subito:
+                self.radice.after(1500, self._pompa_registro)
 
     def _copia(self, testo: str) -> None:
         if not testo:

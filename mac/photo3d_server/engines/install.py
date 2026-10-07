@@ -13,6 +13,7 @@ import os
 import platform
 import shutil
 import tarfile
+import threading
 import subprocess
 import sys
 import urllib.request
@@ -142,24 +143,28 @@ def scarica_uv(log: Log) -> str:
     return str(uv_scaricato())
 
 
+_LUCCHETTO_UV = threading.Lock()
+
+
 def trova_uv(log: Log) -> str:
-    candidati = [
-        uv_scaricato(),                                            # quello scaricato da qui
-        Path.home() / "Library/Application Support/Photo3D/uv",   # quello che scarica l'app Mac
-        Path.home() / ".local/bin/uv",
-        Path("/opt/homebrew/bin/uv"),
-        Path("/usr/local/bin/uv"),
-    ]
-    nel_path = shutil.which("uv")
-    if nel_path:
-        return nel_path
-    for c in candidati:
-        if c.is_file():
-            return str(c)
-    try:
-        return scarica_uv(log)
-    except (OSError, RuntimeError) as exc:
-        raise RuntimeError("uv non trovato e non scaricabile (%s). Installalo con: curl -LsSf https://astral.sh/uv/install.sh | sh" % exc)
+    with _LUCCHETTO_UV:           # due installazioni insieme non devono scaricare uv due volte
+        candidati = [
+            uv_scaricato(),                                            # quello scaricato da qui
+            Path.home() / "Library/Application Support/Photo3D/uv",   # quello che scarica l'app Mac
+            Path.home() / ".local/bin/uv",
+            Path("/opt/homebrew/bin/uv"),
+            Path("/usr/local/bin/uv"),
+        ]
+        nel_path = shutil.which("uv")
+        if nel_path:
+            return nel_path
+        for c in candidati:
+            if c.is_file():
+                return str(c)
+        try:
+            return scarica_uv(log)
+        except (OSError, RuntimeError) as exc:
+            raise RuntimeError("uv non trovato e non scaricabile (%s). Installalo con: curl -LsSf https://astral.sh/uv/install.sh | sh" % exc)
 
 
 def _esegui(argv: list[str], log: Log) -> None:

@@ -52,3 +52,32 @@ def test_senza_console_il_server_parte_lo_stesso(tmp_path, monkeypatch):
     from fastapi import FastAPI
     conf = desktop.configurazione_uvicorn(FastAPI(), 8799)
     assert conf.port == 8799 and conf.log_config is None and conf.use_colors is False
+
+
+def test_le_righe_del_registro_prendono_il_colore_da_quel_che_dicono():
+    c = desktop.classifica_riga
+    assert c("PROGRESS install 45") == "avanzamento"
+    assert c("COMANDO uv venv --python 3.12") == "comando"
+    assert c("ERRORE sha256 diverso da quello atteso") == "errore"
+    assert c("Traceback (most recent call last):") == "errore"
+    assert c("Installazione non avviata: timeout") == "errore"
+    assert c("Metashape: non trovato (percorso atteso x)") == "avviso"
+    assert c("Motore open: non installato") == "avviso"
+    assert c("INFO motore open installato in /x") == "ok"
+    assert c("Server avviato sulla porta 8765, cartella V:\\Photo3D") == "ok"
+    assert c("I20260901 undistorters.cc:205] Undistorting image [251/322]") == ""
+
+
+def test_il_riassunto_dell_installazione_dice_lo_stato_col_suo_colore():
+    r = desktop.riassunto_installazione
+    assert r(None, False) == ("Non installato", "avviso")
+    assert r(None, True) == ("Installato", "ok")
+    assert r({"stato": "fermo"}, True) == ("Installato", "ok")
+    testo, tag = r({"stato": "in corso", "percentuale": 45.0, "messaggio": "COMANDO uv pip install torch"}, False)
+    assert tag == "corso" and testo.startswith("Installazione in corso · 45%") and "uv pip install torch" in testo
+    testo, tag = r({"stato": "fallito", "messaggio": "uv non trovato e non scaricabile"}, False)
+    assert tag == "errore" and testo == "Problema: uv non trovato e non scaricabile"
+    # fallita una volta ma poi installata (o a mano): conta quel che c'è su disco
+    assert r({"stato": "fallito", "messaggio": "x"}, True) == ("Installato", "ok")
+    # in inglese
+    assert r(None, False, lambda x: desktop.traduci(x, "en")) == ("Not installed", "avviso")
