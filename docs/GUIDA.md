@@ -1050,7 +1050,9 @@ sicuro (HTTPS) e l'app usa una parola d'ordine, il **token**.
 
 1. accendi **Chiedi una parola d'ordine (token)** — viene creata al momento e mostrata col
    bottone per copiarla (riavvia il server perché la applichi);
-2. scegli **Cloudflare (subito)** o **Tailscale (indirizzo fisso)** e premi **Apri al pubblico**;
+2. scegli **Cloudflare (subito)** o **Tailscale (indirizzo fisso)** e premi **Apri al pubblico**
+   (su Windows e Linux `cloudflared` si scarica da solo la prima volta, circa 60 MB, e il
+   collegamento parte appena è pronto; Tailscale invece va installato e collegato al tuo account);
 3. quando compare l'indirizzo `https://…` col lucchetto verde sei online; **Chiudi** lo spegne.
 
 Il **QR** della finestra si aggiorna da solo: inquadrandolo, l'app riceve insieme indirizzo

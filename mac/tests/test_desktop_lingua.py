@@ -81,3 +81,32 @@ def test_il_riassunto_dell_installazione_dice_lo_stato_col_suo_colore():
     assert r({"stato": "fallito", "messaggio": "x"}, True) == ("Installato", "ok")
     # in inglese
     assert r(None, False, lambda x: desktop.traduci(x, "en")) == ("Not installed", "avviso")
+
+
+def test_cloudflared_si_scarica_da_solo_fra_gli_strumenti(tmp_path, monkeypatch):
+    """«Manca cloudflared: scaricalo da GitHub» era un muro: ora lo prende la finestra."""
+    monkeypatch.setenv("PHOTO3D_ENGINES", str(tmp_path / "Photo3D" / "engines"))
+    assert desktop.nome_cloudflared("Windows", "AMD64") == "cloudflared-windows-amd64.exe"
+    assert desktop.nome_cloudflared("Linux", "aarch64") == "cloudflared-linux-arm64"
+    assert desktop.nome_cloudflared("Darwin", "arm64") == "cloudflared-darwin-arm64.tgz"
+    chieste = []
+
+    def finto(url, dest):
+        chieste.append(url)
+        dest.write_bytes(b"x" * 1_500_000)
+
+    monkeypatch.setattr(desktop.platform, "system", lambda: "Linux")
+    monkeypatch.setattr(desktop.platform, "machine", lambda: "x86_64")
+    percorso = desktop.scarica_cloudflared(scarica=finto)
+    assert chieste == [desktop.CLOUDFLARED_RELEASE + "cloudflared-linux-amd64"]
+    assert Path(percorso) == tmp_path / "Photo3D" / "strumenti" / "cloudflared"
+    assert Path(percorso).stat().st_mode & 0o111
+    # e da lì in poi eseguibile() lo trova anche se non sta nel PATH
+    monkeypatch.setattr(desktop.shutil, "which", lambda nome: None)
+    assert desktop.eseguibile(["cloudflared", "cloudflared.exe"]) == percorso
+    # un file monco non resta in giro
+    import pytest
+    with pytest.raises(RuntimeError):
+        desktop.scarica_cloudflared(scarica=lambda url, dest: dest.write_bytes(b"corto"))
+    assert not Path(percorso).exists()
+

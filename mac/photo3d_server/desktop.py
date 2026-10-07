@@ -60,6 +60,10 @@ TRADUZIONI = {
     "Manca cloudflared: scaricalo da\nhttps://github.com/cloudflare/cloudflared/releases":
         "cloudflared is missing: download it from\nhttps://github.com/cloudflare/cloudflared/releases",
     "Installa Tailscale e accedi col tuo account.": "Install Tailscale and sign in with your account.",
+    "Scarico cloudflared (circa 60 MB): il collegamento pubblico parte da solo appena è pronto.":
+        "Downloading cloudflared (about 60 MB): the public link opens by itself as soon as it is ready.",
+    "cloudflared scaricato.": "cloudflared downloaded.",
+    "Non sono riuscito a scaricare cloudflared: %s": "Could not download cloudflared: %s",
     "Collegamento pubblico in corso…": "Opening the public link…",
     "Collegamento pubblico chiuso.": "Public link closed.",
     "Indirizzo pubblico pronto: inquadra il QR dall'app.": "Public address ready: scan the QR from the app.",
@@ -169,12 +173,72 @@ def indirizzi_locali() -> list[str]:
     return trovati
 
 
+def cartella_strumenti() -> Path:
+    """Gli strumenti che la finestra scarica da sé (cloudflared): accanto ai motori."""
+    from .engines import registry
+
+    return registry.radice().parent / "strumenti"
+
+
 def eseguibile(nomi: list[str]) -> str | None:
+    """Nel PATH, oppure fra gli strumenti scaricati da qui."""
     for nome in nomi:
         percorso = shutil.which(nome)
         if percorso:
             return percorso
+    for nome in nomi:
+        qui = cartella_strumenti() / nome
+        if qui.is_file():
+            return str(qui)
     return None
+
+
+CLOUDFLARED_RELEASE = "https://github.com/cloudflare/cloudflared/releases/latest/download/"
+
+
+def nome_cloudflared(sistema: str | None = None, macchina: str | None = None) -> str:
+    """Il file di cloudflared per questa macchina, com'è pubblicato su GitHub."""
+    sistema = (sistema or platform.system()).lower()
+    arm = (macchina or platform.machine()).lower() in ("arm64", "aarch64")
+    if sistema == "windows":
+        return "cloudflared-windows-arm64.exe" if arm else "cloudflared-windows-amd64.exe"
+    if sistema == "darwin":
+        return "cloudflared-darwin-arm64.tgz" if arm else "cloudflared-darwin-amd64.tgz"
+    return "cloudflared-linux-arm64" if arm else "cloudflared-linux-amd64"
+
+
+def scarica_cloudflared(scarica=None) -> str:
+    """cloudflared dal suo sito (circa 60 MB), fra gli strumenti: torna il percorso dell'eseguibile.
+    Il collegamento pubblico senza di lui non parte, e chiedere all'utente di cercarlo su GitHub
+    era un muro (Windows, 2026-10-07)."""
+    import tarfile
+    import urllib.request
+
+    nome = nome_cloudflared()
+    dove = cartella_strumenti()
+    dove.mkdir(parents=True, exist_ok=True)
+    destinazione = dove / ("cloudflared.exe" if os.name == "nt" else "cloudflared")
+    scaricato = dove / nome
+    if scarica is None:
+        def scarica(url: str, dest: Path) -> None:
+            richiesta = urllib.request.Request(url, headers={"User-Agent": "Photo3D"})
+            with urllib.request.urlopen(richiesta, timeout=120) as r, open(dest, "wb") as f:
+                shutil.copyfileobj(r, f)
+    scarica(CLOUDFLARED_RELEASE + nome, scaricato)
+    if nome.endswith(".tgz"):
+        with tarfile.open(scaricato) as t:
+            t.extractall(dove)
+        scaricato.unlink(missing_ok=True)
+        dentro = dove / "cloudflared"
+        if dentro != destinazione:
+            dentro.replace(destinazione)
+    elif scaricato != destinazione:
+        scaricato.replace(destinazione)
+    if not destinazione.is_file() or destinazione.stat().st_size < 1_000_000:
+        destinazione.unlink(missing_ok=True)
+        raise RuntimeError("file di cloudflared incompleto")
+    destinazione.chmod(0o755)
+    return str(destinazione)
 
 
 def assicura_flussi(file_registro: Path) -> None:
@@ -619,8 +683,7 @@ class Finestra:
         if self.servizio.get().startswith("Cloudflare"):
             exe = eseguibile(["cloudflared", "cloudflared.exe"])
             if not exe:
-                messagebox.showwarning("Photo3D", _("Manca cloudflared: scaricalo da\n"
-                                                    "https://github.com/cloudflare/cloudflared/releases"))
+                self._scarica_cloudflared()
                 return
             argomenti = [exe, "tunnel", "--url", "http://localhost:%d" % porta, "--no-autoupdate"]
         else:
@@ -642,6 +705,23 @@ class Finestra:
             self._righe.put("__tunnel_chiuso__")
 
         threading.Thread(target=leggi, daemon=True).start()
+
+    def _scarica_cloudflared(self) -> None:
+        """Lo scarica in un thread e, appena c'è, apre il collegamento da solo."""
+        if getattr(self, "_scarico_cloudflared", False):
+            return
+        self._scarico_cloudflared = True
+        self.bottone_tunnel.configure(state="disabled")
+        self._scrivi(_("Scarico cloudflared (circa 60 MB): il collegamento pubblico parte da solo appena è pronto."), "corso")
+
+        def lavora() -> None:
+            try:
+                scarica_cloudflared()
+                self._righe.put("__cloudflared_pronto__")
+            except Exception as exc:  # noqa: BLE001 - la ragione va nel diario
+                self._righe.put("__cloudflared_errore__" + str(exc))
+
+        threading.Thread(target=lavora, daemon=True).start()
 
     def _ferma_tunnel(self) -> None:
         if self._tunnel is not None:
@@ -808,6 +888,19 @@ class Finestra:
                 continue
             if riga == "__tunnel_chiuso__":
                 self._ferma_tunnel()
+                continue
+            if riga == "__cloudflared_pronto__":
+                self._scarico_cloudflared = False
+                self.bottone_tunnel.configure(state="normal")
+                self._scrivi(_("cloudflared scaricato."), "ok")
+                self._avvia_tunnel()
+                continue
+            if riga.startswith("__cloudflared_errore__"):
+                self._scarico_cloudflared = False
+                self.bottone_tunnel.configure(state="normal")
+                self._scrivi(_("Non sono riuscito a scaricare cloudflared: %s") % riga[len("__cloudflared_errore__"):], "errore")
+                self._scrivi(_("Manca cloudflared: scaricalo da\n"
+                               "https://github.com/cloudflare/cloudflared/releases"))
                 continue
             self._scrivi(riga)
             trovato = URL_PUBBLICO.search(riga)
