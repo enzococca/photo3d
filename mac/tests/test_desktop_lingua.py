@@ -87,6 +87,8 @@ def test_cloudflared_si_scarica_da_solo_fra_gli_strumenti(tmp_path, monkeypatch)
     """«Manca cloudflared: scaricalo da GitHub» era un muro: ora lo prende la finestra."""
     monkeypatch.setenv("PHOTO3D_ENGINES", str(tmp_path / "Photo3D" / "engines"))
     assert desktop.nome_cloudflared("Windows", "AMD64") == "cloudflared-windows-amd64.exe"
+    # Windows ARM (Parallels su Mac): non esiste un arm64, si usa amd64 in emulazione
+    assert desktop.nome_cloudflared("Windows", "ARM64") == "cloudflared-windows-amd64.exe"
     assert desktop.nome_cloudflared("Linux", "aarch64") == "cloudflared-linux-arm64"
     assert desktop.nome_cloudflared("Darwin", "arm64") == "cloudflared-darwin-arm64.tgz"
     chieste = []

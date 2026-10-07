@@ -201,7 +201,10 @@ def nome_cloudflared(sistema: str | None = None, macchina: str | None = None) ->
     sistema = (sistema or platform.system()).lower()
     arm = (macchina or platform.machine()).lower() in ("arm64", "aarch64")
     if sistema == "windows":
-        return "cloudflared-windows-arm64.exe" if arm else "cloudflared-windows-amd64.exe"
+        # Cloudflare non pubblica un cloudflared per Windows ARM (c'è solo 386/amd64): su Windows
+        # ARM — come dentro Parallels su un Mac Apple Silicon — gira quello amd64 in emulazione.
+        # Chiedere «arm64» dava 404 (2026-10-07).
+        return "cloudflared-windows-amd64.exe"
     if sistema == "darwin":
         return "cloudflared-darwin-arm64.tgz" if arm else "cloudflared-darwin-amd64.tgz"
     return "cloudflared-linux-arm64" if arm else "cloudflared-linux-amd64"
