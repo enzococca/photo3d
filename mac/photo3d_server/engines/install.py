@@ -233,6 +233,9 @@ def installa(log: Log, solo_scarica: bool = False,
     (dove / "manifest.json").unlink(missing_ok=True)
 
     venv = dove / "py" / ".venv"
+    # un venv rimasto da un tentativo andato a metà fa fallire «uv venv» («already exists»,
+    # Windows 2026-10-07): si riparte da pulito, i pacchetti si rimettono comunque
+    shutil.rmtree(venv, ignore_errors=True)
     esegui([uv, "venv", "--relocatable", "--python", "3.12", str(venv)], log)
     log("PROGRESS install 55")
     argomenti = [uv, "pip", "install", "--python", str(registry.python_open())]

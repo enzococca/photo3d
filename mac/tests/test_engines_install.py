@@ -185,3 +185,17 @@ def test_cli_installa_motore(monkeypatch, capsys):
     codice = principale.main(["--installa-motore", "open", "--solo-scarica"])
     assert codice == 0
     assert chiamate == [True]
+
+
+def test_un_venv_rimasto_a_meta_non_ferma_l_installazione(dove, monkeypatch):
+    """Su Windows «uv venv» rifiutava di creare il venv perché c'era già quello del tentativo
+    precedente (fallito a metà): prima di crearlo lo si toglie."""
+    monkeypatch.setattr(inst, "trova_uv", lambda log: "uv")
+    monkeypatch.setattr(inst.sys, "platform", "linux")
+    vecchio = dove / "py" / ".venv" / "lib"
+    vecchio.mkdir(parents=True)
+    (vecchio / "avanzo.txt").write_text("di prima")
+    inst.installa(lambda r: None, esegui=FintoUv(dove), scaricatore=scaricatore_ok)
+    assert not (vecchio / "avanzo.txt").exists()
+    assert registry.available("open") is True
+

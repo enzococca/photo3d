@@ -187,3 +187,13 @@ def test_una_installazione_alla_volta(dove, storage, settings, monkeypatch):
             break
         time.sleep(0.05)
     assert c.post("/api/engines/open/install", json={"soloScarica": False}).status_code == 202
+
+
+def test_un_venv_rimasto_a_meta_non_ferma_sam2(dove, monkeypatch):
+    monkeypatch.setattr(inst, "trova_uv", lambda log: "uv")
+    vecchio = sam2.cartella() / "py" / ".venv" / "lib"
+    vecchio.mkdir(parents=True)
+    (vecchio / "avanzo.txt").write_text("di prima")
+    sam2.installa(lambda r: None, esegui=FintoUv(), scaricatore=pesi_finti, piattaforma="win32")
+    assert not (vecchio / "avanzo.txt").exists() and sam2.available()
+

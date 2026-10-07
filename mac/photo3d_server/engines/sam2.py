@@ -76,6 +76,7 @@ def installa(log: Log, esegui: Callable[[list[str], Log], None] | None = None,
     esegui([uv, "python", "install", "3.12"], log)
     log("PROGRESS install 10")
     venv = dove / "py" / ".venv"
+    shutil.rmtree(venv, ignore_errors=True)          # un tentativo a metà non deve bloccare il seguente
     esegui([uv, "venv", "--python", "3.12", str(venv)], log)
     log("PROGRESS install 20")
     pip = [uv, "pip", "install", "--python", str(python_sam2())]
