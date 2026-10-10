@@ -51,6 +51,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -59,6 +62,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import java.io.File
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
@@ -401,6 +405,15 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
     var contatore by remember { mutableStateOf(vm.archivio.carica(id)?.foto?.size ?: 0) }
     var erroreScatto by remember { mutableStateOf<String?>(null) }
     val scatto = remember { ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).build() }
+    // Lo scatto deve farsi sentire: lampo bianco sull'anteprima, clic dell'otturatore, vibrazione,
+    // tasto fermo finché la foto non è salvata. Prima il tasto non dava nessun segno («non so se ha
+    // scattato», tester con Pixel 9, 2026-10-09).
+    val lampo = remember { Animatable(0f) }
+    val ambito = rememberCoroutineScope()
+    val vistaCamera = LocalView.current
+    var inScatto by remember { mutableStateOf(false) }
+    val suono = remember { android.media.MediaActionSound().apply { load(android.media.MediaActionSound.SHUTTER_CLICK) } }
+    DisposableEffect(Unit) { onDispose { suono.release() } }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (permesso) {
             AndroidView(factory = { ctx ->
@@ -419,20 +432,27 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
                 vista
             }, modifier = Modifier.fillMaxSize())
         }
+        if (lampo.value > 0f) {
+            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = lampo.value)))
+        }
         Text("$contatore", color = Color.White, style = MaterialTheme.typography.headlineMedium,
-             modifier = Modifier.align(Alignment.TopEnd).padding(18.dp))
+             modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(18.dp))
         erroreScatto?.let {
             Text(stringResource(R.string.foto_non_riuscita, it), color = Color.White,
                  style = MaterialTheme.typography.bodyMedium,
                  modifier = Modifier.align(Alignment.Center).padding(24.dp)
                      .background(Color(0xCCB3261E)).padding(12.dp))
         }
-        Row(Modifier.align(Alignment.BottomCenter).padding(24.dp),
+        Row(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(24.dp),
             horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = fine) { Text(stringResource(R.string.fine), color = Color.White) }
-            FilledIconButton(onClick = {
+            FilledIconButton(enabled = !inScatto, onClick = {
                 val s = vm.archivio.carica(id) ?: return@FilledIconButton
                 erroreScatto = null
+                inScatto = true
+                vistaCamera.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
+                suono.play(android.media.MediaActionSound.SHUTTER_CLICK)
+                ambito.launch { lampo.snapTo(0.85f); lampo.animateTo(0f, tween(260)) }
                 val destinazione = vm.archivio.fileFoto(s.id, s.prossimoNome())
                 val opzioni = ImageCapture.OutputFileOptions.Builder(destinazione).build()
                 scatto.takePicture(opzioni, ContextCompat.getMainExecutor(context),
@@ -442,6 +462,7 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
                             s.stato = "captured"
                             vm.archivio.salva(s)
                             contatore = s.foto.size
+                            inScatto = false
                             vm.ricarica()
                         }
                         // Una foto non riuscita (memoria piena, camera occupata) va detta: prima l'errore
@@ -449,9 +470,13 @@ fun Cattura(vm: AppVM, id: String, fine: () -> Unit) {
                         override fun onError(e: ImageCaptureException) {
                             destinazione.delete()                       // niente file a metà nella sessione
                             erroreScatto = e.message ?: e.imageCaptureError.toString()
+                            inScatto = false
                         }
                     })
-            }, modifier = Modifier.size(76.dp)) { Icon(Icons.Default.CameraAlt, stringResource(R.string.scatta)) }
+            }, modifier = Modifier.size(76.dp)) {
+                if (inScatto) CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                else Icon(Icons.Default.CameraAlt, stringResource(R.string.scatta))
+            }
         }
     }
 }

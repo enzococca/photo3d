@@ -88,7 +88,21 @@ class VisoreModello : Activity() {
         }
         w.loadUrl(indirizzo)
         web = w
-        setContentView(w)
+        // Edge-to-edge (Android 15+, targetSdk 35+): la WebView da sola finisce sotto la barra di stato
+        // e sotto quella dei gesti, coi tasti del visore irraggiungibili (Pixel 9, 2026-10-09). La pagina
+        // sta in una cornice che fa dei bordi del sistema un margine, e le icone in alto restano scure.
+        val cornice = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(android.graphics.Color.WHITE)
+            addView(w)
+        }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(cornice) { vista, insets ->
+            val bordi = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                                         androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            vista.setPadding(bordi.left, bordi.top, bordi.right, bordi.bottom)
+            androidx.core.view.WindowInsetsCompat.CONSUMED
+        }
+        androidx.core.view.WindowCompat.getInsetsController(window, cornice).isAppearanceLightStatusBars = true
+        setContentView(cornice)
     }
 
     @Deprecated("Activity semplice, senza le librerie di androidx: il vecchio giro basta e avanza")
