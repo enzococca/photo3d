@@ -109,12 +109,16 @@ def test_i_file_per_tratta_e_gli_zip(piano_di_prova):
 
 def test_i_profili_dei_droni_non_dji():
     altri = [c for c in pv.CAMERE if c.gruppo == "altro"]
-    assert [c.id for c in altri] == ["autel_evo2pro", "autel_liteplus", "anafi", "anafi_ai", "skydio2"]
+    assert [c.id for c in altri] == ["autel_evo2pro", "autel_liteplus", "anafi", "anafi_ai", "skydio2",
+                                    "m2ea", "p4m"]
     assert all(c.app and not c.enterprise for c in altri)
     assert pv.camera("anafi_ai").json()["gruppo"] == "altro" and pv.camera("mini5pro").json()["gruppo"] == "fly"
     assert pv.camera("mini4pro").json()["gruppo"] == "sdk" and pv.camera("mavic3e").json()["gruppo"] == "sdk"
     # 29 mm equivalenti: impronta più stretta del Mini 4 Pro alla stessa quota
     assert pv.camera("autel_evo2pro").impronta(100) < pv.camera("mini4pro").impronta(100)
+    # i GSD che DJI dichiara: H/18,9 cm/px per il P4 Multispectral, circa H/55 per la camera da 48 MP del M2EA
+    assert pv.camera("p4m").gsd_cm(100, False) == pytest.approx(100 / 18.9, rel=0.01)
+    assert pv.camera("m2ea").gsd_cm(100, False) == pytest.approx(100 / 55.5, rel=0.02)
 
 
 def test_la_ripresa_riparte_dall_ultimo_waypoint_raggiunto():

@@ -1029,7 +1029,7 @@
       <p>The planner also writes plans for those that do not speak DJI's KMZ, always one file per
       leg, with altitudes above take-off and <b>distance</b> triggering (a photo every N metres,
       independent of speed). The drone menu has an "Other drones" group with the camera profiles of
-      Autel EVO II Pro and Lite+, Parrot Anafi and Anafi Ai, Skydio 2: altitude, photo spacing and
+      Autel EVO II Pro and Lite+, Parrot Anafi and Anafi Ai, Skydio 2, DJI Mavic 2 Enterprise Advanced and Phantom 4 Multispectral: altitude, photo spacing and
       GSD come out right even when you then fly with the maker's app.</p>
       <ul class="elenco">
         <li><b>QGroundControl (.plan)</b>: <b>ArduPilot and PX4</b> drones, that is the open survey
@@ -1047,6 +1047,12 @@
         <li><b>Autel</b> (EVO II V3, Enterprise): Autel Explorer imports a <b>KML</b>, which the
         planner already writes; altitudes and actions are refined in the app. <b>Skydio</b>: no
         import, only the camera profile to do the sums and fly with its own app.</li>
+        <li><b>DJI Mavic 2 Enterprise Advanced and Phantom 4 Multispectral</b>: the Android app
+        cannot fly them (Mobile SDK v5 does not know them) and DJI Fly does not fly them. The profile
+        sets altitude, overlap and GSD; the flight is done with <b>DJI Pilot</b> (M2EA) or <b>DJI GS
+        Pro</b> on iPad (P4M), as a mapping mission over the area exported as <b>KML</b>. Whether the
+        two apps accept that KML is not tested yet. The P4M has a 2 MP RGB camera: fine for vegetation
+        indices, weak for a detailed 3D model.</li>
       </ul>
 
       <h3>From the iPhone: the Drone screen</h3>

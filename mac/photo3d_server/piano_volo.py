@@ -184,6 +184,13 @@ CAMERE: list[Camera] = [
     Camera("anafi", "Parrot Anafi / Anafi USA (grandangolo)", 5.8, 4.3, 4.3, 5344, app="FreeFlight 6"),   # 1/2.4", 21 MP, 26 mm equiv.
     Camera("anafi_ai", "Parrot Anafi Ai", 6.4, 4.8, 4.4, 4000, 8000, megapixel_alta=48, app="FreeFlight 7"),  # 1/2", 48 MP, 24 mm equiv.
     Camera("skydio2", "Skydio 2 / 2+", 6.2, 4.6, 3.6, 4056, app="Skydio"),                                  # 1/2.3", 12 MP, 20 mm equiv.
+    # DJI che il Mobile SDK v5 non conosce e DJI Fly non vola: il Mavic 2 Enterprise Advanced va con
+    # DJI Pilot, il Phantom 4 Multispectral con DJI GS Pro (solo iPad); a entrambe si dà l'area in KML.
+    # M2EA: camera visibile 1/2" da 48 MP (8000×6000), 24 mm equiv. → 4,4 mm. P4M: camera RGB
+    # 1/2.9" da 2,08 MP (1600×1300), focale 5,74 mm; il sensore viene dal GSD dichiarato da DJI,
+    # H/18,9 cm/px → pixel da 3,04 µm → 4,86×3,95 mm. Le cadenze minime sono prudenti.
+    Camera("m2ea", "DJI Mavic 2 Enterprise Advanced (visibile)", 6.4, 4.8, 4.4, 8000, None, 3.0, app="DJI Pilot"),
+    Camera("p4m", "DJI Phantom 4 Multispectral (RGB)", 4.86, 3.95, 5.74, 1600, app="DJI GS Pro (iPad)"),
     Camera("altro", "Altro drone (24 mm equivalenti)", 9.6, 7.2, 6.7, 4000),
 ]
 

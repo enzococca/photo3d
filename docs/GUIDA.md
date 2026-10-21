@@ -846,7 +846,7 @@ partire, una tratta corta sopra un prato.
 Il pianificatore scrive anche i piani per chi non parla il KMZ di DJI, sempre un file per tratta,
 con le quote sopra il decollo e lo scatto **a distanza** (una foto ogni tot metri, che non dipende
 dalla velocità). Nel menu del drone c'è il gruppo «Altri droni», con i profili camera di Autel
-EVO II Pro e Lite+, Parrot Anafi e Anafi Ai, Skydio 2: quota, passo fra gli scatti e GSD escono
+EVO II Pro e Lite+, Parrot Anafi e Anafi Ai, Skydio 2, DJI Mavic 2 Enterprise Advanced e Phantom 4 Multispectral: quota, passo fra gli scatti e GSD escono
 giusti anche se poi si vola con l'app del produttore.
 
 - **QGroundControl (.plan)**: i droni **ArduPilot e PX4**, cioè i droni aperti da rilievo e gli
@@ -864,6 +864,12 @@ giusti anche se poi si vola con l'app del produttore.
 - **Autel** (EVO II V3, Enterprise): Autel Explorer importa un **KML**, che il pianificatore già
   scrive; quote e azioni si rifiniscono nell'app. **Skydio**: niente importazione, solo il profilo
   camera per fare i conti e volare con la sua app.
+- **DJI Mavic 2 Enterprise Advanced e Phantom 4 Multispectral**: l'app Android non li pilota (il
+  Mobile SDK v5 non li conosce) e DJI Fly non li vola. Il profilo serve a scegliere quota,
+  sovrapposizione e GSD; il volo si fa con **DJI Pilot** (M2EA) o **DJI GS Pro** su iPad (P4M), come
+  missione di mappatura sull'area esportata in **KML**. Che le due app accettino quel KML non è
+  ancora provato. Il P4M ha una camera RGB da 2 MP: va bene per gli indici della vegetazione, poco
+  per un modello 3D di dettaglio.
 
 ### Dall'iPhone: la schermata Drone
 
