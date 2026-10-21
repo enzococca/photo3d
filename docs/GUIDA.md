@@ -900,8 +900,10 @@ giusti anche se poi si vola con l'app del produttore.
 - **DJI Mavic 2 Enterprise Advanced e Phantom 4 Multispectral**: l'app Android non li pilota (il
   Mobile SDK v5 non li conosce) e DJI Fly non li vola. Il profilo serve a scegliere quota,
   sovrapposizione e GSD; il volo si fa con **DJI Pilot** (M2EA) o **DJI GS Pro** su iPad (P4M), come
-  missione di mappatura sull'area esportata in **KML**. Che le due app accettino quel KML non è
-  ancora provato. Il P4M ha una camera RGB da 2 MP: va bene per gli indici della vegetazione, poco
+  missione di mappatura sull'area esportata col pulsante **«Area per DJI Pilot / GS Pro
+  (sperimentale)»**: un KML per ogni griglia accesa, col solo contorno. Le strisciate le calcola
+  l'app DJI, quindi quota, sovrapposizioni e camera vanno rimesse a mano: i valori del piano sono
+  nella descrizione dell'area. **Sperimentale**: non è ancora provato in volo con le due app. Il P4M ha una camera RGB da 2 MP: va bene per gli indici della vegetazione, poco
   per un modello 3D di dettaglio.
 
 ### Dall'iPhone: la schermata Drone

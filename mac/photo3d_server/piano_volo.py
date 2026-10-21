@@ -1866,6 +1866,60 @@ def decolli_del_piano(piano: dict) -> list[tuple[str, Punto]]:
     return out
 
 
+def _antiorario(area: list[Punto]) -> list[Punto]:
+    """Il bordo esterno di un poligono KML va in senso antiorario (lon, lat sul piano)."""
+    doppia = sum(a[1] * b[0] - b[1] * a[0] for a, b in zip(area, area[1:] + area[:1]))
+    return area if doppia >= 0 else list(reversed(area))
+
+
+def kml_area(b: dict, piano: dict) -> str:
+    """SPERIMENTALE: l'area di un blocco a griglia come poligono, per le app DJI che fanno da sé
+    le strisciate di una missione di mappatura (DJI Pilot col Mavic 2 Enterprise Advanced, GS Pro
+    col Phantom 4 Multispectral). Quelle app leggono solo il contorno: quota, sovrapposizioni e
+    camera vanno rimesse a mano, e per questo stanno nella descrizione. Non provato con le due app."""
+    cam = camera(piano.get("camera", "mini4pro"))
+    alta = bool(b.get("alta", piano.get("alta", False)))
+    area = [tuple(p) for p in b.get("area", [])]
+    if len(area) < 3:
+        raise ValueError("il blocco «%s» non ha un'area" % (b.get("nome") or "griglia"))
+    if distanza(area[0], area[-1]) < 0.01:
+        area = area[:-1]
+    area = _antiorario(area)
+    quota = float(b.get("quota", 50))
+    valori = ("Quota %s m sul decollo · sovrapposizione frontale %s%% · laterale %s%% · camera %s° · "
+              "direzione delle strisciate %s° · GSD circa %.1f cm/px (%s). Questi valori vanno reimpostati "
+              "nell'app DJI. SPERIMENTALE: area esportata da Photo3D, non ancora provata con DJI Pilot e GS Pro."
+              % (_num(quota), _num(float(b.get("avanti", 80))), _num(float(b.get("lato", 65))),
+                 _num(float(b.get("inclinazione", -90))), _num(float(b.get("orientamento", 0))),
+                 cam.gsd_cm(quota, alta), cam.nome))
+    anello_ = " ".join(f"{lon:.7f},{lat:.7f},0" for lat, lon in area + area[:1])
+    nome = b.get("nome") or "griglia"
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            f'<kml xmlns="{NS_KML}"><Document><name>{_xml(nome)}</name>\n'
+            f"<Placemark><name>{_xml(nome)}</name><description>{_xml(valori)}</description>\n"
+            "<Polygon><outerBoundaryIs><LinearRing><coordinates>"
+            f"{anello_}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>\n"
+            "</Document></kml>\n")
+
+
+def aree_kml(piano: dict) -> list[tuple[str, str]]:
+    """Un KML per ogni blocco a griglia acceso: (nome del file, testo). Un file per area, perché le
+    app DJI ne importano una per missione."""
+    file, visti = [], set()
+    for b in blocchi_attivi(piano):
+        if b.get("tipo", "griglia") != "griglia":
+            continue
+        base = slug(b.get("nome") or "griglia")
+        nome, k = base, 2
+        while nome in visti:
+            nome, k = f"{base}-{k}", k + 1
+        visti.add(nome)
+        file.append((f"{nome}-area.kml", kml_area(b, piano)))
+    if not file:
+        raise ValueError("nel piano non c'è un blocco a griglia acceso: l'area si esporta solo da quelli")
+    return file
+
+
 def kml_del_piano(piano: dict, titolo: Optional[str] = None) -> str:
     return kml(percorsi_del_piano(piano), titolo or piano.get("nome", "piano"), decolli_del_piano(piano),
                terreno=piano.get("terreno"))

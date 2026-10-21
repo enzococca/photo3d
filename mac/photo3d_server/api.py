@@ -854,6 +854,18 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             if formato == "kml":
                 dati = piano_volo.kml_del_piano(piano, piano.get("nome", nome)).encode("utf-8")
                 tipo, nome_file = "application/vnd.google-earth.kml+xml", f"{nome}.kml"
+            elif formato == "aree":
+                # SPERIMENTALE: il contorno per DJI Pilot e GS Pro, un file per area
+                file = piano_volo.aree_kml(piano)
+                if len(file) == 1:
+                    nome_file, testo = file[0]
+                    dati, tipo = testo.encode("utf-8"), "application/vnd.google-earth.kml+xml"
+                else:
+                    buffer = io.BytesIO()
+                    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+                        for n, testo in file:
+                            z.writestr(n, testo)
+                    dati, tipo, nome_file = buffer.getvalue(), "application/zip", f"{nome}-aree.zip"
             elif formato == "geojson":
                 dati = piano_volo.geojson(piano_volo.percorsi_del_piano(piano), cam, bool(piano.get("alta")),
                                           piano_volo.aree_attive(piano)).encode("utf-8")
@@ -885,7 +897,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
                 else:
                     dati, tipo, nome_file = formati_volo.zip_formato(piano, formato), "application/zip", f"{nome}-{formato}.zip"
             else:
-                raise HTTPException(status_code=404, detail="Formato sconosciuto: kml, geojson, kmz, plan, mavlink, litchi, xlsx, html o immagini")
+                raise HTTPException(status_code=404, detail="Formato sconosciuto: kml, aree, geojson, kmz, plan, mavlink, litchi, xlsx, html o immagini")
         except (KeyError, TypeError, ValueError, ZeroDivisionError) as e:
             raise HTTPException(status_code=400, detail=f"Piano non valido: {e}")
         return Response(content=dati, media_type=tipo,
