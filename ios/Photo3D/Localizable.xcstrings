@@ -1,6 +1,86 @@
 {
   "sourceLanguage": "it",
   "strings": {
+    "Open (gratuito)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open (free)"
+          }
+        }
+      }
+    },
+    "PyArchInit (gratuito)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PyArchInit (free)"
+          }
+        }
+      }
+    },
+    "PyArchInit Photogrammetry, senza licenza: scavi, oggetti e voli, georeferenziati coi target ArUco o coi GCP. Se non è ancora sul computer te lo propongo di installarlo al primo invio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PyArchInit Photogrammetry, no licence: excavations, objects and flights, georeferenced with ArUco targets or GCPs. If it is not on the computer yet I will offer to install it at the first upload."
+          }
+        }
+      }
+    },
+    "Motore libero, senza licenza: se non è ancora sul Mac te lo propongo di installarlo al primo invio.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free engine, no licence: if it is not on the Mac yet I will offer to install it at the first upload."
+          }
+        }
+      }
+    },
+    "Motore non installato": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engine not installed"
+          }
+        }
+      }
+    },
+    "Installa (%lld MB)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install (%lld MB)"
+          }
+        }
+      }
+    },
+    "Il motore gratuito non è ancora sul server. L'installazione dura qualche minuto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The free engine is not on the server yet. Installing takes a few minutes."
+          }
+        }
+      }
+    },
+    "Il motore PyArchInit non è ancora sul server. L'installazione dura qualche minuto.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The PyArchInit engine is not on the server yet. Installing takes a few minutes."
+          }
+        }
+      }
+    },
     "%.1f batterie": {
       "localizations": {
         "en": {

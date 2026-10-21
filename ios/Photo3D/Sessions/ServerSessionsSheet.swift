@@ -60,6 +60,7 @@ struct ServerSessionsSheet: View {
                     Text(LocalizedStringKey(status.status.label))
                     if let device = status.device, !device.isEmpty { Text(verbatim: "· \(device)") }
                     if status.engine == "odm" { Text(verbatim: "· ODM") }
+                    if status.engine == "ppg" { Text(verbatim: "· PyArchInit") }
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }

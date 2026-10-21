@@ -108,6 +108,12 @@ class ProcessingQueue:
             env["PHOTO3D_OPENMVS"] = str(engine_registry.openmvs_dir())
             manifest = engine_registry.manifest() or {}
             env["PHOTO3D_CUDA"] = "1" if manifest.get("cuda") else "0"
+        elif motore == "ppg":
+            from .engines import ppg
+
+            # gira nell'interprete o nell'app del motore: niente PYTHONPATH verso il server
+            argv = ppg.comando(st["directory"], st["preset"])
+            env.pop("PYTHONPATH", None)
         else:
             argv = [str(self.settings.metashape_app), "-r", str(JOB_SCRIPT)]
         return argv, env
@@ -167,6 +173,10 @@ class ProcessingQueue:
                 on_line("COMANDO " + " ".join(argv))
                 code = self.runner(argv, env, on_line)
             if code == 0:
+                if (st.get("engine") or "metashape") == "ppg":
+                    from .engines import ppg
+
+                    ppg.sistema_prodotti(ms_dir)
                 result = self._read_result(ms_dir)
                 self.storage.update(
                     session_id,
@@ -279,6 +289,10 @@ class ProcessingQueue:
             )
         if motore == "odm":
             return self.settings.odm_node
+        if motore == "ppg":
+            from .engines import ppg
+
+            return "PyArchInit Photogrammetry, " + ppg.descrizione()
         return str(self.settings.metashape_app)
 
     def _intestazione(self, st: dict) -> list[str]:

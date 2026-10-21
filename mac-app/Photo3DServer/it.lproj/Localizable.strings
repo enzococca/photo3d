@@ -76,3 +76,8 @@
 "Plan grids, orbits and legs per battery on the big screen; the Android app fetches the plan from the server or imports the KML/KMZ." = "Griglie, anelli e tratte per batteria sullo schermo grande; l'app Android scarica il piano dal server o importa il KML/KMZ.";
 "Plan a flight…" = "Pianifica il volo…";
 "Ground control points (GCP)…" = "Punti di controllo (GCP)…";
+
+/* Motore PyArchInit Photogrammetry */
+"PyArchInit Photogrammetry engine" = "Motore PyArchInit Photogrammetry";
+"Not available on this Mac: the engine exists only for Apple Silicon." = "Non disponibile su questo Mac: il motore esiste solo per Apple Silicon.";
+"Free engine for excavations, objects and flights: aligns, georeferences with ArUco targets, builds DEM, orthophoto and model. If the PyArchInit Photogrammetry app is in Applications it is used as it is." = "Motore gratuito per scavi, oggetti e voli: allinea, georeferenzia coi target ArUco, fa DEM, ortofoto e modello. Se l'app PyArchInit Photogrammetry è in Applicazioni si usa quella, senza installare niente.";

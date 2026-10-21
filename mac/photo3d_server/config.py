@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 PRESET_NAMES = ("preview", "medium", "high")
-ENGINE_NAMES = ("metashape", "odm", "open")
+ENGINE_NAMES = ("metashape", "odm", "open", "ppg")
 DEFAULT_ODM_NODE = "http://127.0.0.1:3000"
 DEFAULT_PORT = 8765
 # Metashape: percorso da PHOTO3D_METASHAPE, altrimenti il default della piattaforma.

@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// Installa il motore gratuito passando dal server, e ne segue l'avanzamento.
-/// L'installazione vera la fa il Python: qui si chiede e si guarda.
+/// Installa un motore passando dal server, e ne segue l'avanzamento: «open» (il motore gratuito)
+/// o «ppg» (PyArchInit Photogrammetry). L'installazione vera la fa il Python: qui si chiede e si guarda.
 @MainActor @Observable
 final class EngineInstaller {
     private(set) var stato = "fermo"
@@ -11,11 +11,15 @@ final class EngineInstaller {
     private(set) var disponibile = false
     private(set) var odmDisponibile = false
     private(set) var pesoMB = 220
+    /// Falso dove il motore non esiste (ppg su un Mac Intel): niente bottone, solo la ragione.
+    private(set) var installabile = true
 
+    let nome: String
     private let porta: Int
     private let token: String?
 
-    init(porta: Int, token: String?) {
+    init(nome: String = "open", porta: Int, token: String?) {
+        self.nome = nome
         self.porta = porta
         self.token = token
     }
@@ -30,13 +34,20 @@ final class EngineInstaller {
             try? await Task.sleep(for: .seconds(1))
         }
         guard let salute else { return }
-        disponibile = salute.openAvailable
         odmDisponibile = salute.odmAvailable ?? false
-        pesoMB = salute.openDownloadMB
+        if nome == "ppg" {
+            // un server più vecchio non conosce il motore: lo si dice non installabile
+            disponibile = salute.ppgAvailable ?? false
+            pesoMB = salute.ppgDownloadMB ?? 500
+            installabile = salute.ppgInstallable ?? false
+        } else {
+            disponibile = salute.openAvailable
+            pesoMB = salute.openDownloadMB
+        }
     }
 
     func installa() async {
-        let avvio: Stato? = await chiedi("/api/engines/open/install", metodo: "POST",
+        let avvio: Stato? = await chiedi("/api/engines/\(nome)/install", metodo: "POST",
                                          corpo: #"{"soloScarica": false}"#)
         guard let avvio else {
             stato = "fallito"
@@ -48,7 +59,7 @@ final class EngineInstaller {
         for _ in 0..<3600 {
             if stato == "fatto" || stato == "fallito" { break }
             try? await Task.sleep(for: .seconds(1))
-            guard let s: Stato = await chiedi("/api/engines/open/install") else { continue }
+            guard let s: Stato = await chiedi("/api/engines/\(nome)/install") else { continue }
             stato = s.stato
             messaggio = s.messaggio
             percentuale = s.percentuale
@@ -89,6 +100,9 @@ final class EngineInstaller {
         let openAvailable: Bool
         let openDownloadMB: Int
         let odmAvailable: Bool?   // server più vecchi non la mandano
+        let ppgAvailable: Bool?
+        let ppgDownloadMB: Int?
+        let ppgInstallable: Bool?
     }
     private struct Stato: Decodable {
         let stato: String; let messaggio: String; let percentuale: Double

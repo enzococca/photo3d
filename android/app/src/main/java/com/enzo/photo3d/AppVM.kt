@@ -44,8 +44,8 @@ fun daInviare(locali: List<Pair<String, Long>>, sulServer: Map<String, Long>): L
 /** Quante foto viaggiano insieme: riempiono la linea anche quando ogni richiesta ha i suoi tempi morti. */
 const val INVII_INSIEME = 3
 
-/** 409 dalla creazione sessione: il motore open non è ancora sul server, proponi di installarlo. */
-data class ProponiInstallazione(val idSessione: String, val megaByte: Int)
+/** 409 dalla creazione sessione: il motore («open» o «ppg») non è ancora sul server, proponi di installarlo. */
+data class ProponiInstallazione(val idSessione: String, val megaByte: Int, val motore: String = "open")
 
 /**
  * Lo stato da mostrare dopo una richiesta al server. Se il server risponde, è il suo. Se dice che la
@@ -227,10 +227,11 @@ class AppVM(app: Application) : AndroidViewModel(app) {
                 try {
                     c.creaSessione(s, android.os.Build.MODEL)
                 } catch (e: ServerException) {
-                    // L'unico 409 di POST /api/sessions è "motore open non installato": inconfondibile.
+                    // L'unico 409 di POST /api/sessions è "motore non installato": inconfondibile.
                     if (e.codice == 409) {
-                        val mb = runCatching { c.salute().optInt("openDownloadMB", 0) }.getOrDefault(0)
-                        proponiInstallazione.value = ProponiInstallazione(id, mb)
+                        val motore = if (s.engine == "ppg") "ppg" else "open"
+                        val mb = runCatching { c.salute().optInt(motore + "DownloadMB", 0) }.getOrDefault(0)
+                        proponiInstallazione.value = ProponiInstallazione(id, mb, motore)
                         return@launch
                     }
                     throw e
@@ -305,8 +306,8 @@ class AppVM(app: Application) : AndroidViewModel(app) {
 
     fun annullaInstallazione() { proponiInstallazione.value = null }
 
-    /** Installa il motore gratuito sul Mac e, se va a buon fine, riprova subito l'invio. */
-    fun installaMotoreOpen() {
+    /** Installa sul computer il motore proposto e, se va a buon fine, riprova subito l'invio. */
+    fun installaMotore() {
         val richiesta = proponiInstallazione.value ?: return
         val c = client() ?: return
         proponiInstallazione.value = null
@@ -315,11 +316,11 @@ class AppVM(app: Application) : AndroidViewModel(app) {
             var stato = "in corso"
             var messaggio = ""
             try {
-                c.installaMotoreOpen()
+                c.installaMotore(richiesta.motore)
                 var tentativi = 0
                 while ((stato == "in corso" || stato == "fermo") && tentativi < 600) {
                     delay(2000)
-                    val j = c.statoInstallazione()
+                    val j = c.statoInstallazione(richiesta.motore)
                     stato = j.optString("stato", "fallito")
                     messaggio = j.optString("messaggio", "")
                     installazione.value = messaggio

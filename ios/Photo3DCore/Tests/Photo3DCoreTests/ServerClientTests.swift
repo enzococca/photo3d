@@ -175,6 +175,29 @@ final class MockTransport: HTTPTransport, @unchecked Sendable {
         #expect(stato.stato == "fatto" && stato.percentuale == 100)
     }
 
+    @Test func ppgEngineInstallAndHealth() async throws {
+        let (client, transport) = makeClient()
+        #expect(client.installEngineRequest("ppg").url?.path == "/api/engines/ppg/install")
+        #expect(client.installEngineStatusRequest("ppg").httpMethod == "GET")
+        transport.responses = [(200, #"{"name":"M","version":"1","root":"/r","openAvailable":false,"openDownloadMB":220,"ppgAvailable":true,"ppgDownloadMB":400}"#)]
+        let health = try await client.health()
+        #expect(health.ppgAvailable && health.downloadMB(engine: "ppg") == 400 && health.downloadMB(engine: "open") == 220)
+        // un server vecchio non manda le chiavi del motore ppg
+        transport.responses = [(200, #"{"name":"M","version":"1","root":"/r"}"#)]
+        let vecchio = try await client.health()
+        #expect(vecchio.ppgAvailable == false && vecchio.ppgDownloadMB == 0)
+    }
+
+    @Test func createSession409ForPpgIsEngineNotInstalled() async {
+        let (client, transport) = makeClient()
+        transport.responses = [(409, #"{"detail":"Motore ppg non installato sul server"}"#)]
+        var session = CaptureSession(name: "x", preset: .medium)
+        session.engine = "ppg"
+        await #expect(throws: ServerClientError.engineNotInstalled("Motore ppg non installato sul server")) {
+            _ = try await client.createSession(session, device: "d")
+        }
+    }
+
     @Test func finishMismatchIsTypedError() async {
         let (client, transport) = makeClient()
         transport.responses = [(409, #"{"detail":{"expected":3,"received":2}}"#)]

@@ -33,11 +33,15 @@ struct NewSessionSheet: View {
                         Text(verbatim: "Metashape").tag("metashape")
                         Text("WebODM (gratuito)").tag("odm")
                         Text("Open (gratuito)").tag("open")
+                        Text("PyArchInit (gratuito)").tag("ppg")
                     }
                     .pickerStyle(.inline)
                     .labelsHidden()
                     if engine == "odm" {
                         Text("Serve NodeODM sul Mac (Docker). Scala col tocco non disponibile: usa GPS o GCP.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    } else if engine == "ppg" {
+                        Text("PyArchInit Photogrammetry, senza licenza: scavi, oggetti e voli, georeferenziati coi target ArUco o coi GCP. Se non è ancora sul computer te lo propongo di installarlo al primo invio.")
                             .font(.footnote).foregroundStyle(.secondary)
                     } else if engine == "open" {
                         Text("Motore libero, senza licenza: se non è ancora sul Mac te lo propongo di installarlo al primo invio.")
@@ -72,7 +76,8 @@ struct NewSessionSheet: View {
             }
             .onAppear { preset = settings.defaultPreset }
             .onChange(of: engine) { _, v in
-                if v == "odm" { useMasks = false }   // drone/topografia: niente maschere di default
+                // drone/topografia: niente maschere di default; PyArchInit non le usa
+                if v == "odm" || v == "ppg" { useMasks = false }
             }
         }
     }

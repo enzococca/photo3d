@@ -18,6 +18,7 @@ from . import config as config_mod
 from .config import ENGINE_NAMES, PRESET_NAMES, Settings, destinations
 from . import target
 from .engines import install as engine_install
+from .engines import ppg as engine_ppg
 from .engines import sam2
 from .engines import registry as engine_registry
 import shutil
@@ -111,7 +112,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
     # le installazioni che il server fa da sé: il motore open e il riconoscimento oggetto (SAM2),
     # ognuna col suo stato, sotto lo stesso lucchetto
     stati_installazione: dict = {nome: {"stato": "fermo", "messaggio": "", "percentuale": 0.0, "righe": []}
-                                 for nome in ("open", "sam2")}
+                                 for nome in ("open", "sam2", "ppg")}
     stato_motore: dict = stati_installazione["open"]
     lucchetto_motore = threading.Lock()
 
@@ -150,6 +151,13 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         threading.Thread(target=corpo, name="photo3d-install-" + nome, daemon=True).start()
         with lucchetto_motore:
             return dict(s, righe=list(s["righe"]))
+
+    def _motore_installato(nome: str) -> None:
+        # le app riconoscono questo 409 dalle parole «non installato»: vanno tenute
+        if nome == "open" and not engine_registry.available("open"):
+            raise HTTPException(status_code=409, detail="Motore open non installato sul server")
+        if nome == "ppg" and not engine_ppg.available():
+            raise HTTPException(status_code=409, detail="Motore ppg non installato sul server")
 
     def _maschere_disponibili() -> bool:
         return settings.masks_available or sam2.available()
@@ -241,6 +249,9 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             "freeBytes": storage.free_bytes(),
             "openAvailable": engine_registry.available("open"),
             "openDownloadMB": engine_install.PESO_MB[engine_install.chiave_piattaforma()],
+            "ppgAvailable": engine_ppg.available(),
+            "ppgDownloadMB": engine_ppg.PESO_MB[engine_install.chiave_piattaforma()],
+            "ppgInstallable": engine_ppg.installabile()[0],
         }
 
     @app.get("/api/destinations")
@@ -257,8 +268,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             raise HTTPException(status_code=422, detail=f"Preset sconosciuto: {body.preset}")
         if body.engine not in ENGINE_NAMES:
             raise HTTPException(status_code=422, detail=f"Motore sconosciuto: {body.engine}")
-        if body.engine == "open" and not engine_registry.available("open"):
-            raise HTTPException(status_code=409, detail="Motore open non installato sul server")
+        _motore_installato(body.engine)
         if body.destination is not None:
             target = Path(body.destination).expanduser()
             if not config_mod._is_writable(target):
@@ -666,8 +676,7 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
         if body.engine is not None:
             if body.engine not in ENGINE_NAMES:
                 raise HTTPException(status_code=422, detail=f"Motore sconosciuto: {body.engine}")
-            if body.engine == "open" and not engine_registry.available("open"):
-                raise HTTPException(status_code=409, detail="Motore open non installato sul server")
+            _motore_installato(body.engine)
             updates["engine"] = body.engine
         if body.rulerLengthMM is not None:
             updates["rulerLengthMM"] = body.rulerLengthMM
@@ -714,6 +723,28 @@ def create_app(storage: SessionStorage, queue: QueueProtocol, settings: Settings
             engine_install.rimuovi()
             stato_motore.update(stato="fermo", messaggio="", percentuale=0.0, righe=[])
         return {"openAvailable": engine_registry.available("open")}
+
+    # il motore PyArchInit Photogrammetry: PyPI sul Mac e su Linux, lo zip dell'app su Windows
+    @app.post("/api/engines/ppg/install", status_code=202)
+    def installa_ppg() -> dict:
+        ok, ragione = engine_ppg.installabile()
+        if not ok:
+            raise HTTPException(status_code=422, detail=ragione)
+        return _avvia_installazione("ppg", lambda log: engine_ppg.installa(log))
+
+    @app.get("/api/engines/ppg/install")
+    def stato_installazione_ppg() -> dict:
+        with lucchetto_motore:
+            return dict(stati_installazione["ppg"], righe=list(stati_installazione["ppg"]["righe"]))
+
+    @app.delete("/api/engines/ppg")
+    def rimuovi_ppg() -> dict:
+        with lucchetto_motore:
+            if stati_installazione["ppg"]["stato"] == "in corso":
+                raise HTTPException(status_code=409, detail="Installazione in corso: attendi che finisca prima di rimuovere")
+            engine_ppg.rimuovi()
+            stati_installazione["ppg"].update(stato="fermo", messaggio="", percentuale=0.0, righe=[])
+        return {"ppgAvailable": engine_ppg.available()}
 
     # ---- il piano di volo del drone: si disegna sul computer, si scarica dal telefono
 

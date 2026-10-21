@@ -77,6 +77,13 @@ TRADUZIONI = {
     "Dettagli": "Details",
     "Un'altra installazione è in corso: aspetta che finisca.": "Another installation is running: wait for it to finish.",
     "Installazione · motore gratuito": "Installation · free engine",
+    "Installazione · motore PyArchInit": "Installation · PyArchInit engine",
+    "Motore PyArchInit Photogrammetry": "PyArchInit Photogrammetry engine",
+    "Installa PyArchInit (circa 500 MB)": "Install PyArchInit (about 500 MB)",
+    "Senza licenza, per scavi, oggetti e voli: allinea, georeferenzia coi target ArUco, fa DEM, ortofoto e modello. Va in una cartella a parte (serve internet, una volta sola).":
+        "No licence, for excavations, objects and flights: aligns, georeferences with ArUco targets, builds DEM, orthophoto and model. It goes in a separate folder (needs internet, once).",
+    "Pronto: le sessioni si elaborano anche con PyArchInit Photogrammetry.": "Ready: sessions can also be processed with PyArchInit Photogrammetry.",
+    "Motore PyArchInit: %s": "PyArchInit engine: %s",
     "Installazione · riconoscimento oggetto (SAM2)": "Installation · object recognition (SAM2)",
     "Nessuna sessione ancora.": "No session yet.",
     "Senza licenza, per oggetti e reperti: COLMAP, OpenMVS e Open3D in una cartella a parte (circa 150 MB, serve internet una volta).":
@@ -432,6 +439,10 @@ class Finestra:
             "sam2", _("Riconoscimento oggetto (SAM2)"), _("Scarica e installa (circa 500 MB)"),
             _("Non incluso nell'eseguibile: le foto si usano intere. Con «Scarica e installa» torch e SAM2 vanno in una cartella a parte (serve internet, una volta sola)."),
             _("Installato: le foto degli oggetti si isolano dallo sfondo (maschere)."), pad)
+        self._riquadro_installazione(
+            "ppg", _("Motore PyArchInit Photogrammetry"), _("Installa PyArchInit (circa 500 MB)"),
+            _("Senza licenza, per scavi, oggetti e voli: allinea, georeferenzia coi target ArUco, fa DEM, ortofoto e modello. Va in una cartella a parte (serve internet, una volta sola)."),
+            _("Pronto: le sessioni si elaborano anche con PyArchInit Photogrammetry."), pad)
 
         drone = ttk.LabelFrame(self.radice, text=_("Volo del drone"))
         drone.pack(fill="x", **pad)
@@ -609,6 +620,12 @@ class Finestra:
             self._scrivi(_("Riconoscimento oggetto (SAM2): %s") % (_("installato") if _sam2.available() else _("non installato")))
         except Exception as errore:  # noqa: BLE001
             self._scrivi(_("Riconoscimento oggetto (SAM2): %s") % errore)
+        try:
+            from .engines import ppg as _ppg
+
+            self._scrivi(_("Motore PyArchInit: %s") % (_ppg.descrizione() if _ppg.available() else _("non installato")))
+        except Exception as errore:  # noqa: BLE001
+            self._scrivi(_("Motore PyArchInit: %s") % errore)
 
     def _avvia(self) -> None:
         porta = int(self.porta.get())
@@ -959,7 +976,8 @@ class Finestra:
             elenco = []
         scelta = self._sessioni.current()
         self._voci_registro = [("installazione", "open", _("Installazione · motore gratuito")),
-                               ("installazione", "sam2", _("Installazione · riconoscimento oggetto (SAM2)"))]
+                               ("installazione", "sam2", _("Installazione · riconoscimento oggetto (SAM2)")),
+                               ("installazione", "ppg", _("Installazione · motore PyArchInit"))]
         self._voci_registro += [("sessione", s["id"], s["name"]) for s in elenco]
         self._sessioni["values"] = [v[2] for v in self._voci_registro]
         if scelta < 0:

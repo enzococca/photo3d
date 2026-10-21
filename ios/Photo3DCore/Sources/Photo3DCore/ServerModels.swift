@@ -140,9 +140,19 @@ public struct ServerHealth: Codable, Sendable, Equatable {
     public var openAvailable: Bool
     /// Quanto pesa il download dell'installazione del motore gratuito, in MB.
     public var openDownloadMB: Int
+    /// Il motore PyArchInit Photogrammetry ("ppg") è già sul server (installato o app in Applicazioni).
+    public var ppgAvailable: Bool
+    /// Quanto pesa il download del motore PyArchInit, in MB.
+    public var ppgDownloadMB: Int
 
     enum CodingKeys: String, CodingKey {
         case name, version, root, metashapeAvailable, masksAvailable, freeBytes, openAvailable, openDownloadMB
+        case ppgAvailable, ppgDownloadMB
+    }
+
+    /// I MB da scaricare per installare quel motore.
+    public func downloadMB(engine: String) -> Int {
+        engine == "ppg" ? ppgDownloadMB : openDownloadMB
     }
 
     public init(from decoder: Decoder) throws {
@@ -155,6 +165,8 @@ public struct ServerHealth: Codable, Sendable, Equatable {
         freeBytes = try c.decodeIfPresent(Int.self, forKey: .freeBytes) ?? 0
         openAvailable = try c.decodeIfPresent(Bool.self, forKey: .openAvailable) ?? false
         openDownloadMB = try c.decodeIfPresent(Int.self, forKey: .openDownloadMB) ?? 0
+        ppgAvailable = try c.decodeIfPresent(Bool.self, forKey: .ppgAvailable) ?? false
+        ppgDownloadMB = try c.decodeIfPresent(Int.self, forKey: .ppgDownloadMB) ?? 0
     }
 }
 

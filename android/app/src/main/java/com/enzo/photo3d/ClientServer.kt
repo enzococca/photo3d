@@ -121,15 +121,16 @@ class ClientServer(host: String, porta: Int, private val token: String? = null) 
     fun stato(idSessione: String): StatoServer =
         StatoServer.da(JSONObject(esegui(apri("GET", "/api/sessions/$idSessione"))))
 
-    /** Avvia l'installazione del motore gratuito sul server (202, con lo stato iniziale). */
-    fun installaMotoreOpen(): JSONObject {
+    /** Avvia l'installazione di un motore sul server, «open» o «ppg» (202, con lo stato iniziale). */
+    fun installaMotore(motore: String = "open"): JSONObject {
         val corpo = JSONObject().put("soloScarica", false)
-        return JSONObject(esegui(apri("POST", "/api/engines/open/install", "application/json"),
+        return JSONObject(esegui(apri("POST", "/api/engines/$motore/install", "application/json"),
             corpo.toString().toByteArray()))
     }
 
     /** Avanzamento dell'installazione in corso: {stato, messaggio, percentuale, righe}. */
-    fun statoInstallazione(): JSONObject = JSONObject(esegui(apri("GET", "/api/engines/open/install")))
+    fun statoInstallazione(motore: String = "open"): JSONObject =
+        JSONObject(esegui(apri("GET", "/api/engines/$motore/install")))
 
     /** I piani di volo salvati sul server dal pianificatore: id, nome, blocchi, scatti. */
     fun piani(): List<PianoServer> {

@@ -11,7 +11,7 @@ import platform
 import sys
 from pathlib import Path
 
-NOMI = ("metashape", "odm", "open")
+NOMI = ("metashape", "odm", "open", "ppg")
 
 
 def radice() -> Path:
@@ -51,6 +51,10 @@ def manifest() -> dict | None:
 
 
 def available(nome: str) -> bool:
+    if nome == "ppg":
+        from . import ppg
+
+        return ppg.available()
     if nome != "open":
         return True  # metashape e odm hanno controlli propri (Settings / nodo raggiungibile)
     return manifest() is not None and python_open().is_file() and openmvs_dir().is_dir()

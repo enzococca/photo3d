@@ -23,11 +23,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--metashape", default=str(DEFAULT_METASHAPE), help="eseguibile MetashapePro")
     p.add_argument("--name", default=None, help="nome mostrato nell'app (default: nome del Mac)")
     p.add_argument("--no-bonjour", action="store_true", help="non annunciare il servizio in rete")
-    p.add_argument("--installa-motore", choices=["open", "sam2"],
-                   help="installa il motore gratuito (COLMAP + OpenMVS + Open3D) o il riconoscimento oggetto (SAM2)")
+    p.add_argument("--installa-motore", choices=["open", "sam2", "ppg"],
+                   help="installa il motore gratuito (COLMAP + OpenMVS + Open3D), il riconoscimento oggetto "
+                        "(SAM2) o il motore PyArchInit Photogrammetry (ppg)")
     p.add_argument("--solo-scarica", action="store_true",
                    help="riempi solo la cache, per preparare una macchina che andrà offline")
-    p.add_argument("--rimuovi-motore", choices=["open"], help="cancella il motore installato")
+    p.add_argument("--rimuovi-motore", choices=["open", "ppg"], help="cancella il motore installato")
     return p
 
 
@@ -42,6 +43,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         try:
             if args.installa_motore == "sam2":
                 sam2.installa(lambda r: print(r, flush=True))
+            elif args.installa_motore == "ppg":
+                from .engines import ppg
+
+                ppg.installa(lambda r: print(r, flush=True))
             else:
                 engine_install.installa(lambda r: print(r, flush=True),
                                         solo_scarica=args.solo_scarica)
@@ -51,8 +56,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
     if args.rimuovi_motore:
         from .engines import install as engine_install
+        from .engines import ppg
 
-        engine_install.rimuovi()
+        (ppg.rimuovi if args.rimuovi_motore == "ppg" else engine_install.rimuovi)()
         print("motore rimosso")
         return 0
 

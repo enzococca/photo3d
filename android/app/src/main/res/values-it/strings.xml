@@ -35,6 +35,8 @@
     <string name="motore_non_installato">Motore non installato</string>
     <string name="motore_open">Open (gratuito)</string>
     <string name="motore_open_assente">Il motore gratuito non è ancora installato sul server.</string>
+    <string name="motore_ppg">PyArchInit (gratuito)</string>
+    <string name="motore_ppg_assente">Il motore PyArchInit Photogrammetry non è ancora installato sul computer.</string>
     <string name="nessun_mac">Nessun Mac trovato: stessa rete Wi‑Fi, o imposta l\'indirizzo (⚙)</string>
     <string name="nessuna_foto">Nessuna foto trovata sulla scheda</string>
     <string name="nessuna_missione">Nessuna missione in corso</string>

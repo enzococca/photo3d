@@ -60,6 +60,7 @@ capitolo 5b, *Pianificare dal computer*.
 | **Agisoft Metashape Pro** | Licenza | Oggetti e reperti: scala col tocco, unione di due riprese, risultati migliori sulle superfici difficili |
 | **WebODM (NodeODM)** | Gratuito | Rilievi da drone e topografia, o computer senza licenza. Su Linux con NVIDIA è molto veloce |
 | **Motore open (COLMAP + OpenMVS)** | Gratuito | Oggetti e reperti senza licenza: si installa da solo col bottone, maschere e scala col tocco. Sul Mac è più lento di Metashape (vedi la sezione dedicata più sotto) |
+| **PyArchInit Photogrammetry** | Gratuito | Scavi, oggetti e voli senza licenza, georeferenziati coi target ArUco o coi GCP: modello, nuvola, DEM e ortofoto, e un progetto da aprire nell'app PyArchInit Photogrammetry (vedi più sotto) |
 
 **Metashape**: installalo nella posizione predefinita, il server lo trova da solo
 (`/Applications`, `C:\Program Files\Agisoft`, `/opt/metashape-pro`).
@@ -105,6 +106,38 @@ riempie la cache, così l'installazione vera funziona anche senza connessione.
 - durante la fase **Mappe di profondità** la barra di avanzamento riparte da zero più volte:
   sono le sottofasi interne di OpenMVS (stima, filtro, fusione), non un blocco;
 - un primo ciclo completo su Apple Silicon (64 foto, preset veloce) ha richiesto circa dieci minuti.
+
+### Motore PyArchInit Photogrammetry (dalla 1.9.51)
+
+Il motore libero di [pyarchinit-photogrammetry](https://github.com/enzococca/pyarchinit-photogrammetry),
+pensato per lo scavo: allinea le foto, georeferenzia coi target ArUco/AprilTag o coi GCP messi a
+mano, e fa nuvola, modello con texture, DEM e ortofoto. Si installa col bottone **Installa** nel
+riquadro *Motore PyArchInit Photogrammetry* (app Mac e finestra di Windows e Linux), oppure dal
+telefono al primo invio di una sessione che lo usa. Da terminale:
+
+    photo3d-server --installa-motore ppg
+
+Cosa scarica dipende dal computer:
+
+- **Mac Apple Silicon e Linux (x86_64)**: il pacchetto di PyPI in una cartella a parte, circa
+  400 MB. Se l'app **PyArchInit Photogrammetry** è già in Applicazioni (dal suo DMG), il server usa
+  quella e non installa niente;
+- **Windows, anche ARM**: lo zip dell'app dall'ultimo rilascio su GitHub, controllato con lo
+  sha256 che GitHub pubblica (250 MB per ARM, 480 per x64);
+- **Mac Intel e Linux ARM**: non disponibile.
+
+**Cosa sapere:**
+
+- i target riconosciuti sono gli **ArUco/AprilTag** (quelli che stampa il motore con
+  `ppg markers sheet`), non i target circolari di Metashape; funzionano anche i **GCP** messi a
+  mano nella pagina GCP, la **scala col tocco** e la **stecca**;
+- le maschere non le usa: scegliendolo, il telefono le spegne;
+- DEM e ortofoto escono solo se la sessione è georeferenziata (almeno tre punti) o in scala;
+- nella cartella `metashape` della sessione c'è anche **`ppg_project.ppg`**: si apre nell'app
+  PyArchInit Photogrammetry per sezioni, unità stratigrafiche, pulizia e pubblicazione nel
+  database PyArchInit;
+- prova sul Mac (Apple Silicon): 28 foto con 8 target, tutte allineate, errore sui target 0,7 mm,
+  dieci secondi col preset veloce.
 
 ## 3. Installa l'app sul telefono
 

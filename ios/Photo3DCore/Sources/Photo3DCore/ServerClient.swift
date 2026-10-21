@@ -136,14 +136,23 @@ public struct ServerClient: Sendable {
 
     /// Avvia l'installazione del motore gratuito sul server (scarica + prepara COLMAP/OpenMVS).
     public func installOpenEngineRequest() -> URLRequest {
-        var r = request("POST", "/api/engines/open/install")
+        installEngineRequest("open")
+    }
+
+    public func installOpenEngineStatusRequest() -> URLRequest {
+        installEngineStatusRequest("open")
+    }
+
+    /// Avvia l'installazione di un motore sul server: "open" o "ppg" (PyArchInit Photogrammetry).
+    public func installEngineRequest(_ engine: String) -> URLRequest {
+        var r = request("POST", "/api/engines/\(engine)/install")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = Data(#"{"soloScarica": false}"#.utf8)
         return r
     }
 
-    public func installOpenEngineStatusRequest() -> URLRequest {
-        request("GET", "/api/engines/open/install")
+    public func installEngineStatusRequest(_ engine: String) -> URLRequest {
+        request("GET", "/api/engines/\(engine)/install")
     }
 
     public func gcpPointsRequest(sessionID: UUID, body: GCPPoints) throws -> URLRequest {
@@ -253,6 +262,14 @@ public struct ServerClient: Sendable {
     /// Avanzamento dell'installazione in corso (o l'ultimo stato conosciuto).
     public func installOpenEngineStatus() async throws -> EngineInstallStatus {
         try Self.decode(try await transport.send(installOpenEngineStatusRequest()))
+    }
+
+    public func installEngine(_ engine: String) async throws -> EngineInstallStatus {
+        try Self.decode(try await transport.send(installEngineRequest(engine)))
+    }
+
+    public func installEngineStatus(_ engine: String) async throws -> EngineInstallStatus {
+        try Self.decode(try await transport.send(installEngineStatusRequest(engine)))
     }
 
     public func sessions() async throws -> [ServerStatus] {

@@ -71,10 +71,11 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Nome del motore mostrato nel riassunto della sessione ("metashape"/"odm"/"open"). */
+/** Nome del motore mostrato nel riassunto della sessione ("metashape"/"odm"/"open"/"ppg"). */
 fun nomeMotore(engine: String): String = when (engine) {
     "odm" -> "WebODM"
     "open" -> "Open"
+    "ppg" -> "PyArchInit"
     else -> "Metashape"
 }
 
@@ -366,11 +367,16 @@ fun NuovaSessione(vm: AppVM, chiudi: () -> Unit, cattura: (String) -> Unit,
                         FilterChip(preset == p, onClick = { preset = p }, label = { Text(p) })
                     }
                 }
+                // due righe: quattro motori in una non stanno nella finestra di un telefono
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(engine == "metashape", onClick = { engine = "metashape" }, label = { Text("Metashape") })
                     FilterChip(engine == "odm", onClick = { engine = "odm" }, label = { Text("WebODM") })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     FilterChip(engine == "open", onClick = { engine = "open" },
                                label = { Text(stringResource(R.string.motore_open)) })
+                    FilterChip(engine == "ppg", onClick = { engine = "ppg" },
+                               label = { Text(stringResource(R.string.motore_ppg)) })
                 }
             }
         },
@@ -381,7 +387,8 @@ fun NuovaSessione(vm: AppVM, chiudi: () -> Unit, cattura: (String) -> Unit,
                                  preset = preset, engine = engine, tipo = tipo,
                                  // dall'alto non c'è uno sfondo da togliere: le maschere
                                  // ritaglierebbero il terreno
-                                 useMasks = !volo && engine != "odm")
+                                 // (e PyArchInit le maschere non le usa)
+                                 useMasks = !volo && engine != "odm" && engine != "ppg")
                 vm.archivio.salva(s)
                 vm.ricarica()
                 chiudi()
@@ -671,9 +678,10 @@ fun Dettaglio(vm: AppVM, id: String, cattura: (String) -> Unit, apriDrone: (Stri
         AlertDialog(
             onDismissRequest = { vm.annullaInstallazione() },
             title = { Text(stringResource(R.string.motore_non_installato)) },
-            text = { Text(stringResource(R.string.motore_open_assente)) },
+            text = { Text(stringResource(if (proposta.motore == "ppg") R.string.motore_ppg_assente
+                                         else R.string.motore_open_assente)) },
             confirmButton = {
-                TextButton(onClick = { vm.installaMotoreOpen() }) {
+                TextButton(onClick = { vm.installaMotore() }) {
                     Text(stringResource(R.string.installa_motore, proposta.megaByte))
                 }
             },

@@ -21,6 +21,7 @@ struct ServerWindowContent: View {
     @Environment(\.openWindow) private var apriRegistro
     @State private var showLog = false
     @State private var motore: EngineInstaller?
+    @State private var motorePpg: EngineInstaller?
 
     var body: some View {
         @Bindable var settings = settings
@@ -32,6 +33,7 @@ struct ServerWindowContent: View {
             masksSection
             Divider()
             motoreSection
+            ppgSection
             Divider()
             droneSection
             Divider()
@@ -350,6 +352,44 @@ struct ServerWindowContent: View {
         .onChange(of: server.status) { _, stato in
             // isRunning è vero già in .starting, PRIMA del bind: il momento giusto è .running
             if stato == .running { Task { await motore?.aggiorna() } }
+        }
+    }
+
+    // MARK: - Motore PyArchInit Photogrammetry
+
+    private var ppgSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(String(localized: "PyArchInit Photogrammetry engine")).font(.headline)
+            if let motorePpg {
+                if motorePpg.disponibile {
+                    Label(String(localized: "Installed"), systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green).font(.callout)
+                } else if motorePpg.stato == "in corso" {
+                    ProgressView(value: motorePpg.percentuale, total: 100)
+                    Text(motorePpg.messaggio).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                } else if !motorePpg.installabile {
+                    Text(String(localized: "Not available on this Mac: the engine exists only for Apple Silicon."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(String(localized: "Free engine for excavations, objects and flights: aligns, georeferences with ArUco targets, builds DEM, orthophoto and model. If the PyArchInit Photogrammetry app is in Applications it is used as it is."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Button(String(format: String(localized: "Install (≈%d MB)"), motorePpg.pesoMB)) {
+                        Task { await motorePpg.installa() }
+                    }
+                    if motorePpg.stato == "fallito" {
+                        Text(motorePpg.messaggio).font(.caption).foregroundStyle(.red)
+                    }
+                }
+            }
+        }
+        .task {
+            let installatore = motorePpg ?? EngineInstaller(nome: "ppg", porta: settings.port,
+                                                             token: access.tokenAttivo ? access.token : nil)
+            motorePpg = installatore
+            await installatore.aggiorna()
+        }
+        .onChange(of: server.status) { _, stato in
+            if stato == .running { Task { await motorePpg?.aggiorna() } }
         }
     }
 

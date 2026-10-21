@@ -234,7 +234,9 @@ struct SessionDetailView: View {
             Button("Installa (\(installDownloadMB) MB)") { Task { await installEngine(session) } }
             Button("Annulla", role: .cancel) {}
         } message: {
-            Text("Il motore gratuito non è ancora sul server. L'installazione dura qualche minuto.")
+            Text(session.engine == "ppg"
+                 ? "Il motore PyArchInit non è ancora sul server. L'installazione dura qualche minuto."
+                 : "Il motore gratuito non è ancora sul server. L'installazione dura qualche minuto.")
         }
         .task(id: PollKey(endpoint: endpoint, localStatus: session.localStatus, generation: pollGeneration)) {
             #if DEBUG
@@ -405,7 +407,7 @@ struct SessionDetailView: View {
             do {
                 try await uploader.start(session: session, endpoint: endpoint, device: UIDevice.current.name)
             } catch ServerClientError.engineNotInstalled {
-                installDownloadMB = (try? await client?.health())?.openDownloadMB ?? 0
+                installDownloadMB = (try? await client?.health())?.downloadMB(engine: session.engine) ?? 0
                 dopoInstallazione = nil   // il ritorno predefinito è ritentare l'invio
                 showInstallEngine = true
             } catch {
@@ -414,17 +416,17 @@ struct SessionDetailView: View {
         }
     }
 
-    /// Installa il motore gratuito sul Mac e, se va a buon fine, riprova subito l'invio.
+    /// Installa sul Mac il motore della sessione e, se va a buon fine, riprova subito l'invio.
     private func installEngine(_ session: CaptureSession) async {
         guard let client else { return }
         isInstallingEngine = true
         installProgressMessage = nil
         defer { isInstallingEngine = false; installProgressMessage = nil }
         do {
-            _ = try await client.installOpenEngine()
+            _ = try await client.installEngine(session.engine)
             for _ in 0..<600 {   // ~20 minuti di attesa massima
                 try? await Task.sleep(for: .seconds(2))
-                let stato = try await client.installOpenEngineStatus()
+                let stato = try await client.installEngineStatus(session.engine)
                 installProgressMessage = stato.messaggio
                 if stato.stato == "fatto" {
                     if let riprendi = dopoInstallazione {
@@ -456,6 +458,7 @@ struct SessionDetailView: View {
             Text(verbatim: "Metashape").tag("metashape")
             Text("WebODM (gratuito)").tag("odm")
             Text("Open (gratuito)").tag("open")
+            Text("PyArchInit (gratuito)").tag("ppg")
         }
         .disabled(serverStatus?.status == .processing || serverStatus?.status == .queued)
         if session.localStatus != .uploaded {
@@ -528,7 +531,7 @@ struct SessionDetailView: View {
                 pollGeneration += 1
             } catch ServerClientError.engineNotInstalled {
                 // stesso invito della creazione: installa e, a fine corsa, rilancia
-                installDownloadMB = (try? await client.health())?.openDownloadMB ?? 0
+                installDownloadMB = (try? await client.health())?.downloadMB(engine: session.engine) ?? 0
                 dopoInstallazione = { requeue(session) }
                 showInstallEngine = true
             } catch {

@@ -35,6 +35,8 @@
     <string name="motore_non_installato">Engine not installed</string>
     <string name="motore_open">Open (free)</string>
     <string name="motore_open_assente">The free engine is not installed on the server yet.</string>
+    <string name="motore_ppg">PyArchInit (free)</string>
+    <string name="motore_ppg_assente">The PyArchInit Photogrammetry engine is not installed on the computer yet.</string>
     <string name="nessun_mac">No Mac found: same Wi‑Fi network, or set the address (⚙)</string>
     <string name="nessuna_foto">No photos found on the card</string>
     <string name="nessuna_missione">No mission in progress</string>
