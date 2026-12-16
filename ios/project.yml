@@ -65,9 +65,9 @@ targets:
           - _arsdk-091f._udp.
           - _arsdk-0920._udp.
           - _arsdk-0924._udp.
-        # lo SkyController di Parrot via cavo passa dal framework External Accessory
-        UISupportedExternalAccessoryProtocols:
-          - com.parrot.dronesdk
+        # niente UISupportedExternalAccessoryProtocols (com.parrot.dronesdk): Apple lo
+        # accetta solo con l'MFi Product Plan ID dato da Parrot. Senza, l'Anafi si usa
+        # via Wi-Fi diretto e lo SkyController via cavo non e' supportato su iOS.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true

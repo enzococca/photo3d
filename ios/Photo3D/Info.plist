@@ -48,10 +48,6 @@
 		<string>_arsdk-0920._udp.</string>
 		<string>_arsdk-0924._udp.</string>
 	</array>
-	<key>UISupportedExternalAccessoryProtocols</key>
-	<array>
-		<string>com.parrot.dronesdk</string>
-	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Photo3D usa la fotocamera per scattare le foto della sessione di fotogrammetria.</string>
 	<key>NSLocalNetworkUsageDescription</key>

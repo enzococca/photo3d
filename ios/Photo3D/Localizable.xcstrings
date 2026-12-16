@@ -2481,12 +2481,12 @@
         }
       }
     },
-    "Telefono sul Wi‑Fi del drone o sullo SkyController via USB. Il Parrot vola la tratta con le foto ogni tot metri e torna al decollo; le foto restano sulla sua scheda.": {
+    "Telefono sul Wi‑Fi del drone. Il Parrot vola la tratta con le foto ogni tot metri e torna al decollo; le foto restano sulla sua scheda.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phone on the drone's Wi‑Fi or on the SkyController over USB. The Parrot flies the leg shooting every N metres and returns to take-off; the photos stay on its card."
+            "value": "Phone on the drone's Wi‑Fi. The Parrot flies the leg shooting every N metres and returns to take-off; the photos stay on its card."
           }
         }
       }

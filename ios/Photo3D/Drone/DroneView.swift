@@ -239,7 +239,7 @@ struct DroneView: View {
         } header: {
             Text("Parrot")
         } footer: {
-            Text("Telefono sul Wi‑Fi del drone o sullo SkyController via USB. Il Parrot vola la tratta con le foto ogni tot metri e torna al decollo; le foto restano sulla sua scheda.")
+            Text("Telefono sul Wi‑Fi del drone. Il Parrot vola la tratta con le foto ogni tot metri e torna al decollo; le foto restano sulla sua scheda.")
         }
     }
 

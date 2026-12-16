@@ -4,7 +4,7 @@ import Photo3DCore
 
 /// Il pilotaggio dei Parrot (Anafi, Anafi USA, Anafi Ai) dall'iPhone, con GroundSdk.
 ///
-/// Il telefono sta sul Wi‑Fi del drone o sullo SkyController via USB, e GroundSdk lo trova da
+/// Il telefono sta sul Wi‑Fi del drone (lo SkyController via USB su iOS non c'e': serve l'MFi di Parrot), e GroundSdk lo trova da
 /// solo. Il piano della tratta arriva dal server già nel dialetto MAVLink di Parrot (lo scrive
 /// `formati_volo.py`, verificato sui sorgenti di GroundSdk), si carica sul drone e si avvia; il
 /// drone racconta l'ultimo comando eseguito, da cui si ricava il waypoint raggiunto. La ripresa
