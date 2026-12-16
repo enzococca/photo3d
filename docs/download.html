@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Photo3D</title>
+<link rel="alternate" hreflang="it" href="scarica.html">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+:root{--carta:#f3f5f6;--carta-alta:#fff;--inchiostro:#16242e;--tenue:#52646f;--linea:#d3dbdf;--accento:#0f7d7a;--accento-tenue:#e2f0ef;--ombra:0 1px 2px rgba(22,36,46,.06),0 8px 24px -16px rgba(22,36,46,.35)}
+@media (prefers-color-scheme:dark){:root{--carta:#0e171d;--carta-alta:#16232b;--inchiostro:#e6eef1;--tenue:#9bb0ba;--linea:#26383f;--accento:#4fc4b4;--accento-tenue:#12312f;--ombra:0 1px 2px rgba(0,0,0,.4),0 10px 30px -18px rgba(0,0,0,.8)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--carta);color:var(--inchiostro);font:18px/1.6 "Source Serif 4",Georgia,serif;-webkit-font-smoothing:antialiased}
+.foglio{max-width:980px;margin:0 auto;padding:0 20px 96px}
+.barra{display:flex;justify-content:space-between;gap:16px;padding:24px 0;font:500 .82rem "IBM Plex Mono",ui-monospace,monospace}
+.barra a{color:var(--accento);text-decoration:none}
+.occhiello{font:600 .8rem "Bricolage Grotesque",sans-serif;text-transform:uppercase;letter-spacing:.1em;color:var(--accento);margin:40px 0 8px}
+h1{font:800 clamp(2.2rem,5vw,3.4rem)/1.05 "Bricolage Grotesque",sans-serif;margin:0 0 16px;letter-spacing:-.02em}
+.sommario{max-width:62ch;color:var(--tenue);margin:0 0 40px}
+h2{font:600 .82rem "Bricolage Grotesque",sans-serif;text-transform:uppercase;letter-spacing:.1em;color:var(--tenue);margin:48px 0 14px}
+.griglia{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.scheda{background:var(--carta-alta);border:1px solid var(--linea);border-radius:14px;padding:22px 22px 20px;box-shadow:var(--ombra);display:flex;flex-direction:column;gap:10px;position:relative}
+.scheda.tuo{border-color:var(--accento);outline:2px solid var(--accento);outline-offset:-1px}
+.scheda .tuo-etichetta{display:none;position:absolute;top:-11px;left:18px;background:var(--accento);color:var(--carta-alta);font:600 .7rem "IBM Plex Mono",monospace;padding:2px 9px;border-radius:99px}
+.scheda.tuo .tuo-etichetta{display:block}
+.scheda h3{font:600 1.25rem "Bricolage Grotesque",sans-serif;margin:0}
+.scheda .sist{font:500 .75rem "IBM Plex Mono",monospace;color:var(--accento);margin:0}
+.scheda p{margin:0;font-size:.95rem}
+.scheda .req{color:var(--tenue);font-size:.86rem}
+.pulsanti{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:8px}
+.pulsante{display:inline-block;font:600 .9rem "Bricolage Grotesque",sans-serif;text-decoration:none;padding:10px 16px;border-radius:9px;border:1px solid var(--accento);color:var(--accento)}
+.pulsante.primo{background:var(--accento);color:var(--carta-alta)}
+.pulsante:hover{filter:brightness(1.08)}
+.pulsante:focus-visible,a:focus-visible{outline:2px solid var(--accento);outline-offset:3px}
+code{font:.82em "IBM Plex Mono",monospace;background:var(--accento-tenue);padding:1px 5px;border-radius:4px;word-break:break-word}
+.dopo{margin-top:40px}
+.dopo a,footer a{color:var(--accento)}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--linea);font-size:.85rem;color:var(--tenue)}
+footer p{margin:6px 0}
+</style>
+</head>
+<body>
+<div class="foglio">
+<nav class="barra"><a href="en.html">← Back to the guide</a><a href="scarica.html" lang="it">Italiano</a></nav>
+<header>
+  <p class="occhiello">Field guide · download</p>
+  <h1>Download Photo3D</h1>
+  <p class="sommario">Two pieces: the <b>server</b> on the computer that does the processing, and the <b>app</b> on the phone that takes the pictures. Pick your system: the one you are reading from is already highlighted.</p>
+</header>
+<main>
+<h2>On the computer · the server</h2>
+<div class="griglia">
+<article class="scheda" id="s-mac">
+  <span class="tuo-etichetta">Your system</span>
+  <p class="sist">macOS</p>
+  <h3>Photo3D Server for Mac</h3>
+  <p>Open the <b>.dmg</b>, drag <b>Photo3D Server</b> onto <b>Applications</b>, open it and press <b>Start</b>. The app is signed and notarized by Apple.</p>
+  <p class="req"><b>Requirements:</b> macOS 14 Sonoma or later, Apple silicon or Intel.</p>
+  <div class="pulsanti"><a class="pulsante primo" href="https://github.com/enzococca/photo3d/releases/latest/download/Photo3DServer.dmg">Download the .dmg</a></div>
+</article>
+<article class="scheda" id="s-win">
+  <span class="tuo-etichetta">Your system</span>
+  <p class="sist">Windows</p>
+  <h3>Photo3D Server for Windows</h3>
+  <p>Unzip it and double-click <b>photo3d-server.exe</b>. When Windows asks about the network, choose <b>Allow</b> on private networks.</p>
+  <p class="req"><b>Requirements:</b> Windows 10 or 11, 64-bit.</p>
+  <div class="pulsanti"><a class="pulsante primo" href="https://github.com/enzococca/photo3d/releases/latest/download/Photo3DServer-Windows.zip">Download the .zip</a></div>
+</article>
+<article class="scheda" id="s-lin">
+  <span class="tuo-etichetta">Your system</span>
+  <p class="sist">Linux</p>
+  <h3>Photo3D Server for Linux</h3>
+  <p><code>sudo apt install ./photo3d-server_amd64.deb</code> then <code>sudo systemctl enable --now photo3d</code>: it starts by itself at every boot.</p>
+  <p class="req"><b>Requirements:</b> Debian 12, Ubuntu 24.04 or later, 64-bit (x86-64).</p>
+  <div class="pulsanti"><a class="pulsante primo" href="https://github.com/enzococca/photo3d/releases/latest/download/photo3d-server_amd64.deb">Download the .deb</a><a class="pulsante" href="https://github.com/enzococca/photo3d/releases/latest/download/photo3d-server">Executable only</a></div>
+</article>
+</div>
+<h2>On the phone · the app</h2>
+<div class="griglia">
+<article class="scheda" id="s-and">
+  <span class="tuo-etichetta">Your system</span>
+  <p class="sist">Android</p>
+  <h3>Photo3D app for Android</h3>
+  <p>Open the file on the phone: Android asks once to allow installing apps from this source. After that the app updates itself.</p>
+  <p class="req"><b>Requirements:</b> Android 8.0 or later. DJI drone piloting works only here.</p>
+  <div class="pulsanti"><a class="pulsante primo" href="https://github.com/enzococca/photo3d/releases/latest/download/app-release.apk">Download the APK</a></div>
+</article>
+<article class="scheda" id="s-ios">
+  <span class="tuo-etichetta">Your system</span>
+  <p class="sist">iPhone · iPad</p>
+  <h3>Photo3D app for iPhone and iPad</h3>
+  <p>The app is in beta on <b>TestFlight</b>: write to the contact address to get the invitation, install TestFlight from the App Store and get Photo3D from there.</p>
+  <p class="req"><b>Requirements:</b> iOS / iPadOS 17 or later.</p>
+  <div class="pulsanti"><a class="pulsante primo" href="privacy.html#contact">Ask for a TestFlight invite</a></div>
+</article>
+</div>
+<p class="dopo">Once installed, follow the guide from <a href="en.html#p2">step 2</a>.</p>
+</main>
+<footer>
+  <p><a href="https://github.com/enzococca/photo3d/releases">All versions and release notes</a> · <a href="https://github.com/enzococca/photo3d">Source code on GitHub</a> · <a href="privacy.html#website">Privacy &amp; cookies</a></p>
+  <p>Files are downloaded from GitHub: when you click a button your browser connects to github.com, which receives your IP address as with any download. This page uses no cookies and no analytics.</p>
+</footer>
+</div>
+<script>
+(function(){
+  var ua = navigator.userAgent || "", p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+  var s = null;
+  if (/android/i.test(ua)) s = "and";
+  else if (/iPhone|iPad|iPod/.test(ua) || (/Mac/.test(p) && navigator.maxTouchPoints > 1)) s = "ios";
+  else if (/Win/i.test(p) || /Windows/.test(ua)) s = "win";
+  else if (/Mac/i.test(p)) s = "mac";
+  else if (/Linux|X11/i.test(p + ua)) s = "lin";
+  var el = s && document.getElementById("s-" + s);
+  if (el) el.classList.add("tuo");
+})();
+</script>
+</body>
+</html>

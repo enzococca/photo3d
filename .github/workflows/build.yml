@@ -105,6 +105,9 @@ jobs:
           VERSIONE="${TAG:-$GITHUB_REF_NAME}"; VERSIONE="${VERSIONE#v}"
           case "$VERSIONE" in *.*.*) ;; *) VERSIONE=1.0.0 ;; esac
           bash packaging/build-deb.sh dist/photo3d-server "dist/Photo3D Server" "$VERSIONE"
+          # copia col nome senza versione: la pagina Scarica della guida la linka con
+          # releases/latest/download/, che vuole un nome fisso
+          cp photo3d-server_*_amd64.deb photo3d-server_amd64.deb
       - name: Allega alla Release
         if: env.TAG != ''
         uses: softprops/action-gh-release@v2

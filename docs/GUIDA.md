@@ -12,6 +12,10 @@ Versione impaginata: [italiano](https://enzococca.github.io/photo3d-guida/) · [
 
 ## 1. Installa il server sul computer
 
+**Scarica** i pacchetti (server per macOS, Windows e Linux, app Android, invito iPhone) dalla pagina
+[Scarica Photo3D](https://enzococca.github.io/photo3d-guida/scarica.html) o dalle
+[Release su GitHub](https://github.com/enzococca/photo3d/releases/latest).
+
 Il server riceve le foto e comanda l'elaborazione. Si installa una volta sola, sul computer
 che farà i calcoli.
 
@@ -39,7 +43,7 @@ quello che manca, verde quello che è andato.
 **Linux**
 
 ```bash
-sudo apt install ./photo3d-server_1.0.0_amd64.deb
+sudo apt install ./photo3d-server_amd64.deb
 sudo systemctl enable --now photo3d
 systemctl status photo3d      # sta girando?
 journalctl -u photo3d -f      # cosa sta facendo

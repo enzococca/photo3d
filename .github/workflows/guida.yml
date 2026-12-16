@@ -6,7 +6,7 @@ name: Guida pubblicata
 on:
   push:
     branches: [main]
-    paths: ["docs/index.html", "docs/en.html", "docs/privacy.html", "docs/img/**"]
+    paths: ["docs/index.html", "docs/en.html", "docs/privacy.html", "docs/scarica.html", "docs/download.html", "docs/img/**", "docs/fonts/**"]
 
 jobs:
   sincronizza:
@@ -20,8 +20,8 @@ jobs:
           path: guida
       - name: Copia e pubblica
         run: |
-          cp docs/index.html docs/en.html docs/privacy.html guida/
-          rsync -a --delete docs/img/ guida/img/ 2>/dev/null || cp -R docs/img/. guida/img/
+          cp docs/index.html docs/en.html docs/privacy.html docs/scarica.html docs/download.html guida/
+          for d in img fonts; do mkdir -p guida/$d; rsync -a --delete docs/$d/ guida/$d/ 2>/dev/null || cp -R docs/$d/. guida/$d/; done
           cd guida
           git config user.name "enzo"
           git config user.email "enzo.ccc@gmail.com"

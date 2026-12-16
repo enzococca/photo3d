@@ -1,7 +1,9 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Photo3D in the Field</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<link rel="stylesheet" href="fonts/fonts.css">
 
 <style>
   :root {
@@ -333,6 +335,10 @@
   .tabellina th { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; font-size: .82rem; text-transform: uppercase; letter-spacing: .06em; color: var(--inchiostro-tenue); }
   .avvolgi { overflow-x: auto; }
 
+  .scarica-box { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; margin: 18px 0; padding: 16px 18px; border: 1px solid var(--accento); border-radius: 12px; background: var(--accento-tenue); }
+  .scarica-box a.bottone { font-family: "Bricolage Grotesque", sans-serif; font-weight: 600; text-decoration: none; background: var(--accento); color: var(--carta-alta); padding: 9px 16px; border-radius: 9px; }
+  footer a { color: var(--accento); }
+
   @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; }
   }
@@ -359,6 +365,7 @@
 
   <nav class="indice" aria-label="Contents">
     <ol>
+      <li><a href="download.html"><span class="num">↓</span>Download</a></li>
       <li><a href="#p1"><span class="num">01</span>Install the server</a></li>
       <li><a href="#p2"><span class="num">02</span>Choose an engine</a></li>
       <li><a href="#p3"><span class="num">03</span>Install the app</a></li>
@@ -381,6 +388,8 @@
     <section class="passo" id="p1">
       <div class="capo"><span class="num">01</span><h2>Install the server on your computer</h2></div>
       <p>The server is the program that receives the photos and drives the processing. Install it once, on the computer that will do the work. Pick your platform.</p>
+
+      <div class="scarica-box"><a class="bottone" href="download.html">Download Photo3D</a><span>Server for macOS, Windows and Linux; apps for Android and iPhone. The page detects your system.</span></div>
 
       <div class="schede">
         <div class="linguette" role="tablist" aria-label="Computer system">
@@ -495,6 +504,7 @@
 
     <section class="passo" id="p3">
       <div class="capo"><span class="num">03</span><h2>Install the app on your phone</h2></div>
+      <p>The Android APK and how to get the iPhone invitation are on the <a href="download.html">Download</a> page.</p>
       <ul>
         <li><b>iPhone and iPad:</b> accept the invitation you receive by email, install <b>TestFlight</b> from the App Store and get Photo3D from there.</li>
         <li><b>Android:</b> copy <b>Photo3D.apk</b> onto the phone and open it; Android will ask once to allow installing from this source.</li>
@@ -1343,7 +1353,8 @@
   </main>
 
   <footer>
-    Photo3D · iOS and Android apps, server for macOS, Windows and Linux, Metashape or WebODM engine.
+    Photo3D · iOS and Android apps, server for macOS, Windows and Linux, Metashape or WebODM engine.<br>
+    <a href="download.html">Download</a> · <a href="https://github.com/enzococca/photo3d">Source code</a> · <a href="privacy.html#en">Privacy &amp; cookies</a> — this site uses no cookies and no analytics.
   </footer>
 
 </div>
