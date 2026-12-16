@@ -1,0 +1,30 @@
+Photo3D trasforma le foto scattate con iPhone o iPad in modelli 3D con texture, con il calcolo fatto sul tuo computer.
+
+Photo3D è l'app di ripresa di un kit di fotogrammetria gratuito per archeologi, rilevatori e chiunque documenti oggetti e siti. Il lavoro pesante lo fa Photo3D Server, gratuito, da installare su un computer Mac, Windows o Linux: l'app lo trova sulla rete Wi-Fi, gli manda le foto e ti mostra il risultato.
+
+RIPRESA
+• Fotocamera con zoom bloccato a 1× per tutta la sessione: la fotogrammetria vuole la stessa focale in ogni scatto.
+• Importa dalla libreria foto o direttamente da una cartella o da una scheda SD (per esempio la cartella DCIM di un drone); le foto HEIC si convertono da sole.
+• Qualità: anteprima veloce, media, alta.
+
+CALCOLO SUL TUO COMPUTER
+• Scegli il motore: Agisoft Metashape Professional (con la tua licenza) oppure motori gratuiti: COLMAP + OpenMVS, WebODM, PyArchInit Photogrammetry.
+• Tocca l'oggetto per isolarlo dallo sfondo.
+• Dai al modello la misura reale con una stecca metrica o con target codificati; importa i punti di controllo a terra.
+• L'invio continua in background; avanzamento e stato si vedono nell'app.
+
+RISULTATI
+• Visore 3D con misure e profili.
+• Unisci due riprese dello stesso oggetto.
+• Condividi il modello in uno ZIP (OBJ con texture).
+• Modello del terreno e ortofoto dai rilievi col drone.
+
+RILIEVI COL DRONE
+• Pianifica il volo ed esportalo: KMZ per DJI Fly (scritto direttamente nella cartella delle missioni di DJI Fly), Litchi, QGroundControl, Parrot FreeFlight.
+• I droni Parrot Anafi si pilotano dall'app, una tratta alla volta.
+• I droni DJI non si pilotano da Photo3D su iPhone e iPad (il Mobile SDK di DJI è solo per Android): si vola il piano con DJI Fly e poi si importano le foto dalla scheda SD.
+
+REQUISITI
+Photo3D Server, gratuito, su un computer Mac, Windows o Linux nella stessa rete (o raggiungibile per indirizzo). Guida passo passo: https://enzococca.github.io/photo3d-guida/
+
+Gratuita, senza pubblicità, senza account. Foto e modelli restano sui tuoi dispositivi e sul tuo computer.

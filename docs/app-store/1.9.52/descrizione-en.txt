@@ -1,0 +1,30 @@
+Photo3D turns the photos you take with your iPhone or iPad into textured 3D models, with the processing done on your own computer.
+
+Photo3D is the capture app of a free photogrammetry kit for archaeologists, surveyors and anyone who documents objects and sites. The heavy work runs on the free Photo3D Server, which you install on a Mac, Windows or Linux computer: the app finds it on your Wi-Fi network, sends it the photos and shows you the result.
+
+CAPTURE
+• Camera locked at 1× zoom for the whole session: photogrammetry needs the same focal length in every shot.
+• Import from the photo library or straight from a folder or SD card (for example the DCIM folder of a drone); HEIC photos are converted automatically.
+• Quality presets: quick preview, medium, high.
+
+PROCESSING ON YOUR COMPUTER
+• Choose the engine: Agisoft Metashape Professional (your own licence), or free engines: COLMAP + OpenMVS, WebODM, PyArchInit Photogrammetry.
+• Tap the object to isolate it from the background.
+• Give the model its real size with a scale bar or coded targets; import ground control points.
+• Upload continues in the background; progress and status are shown in the app.
+
+RESULTS
+• 3D viewer with measurements and profiles.
+• Merge two captures of the same object.
+• Share the model as a ZIP (OBJ with texture).
+• Digital terrain model and orthophoto from drone surveys.
+
+DRONE SURVEYS
+• Plan the flight and export it: KMZ for DJI Fly (written straight into DJI Fly's mission folder), Litchi, QGroundControl, Parrot FreeFlight.
+• Parrot Anafi drones can be flown from the app, one leg at a time.
+• DJI drones are not flown by Photo3D on iPhone and iPad (DJI's Mobile SDK is Android only): fly the plan with DJI Fly, then import the photos from the SD card.
+
+REQUIREMENTS
+The free Photo3D Server on a Mac, Windows or Linux computer on the same network (or reachable by address). Step-by-step guide: https://enzococca.github.io/photo3d-guida/en.html
+
+Free, no ads, no account. Your photos and models stay on your devices and your computer.
